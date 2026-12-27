@@ -1,0 +1,124 @@
+{
+  "title": "Choose the new look for the whole gym app",
+  "question": "One direction leads, built for this gym app. Keep it, take Impeccable's pick, or re-roll for a fresh hand.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "Technical Label",
+      "kicker": "THE ROLL",
+      "lineage": "Performance sportswear labelling: woven tabs, hangtags, reflective prints, cut-and-sew colour panels",
+      "thesis": "Membership is the gym's own kit: every plan a hangtag, every member pass a woven label, every screen cut and stitched like performance gear.",
+      "palette": ["#f6f7f5", "#d9dcdf", "#c4c9ce", "#2a2f37", "#265caa"],
+      "materials": ["optic-white woven polyester", "heather knit panels", "reflective silver strip that catches the light", "stitched seams and loop tabs", "the gym's colour as the one dye"],
+      "viewport": "Website: the gym's name heat-printed huge in wide figures across two cut-and-sew panels (the gym's colour and heather knit), a reflective strip along the seam, and the plans hanging as hangtags on a rail with Join on each tag. Member app: the pass is a full-screen hangtag with an eyelet, days left printed large, the reflective strip sweeping as proof it is live. Staff app: a spec sheet, each section a panel with a woven tab, numbers in wide tabular figures. Kiosk: big pressed-rubber keypad patches on white.",
+      "risk": "Costume risk: stitches and tags turn decorative if used everywhere, so they are kept to tabs, passes and plan tags; it leans on the gym's own colour to carry warmth.",
+      "raised": [
+        {"from": "challenger-depot-blind", "raise": "Three dyes only: white woven ground, heather grey and the gym's colour; and numbers change with a snap of one row and a small overshoot, never a fade."},
+        {"from": "challenger-azulejo", "raise": "Everything snaps to one woven-label module, so every layout recomposes by whole units on phones and desks."},
+        {"from": "challenger-riley", "raise": "State rides line density: a seam's stitch tightens where something needs attention (a renewal due, a payment waiting) and relaxes where nothing is asked."},
+        {"from": "challenger-vhs-wall", "raise": "Presence is state: an empty peg on the plan rail or the desk's arrivals board shows what is missing, not a grey badge."}
+      ]
+    },
+    {
+      "id": "model-pick",
+      "label": "Calibrated Plates",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "The competition bumper-plate colour code every lifter knows: red 25, blue 20, yellow 15, green 10, white 5",
+      "thesis": "The gym's numbers as loaded bars: money, members and days left stacked as calibrated plates on a white platform.",
+      "palette": ["#f4f4f1", "#d23a2e", "#2457b8", "#f2c230", "#2f8a4a", "#3a3f46"],
+      "materials": ["matte rubber plates", "knurled chrome collars", "chalk on white platform"],
+      "viewport": "Website: a loaded bar across the full width, each plate a plan; the headline sits on the platform. Member app: days left as plates on a bar that come off one by one. Staff app: totals as plate stacks.",
+      "risk": "The most familiar sports read: the five primaries can turn loud and will fight a gym's own brand colour."
+    },
+    {
+      "id": "challenger-depot-blind",
+      "label": "Depot Blind Courses",
+      "verdict": "declined",
+      "lineage": "Bus-depot destination blinds",
+      "thesis": "A roll of dyed cloth courses stepping under one window.",
+      "palette": ["#1f5a3c", "#f0c419", "#efe9db"],
+      "materials": ["dyed duck cloth", "chrome-yellow legends"],
+      "viewport": "One fixed window with courses stepping through it.",
+      "risk": "Members and owners don't know depot blinds; the drenched green fights the gym's colour.",
+      "case": "Fuses poorly: nobody at a gym identifies with transit blinds.",
+      "kept": "Three-dye restraint and the snap-one-row number change."
+    },
+    {
+      "id": "challenger-azulejo",
+      "label": "Azulejo Station Hall",
+      "verdict": "declined",
+      "lineage": "Cobalt-on-white tiled station halls",
+      "thesis": "Cobalt scenes painted across a tile grid.",
+      "palette": ["#1d3f9a", "#f7f6f1", "#d9a52b"],
+      "materials": ["tin glaze", "cobalt wash"],
+      "viewport": "A framed tile panel as the hero.",
+      "risk": "Reads as a heritage hotel, not a gym; cobalt replaces the gym's colour.",
+      "case": "Fuses poorly: elegant, but members don't identify with it.",
+      "kept": "Whole-module grid discipline."
+    },
+    {
+      "id": "challenger-riley",
+      "label": "Op-Art Wave Gallery",
+      "verdict": "declined",
+      "lineage": "Black-and-white op-art canvases",
+      "thesis": "Flat line fields that seem to move.",
+      "palette": ["#111111", "#ffffff"],
+      "materials": ["matte paint", "line frequency"],
+      "viewport": "A rippling line field behind one caption.",
+      "risk": "Flicker can trigger discomfort; black-and-white breaks the no-dark rule.",
+      "case": "Fuses poorly on both axes.",
+      "kept": "State carried by line density."
+    },
+    {
+      "id": "challenger-vhs-wall",
+      "label": "Video Store Wall",
+      "verdict": "declined",
+      "lineage": "Friday-night rental store shelves",
+      "thesis": "Spines and shelf talkers doing the selling.",
+      "palette": ["#141414", "#d1242f", "#2d6fd6", "#f2c94c"],
+      "materials": ["clamshell boxes", "fluorescent light"],
+      "viewport": "A shelf of spines.",
+      "risk": "Dark, nostalgic and busy: three things you ruled out.",
+      "case": "Fuses poorly: wrong audience and wrong light.",
+      "kept": "Presence and absence as the state."
+    },
+    {
+      "id": "challenger-detector",
+      "label": "Particle Event Display",
+      "verdict": "declined",
+      "lineage": "Collider event displays",
+      "thesis": "One frozen event read through concentric rings.",
+      "palette": ["#0b0f14", "#f2d14b", "#46c4d8", "#d8453b"],
+      "materials": ["vacuum black", "signal tracks"],
+      "viewport": "A ring section with tracks.",
+      "risk": "Near-black ground; reads as a science tool.",
+      "case": "Fuses poorly on both axes.",
+      "kept": "Hold one thing at a time: one member, one renewal in focus."
+    },
+    {
+      "id": "challenger-rain-garden",
+      "label": "Gravity Rain Garden",
+      "verdict": "declined",
+      "lineage": "Surreal impossible-physics gardens",
+      "thesis": "Rain falling toward whatever its cloud chooses.",
+      "palette": ["#5d6b62", "#3d7bd9", "#d2493c", "#111111"],
+      "materials": ["dusk garden", "coloured rain"],
+      "viewport": "A garden with bending rain.",
+      "risk": "Dreamy and slow; nothing to do with running a gym.",
+      "case": "Fuses poorly on both axes.",
+      "kept": "Nothing structural; noted only."
+    }
+  ],
+  "reroll": {"registers": ["safer", "bolder"]},
+  "buildPath": {"value": "code"},
+  "canon": true,
+  "canonCard": {
+    "label": "The category standard",
+    "thesis": "What premium gym software usually ships, done at full craft.",
+    "palette": ["#ffffff", "#f3f4f6", "#1f2937", "#265caa"],
+    "materials": ["clean white dashboard", "rounded cards", "full-bleed gym photography"],
+    "viewport": "Website with a big photo hero and plan cards; staff app with sidebar, stat cards and charts.",
+    "risk": "Looks like every other gym product by design, which you said would feel wrong."
+  },
+  "steer": true
+}

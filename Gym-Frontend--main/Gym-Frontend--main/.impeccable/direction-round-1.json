@@ -1,0 +1,122 @@
+{
+  "title": "Choose the visual world for the gym app",
+  "question": "The roll assigned Intaglio: the language of banknotes and private-bank certificates. Keep it, take an alternate, or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "Intaglio",
+      "kicker": "THE ROLL",
+      "lineage": "Swiss banknotes, private-bank certificates, engraved share certificates",
+      "thesis": "Every membership is a numbered, engraved certificate of value; money and renewals read like private banking.",
+      "palette": ["#e7eae4", "#14202b", "#2f5b50", "#8a2333", "#b59b62"],
+      "materials": ["guilloché engraving lines", "intaglio ink on cool banknote paper", "serial numbers", "thin foil strip"],
+      "viewport": "Owner desk: today's takings and 'inside now' set as engraved denominations inside a fine guilloché rosette, renewals listed like a numbered ledger. Member app: the membership is a full-screen numbered certificate with days left as its denomination.",
+      "risk": "Turns fussy if the engraving goes everywhere; it must stay on the few things that carry value.",
+      "raised": [
+        {"from": "Darkroom exposure record", "raise": "Tones come only from one fixed ramp of ink steps, so every screen shares one exact tonal scale."},
+        {"from": "Factory Records catalog", "raise": "The member number is the headline of the pass, set in a field of deliberate empty paper."},
+        {"from": "Vertical media feed", "raise": "On the phone the certificate owns the whole first screen; one thing at a time."}
+      ]
+    },
+    {
+      "id": "model-pick",
+      "label": "Members' Club",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "private members' clubs: embossed cards, concierge ledgers, leather and brass",
+      "thesis": "The gym as a private club: a quiet concierge desk for staff, an embossed card for every member.",
+      "palette": ["#0f1a1c", "#1e3a33", "#c6a76f", "#f1eee8"],
+      "materials": ["debossed card stock", "brushed brass", "deep lacquer green"],
+      "viewport": "Concierge-style desk: arrivals and departures, renewals as guest notes; members get an embossed dark card.",
+      "risk": "The most familiar 'luxury' look (green and brass); premium gyms may already see it everywhere."
+    },
+    {
+      "id": "challenger-japanese-density",
+      "label": "High-Density Desk",
+      "verdict": "competitive",
+      "lineage": "Japanese contemporary high-density web",
+      "thesis": "Reception sees everything at once: dense ruled modules, tiny precise type, one signal red.",
+      "palette": ["#ffffff", "#111111", "#d7261e", "#e4e4e4"],
+      "materials": ["hairline module grid", "small red tab headers"],
+      "viewport": "A mosaic of ruled modules: check-ins, dues, cash, PT, leads, all on one screen.",
+      "case": "Wins on clarity at a busy desk; loses on audience: it reads efficient, not luxurious.",
+      "risk": "Members of a premium gym would see a utility tool, not a club."
+    },
+    {
+      "id": "challenger-saville",
+      "label": "Catalog Sleeve",
+      "verdict": "declined",
+      "lineage": "Factory Records catalog identity",
+      "thesis": "Every artifact numbered, matte black, one white line plot.",
+      "palette": ["#0b0b0b", "#f5f5f5", "#e4572e", "#2a9d8f"],
+      "materials": ["matte black sleeve", "white hairline plot"],
+      "viewport": "Black field, a pulse plot of the day, catalog numbers as headlines.",
+      "case": "Codes instead of words hurt a desk that must be read in a second.",
+      "kept": "The member number as the headline in an empty field.",
+      "risk": "Cryptic for staff."
+    },
+    {
+      "id": "challenger-exposure",
+      "label": "Exposure Record",
+      "verdict": "declined",
+      "lineage": "darkroom printer's exposure sheets",
+      "thesis": "Translucent sheets over an eleven-step zone ramp.",
+      "palette": ["#1a1a1a", "#7d7d7d", "#efefef", "#c2187a"],
+      "materials": ["tracing paper", "zone ramp"],
+      "viewport": "Overlapping sheets for each desk task.",
+      "case": "Nobody at a gym recognises darkroom notation.",
+      "kept": "One fixed tonal ramp as the only tonal tokens.",
+      "risk": "Abstract."
+    },
+    {
+      "id": "challenger-feed",
+      "label": "Vertical Feed",
+      "verdict": "declined",
+      "lineage": "full-screen vertical video apps",
+      "thesis": "One item fills the screen, next one a flick away.",
+      "palette": ["#000000", "#ffffff", "#fe2c55"],
+      "materials": ["full-bleed media", "right action rail"],
+      "viewport": "Member app as swipeable full-screen cards.",
+      "case": "Social-app feel cheapens a premium club; no media to fill it.",
+      "kept": "On the phone, one thing owns the whole screen.",
+      "risk": "Feels like a social app."
+    },
+    {
+      "id": "challenger-jcard",
+      "label": "Cassette J-Card",
+      "verdict": "declined",
+      "lineage": "hand-lettered mixtape inlays",
+      "thesis": "Sides that must not overflow the tape.",
+      "palette": ["#f7f7f2", "#1f3fbf", "#c8102e"],
+      "materials": ["ballpoint on ruled inlay"],
+      "viewport": "Workout plan as side A and side B.",
+      "case": "Nostalgic and casual; wrong for luxury.",
+      "kept": "Capacity shown as a hard visible limit.",
+      "risk": "Playful."
+    },
+    {
+      "id": "challenger-atlas",
+      "label": "Star Atlas",
+      "verdict": "declined",
+      "lineage": "celestial charts",
+      "thesis": "Importance as dot size on a fixed magnitude ramp.",
+      "palette": ["#0d1b2a", "#f1f1e6", "#d97a3a"],
+      "materials": ["chart grid", "magnitude dots"],
+      "viewport": "Members as stars, the gym as a sky.",
+      "case": "Beautiful but obscures money and dates.",
+      "kept": "Importance by size on one fixed ramp.",
+      "risk": "Decorative."
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code", "toggle": false },
+  "canon": true,
+  "canonCard": {
+    "label": "The category standard",
+    "thesis": "A clean premium SaaS dashboard, executed impeccably.",
+    "palette": ["#ffffff", "#0f172a", "#2563eb", "#f1f5f9"],
+    "materials": ["clean card grid", "charts", "soft shadows"],
+    "viewport": "Sidebar, KPI cards, charts and tables, as any good fitness software looks.",
+    "risk": "Indistinguishable from the competition by design."
+  },
+  "steer": true
+}

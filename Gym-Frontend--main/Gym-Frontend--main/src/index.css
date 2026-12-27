@@ -1,0 +1,479 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── Default Theme Tokens (overridden dynamically at runtime) ─ */
+:root {
+  --brand-hex: #265caa;
+  --brand-contrast: 255 255 255;
+  --brand-50: 238 242 248;
+  --brand-100: 216 226 240;
+  --brand-200: 177 196 224;
+  --brand-300: 129 160 206;
+  --brand-400: 77 121 185;
+  --brand-500: 38 92 170;
+  --brand-600: 34 80 147;
+  --brand-700: 28 65 120;
+  --brand-800: 23 51 94;
+  --brand-900: 18 37 68;
+  --brand-950: 14 26 47;
+  --brand-hover: 102 147 135;
+  --brand-press: 117 162 150;
+  --surface-dark-hex: #020617;
+  --surface-50: 248 250 252;
+  --surface-100: 241 245 249;
+  --surface-200: 226 232 240;
+  --surface-300: 203 213 225;
+  --surface-400: 148 163 184;
+  --surface-500: 100 116 139;
+  --surface-600: 71 85 105;
+  --surface-700: 51 65 85;
+  --surface-800: 30 41 59;
+  --surface-900: 15 23 42;
+  --surface-950: 2 6 23;
+  --pwa-bg: 2 6 23;
+  --pwa-card: 15 23 42;
+  --pwa-card-alt: 30 41 59;
+  --pwa-border: 30 41 59;
+  --pwa-text: 248 250 252;
+  --pwa-muted: 148 163 184;
+  --pwa-nav-bg: 2 6 23;
+  --pwa-accent: 105 211 185;
+  --pwa-accent-contrast: 2 6 23;
+}
+
+/* ─── Global Smoothness & Responsive Reset ───────────────── */
+html {
+  scroll-behavior: smooth;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Prevent horizontal bounce / overflow on mobile browsers */
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  min-height: 100dvh; /* Modern dynamic viewport height for mobile browsers */
+  background: var(--surface-dark-hex, #020617);
+  font-family: 'Instrument Sans Variable', ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji';
+  overflow-x: hidden;
+  max-width: 100vw;
+  /* Support iPhone notch / navigation bar safe areas */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  -webkit-tap-highlight-color: transparent;
+}
+
+#root {
+  /* Viewport minus the body's safe-area padding, so pages never scroll by the home-bar height */
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+
+/* Full-height app shell (admin panel): exactly the visible screen inside the body's safe-area padding */
+.h-app {
+  height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+/* ─── GPU Acceleration ──────────────────────────────────── */
+/* Force GPU compositing for elements that animate */
+.will-animate {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
+}
+
+/* ─── Standardized Design System Utilities ─────────────── */
+@layer components {
+  /* Primary Action Button (Dynamic Brand Accent with Auto Contrast) */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-brand-500 hover:bg-brand-hover active:bg-brand-press text-brand-contrast font-bold text-sm rounded-xl transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none;
+  }
+
+  /* Secondary / Slate Button */
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200/80 active:bg-slate-200 text-slate-800 font-semibold text-sm rounded-xl border border-slate-200/90 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  /* Outline / Crisp White Button */
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-semibold text-sm rounded-xl border border-slate-200 hover:border-slate-300 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  /* Success / Emerald Button */
+  .btn-success {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 font-semibold text-sm rounded-xl transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  /* Danger / Rose Button */
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-semibold text-sm rounded-xl transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  /* Compact Action Icon Button */
+  .btn-icon {
+    @apply p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent hover:border-slate-200/80 transition-colors duration-150 disabled:opacity-50;
+  }
+
+  .panel-glass {
+    @apply bg-slate-900/80 backdrop-blur-md border border-slate-800 rounded-2xl;
+  }
+
+  .panel-card {
+    @apply bg-white rounded-2xl border border-slate-200/90;
+  }
+
+  .panel-header {
+    @apply bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6;
+  }
+
+  .panel-dark {
+    @apply bg-slate-900 rounded-2xl border border-slate-800;
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition-all;
+  }
+
+  .input-dark {
+    @apply w-full rounded-lg border border-white/[0.12] bg-[#04060a] px-4 py-3 text-sm font-medium text-white placeholder:text-slate-500 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/30 focus:outline-none transition-colors;
+  }
+
+  .table-shell {
+    @apply bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden;
+  }
+
+  .table-head {
+    @apply bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500;
+  }
+
+  .modal-backdrop {
+    @apply fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn;
+  }
+
+  .modal-card {
+    @apply bg-white rounded-2xl border border-slate-200/90 shadow-2xl;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide border;
+  }
+
+  .accent-text {
+    @apply text-brand-600;
+  }
+}
+
+/* ─── Scroll-Reveal & Luxury Motion ─────────────────────── */
+/* Base state: hidden */
+.reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.reveal.reveal-left {
+  transform: translateX(-24px);
+}
+
+.reveal.reveal-right {
+  transform: translateX(24px);
+}
+
+.reveal.reveal-scale {
+  transform: scale(0.96);
+}
+
+/* Visible state */
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0) translateX(0) scale(1);
+}
+
+/* Stagger delays — use with .reveal */
+.reveal-delay-1 { transition-delay: 0.08s; }
+.reveal-delay-2 { transition-delay: 0.16s; }
+.reveal-delay-3 { transition-delay: 0.24s; }
+.reveal-delay-4 { transition-delay: 0.32s; }
+.reveal-delay-5 { transition-delay: 0.40s; }
+
+@keyframes heroRise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-rise {
+  animation: heroRise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hero-rise-1 { animation-delay: 0.05s; }
+.hero-rise-2 { animation-delay: 0.14s; }
+.hero-rise-3 { animation-delay: 0.22s; }
+
+.luxury-card {
+  @apply bg-slate-900/75 border border-white/[0.08] rounded-2xl transition-colors duration-300;
+}
+
+.luxury-card:hover {
+  border-color: rgb(255 255 255 / 0.18);
+}
+
+/* ─── Page Transition ───────────────────────────────────── */
+@keyframes pageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.page-transition {
+  animation: pageEnter 0.58s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes routeProgressSweep {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+.route-progress-bar {
+  transform-origin: left center;
+  animation: routeProgressSweep 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes routeShutterLift {
+  0% {
+    transform: translateY(0%);
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-105%);
+    opacity: 0;
+  }
+}
+
+.route-shutter-lift {
+  animation: routeShutterLift 0.56s cubic-bezier(0.77, 0, 0.175, 1) forwards;
+}
+
+/* ─── Modal/Dialog Animations ───────────────────────────── */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.90);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fadeIn   { animation: fadeIn  0.35s ease-out both; }
+.animate-slideUp  { animation: slideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-slideDown{ animation: slideDown 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-scaleIn  { animation: scaleIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* ─── Tab Fade Transition ───────────────────────────────── */
+@keyframes tabFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-tabFade {
+  animation: tabFadeIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* Day strip: each check-in rises from the floor line once, left to right. */
+@keyframes stripRise {
+  from { transform: scaleY(0); opacity: 0; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+.strip-mark {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: stripRise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip-mark { animation: none; }
+  .page-transition,
+  .animate-tabFade,
+  .route-progress-bar,
+  .route-shutter-lift {
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.admin-tab-pill {
+  transition:
+    left 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.35s ease,
+    opacity 0.25s ease;
+  will-change: left, width;
+}
+
+/* ─── Skeleton Pulse ────────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg,
+    rgba(255,255,255,0.04) 25%,
+    rgba(255,255,255,0.10) 50%,
+    rgba(255,255,255,0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: 0.5rem;
+}
+
+/* ─── Custom Scrollbars ─────────────────────────────────── */
+/* Hide scrollbar */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Thin amber accent scrollbar */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar { height: 5px; width: 5px; }
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+}
+
+/* ─── Interactive Element Polish ────────────────────────── */
+/* Ensure all interactive elements have smooth transitions */
+button, a, [role="button"] {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 200ms;
+}
+
+/* Remove focus outline flash, replace with smooth ring */
+:focus-visible {
+  outline: 2px solid rgb(var(--brand-500));
+  outline-offset: 2px;
+  border-radius: 6px;
+  transition: outline-offset 0.15s ease;
+}
+
+/* Headings that only receive focus from code (tabindex -1) mark a place for screen readers; no ring */
+[tabindex="-1"]:focus-visible,
+body[data-surface="ink"] [tabindex="-1"]:focus-visible { outline: none; }
+
+/* Active press micro-animation */
+.press-effect:active {
+  transform: scale(0.97);
+  transition-duration: 100ms;
+}
+
+/* ─── Image Loading ──────────────────────────────────────── */
+img {
+  /* Crisp rendering — standard + webkit prefix for compatibility */
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+}
+/* ---- Phone layout for data tables (class="responsive-table") ---- */
+@media (max-width: 639px) {
+  table.responsive-table, table.responsive-table tbody { display: block; width: 100%; min-width: 0 !important; }
+  table.responsive-table thead { display: none; }
+  table.responsive-table tbody tr {
+    display: block; margin: 0 0 12px; padding: 8px 12px;
+    border: 1px solid #e5e7eb; border-radius: 14px; background: #fff;
+  }
+  table.responsive-table tbody td {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    width: auto !important; max-width: none !important; padding: 8px 0 !important;
+    text-align: right; white-space: normal; border: 0; border-bottom: 1px dashed #f1f5f9;
+  }
+  table.responsive-table tbody td:last-child { border-bottom: 0; }
+  table.responsive-table tbody td::before {
+    content: attr(data-label); flex-shrink: 0;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #64748b; text-align: left;
+  }
+  /* empty-state / full-width rows keep a normal centered layout */
+  table.responsive-table tbody td[colspan] { display: block; text-align: center; }
+  table.responsive-table tbody td[colspan]::before, table.responsive-table tbody td[data-label=""]::before { content: none; }
+}

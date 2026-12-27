@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Member Login QR Poster</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="qr/poster.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<script src="qr/brand.js"></script>
+<script>
+window.POSTER = {
+  "id": "member",
+  "path": "/member",
+  "icon": "user",
+  "introH": "Your membership in your pocket",
+  "introP": "Scan with your phone camera to open the {{GYM}} member app",
+  "label": "Members",
+  "heading": "Member Login",
+  "sub": "Your plan, renewals &amp; attendance history",
+  "steps": [
+    "Scan this code with your phone camera",
+    "Log in with your mobile number &amp; its last 4 digits",
+    "Tap “Install” to add the app to your home screen"
+  ]
+};
+</script>
+<script src="qr/poster.js"></script>
+</body>
+</html>

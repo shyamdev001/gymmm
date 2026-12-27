@@ -1,0 +1,235 @@
+/* Studio (DESIGN.md). The gym's own photo and name lead; everything else is quiet and exact.
+   Near-white ground, white cards with one hairline, ink #18191c, and the gym's colour as the only accent.
+   Anybody at a narrow width for headlines and figures; Instrument Sans for reading and controls.
+   No decorative rules, patterns or badges. Red is for errors only. */
+
+body[data-surface="studio"] {
+  /* ground and ink */
+  --paper-lo: 242 242 240; --paper: 250 250 249; --paper-hi: 255 255 255;
+  --ink: 24 25 28;
+  --heather: 241 241 238; --heather-deep: 226 226 222; --heather-lo: 246 246 244;
+  --c-white: 255 255 255;
+  --surface-dark-hex: #fafaf9;
+  --surface-50: 250 250 249; --surface-100: 244 244 242; --surface-200: 231 231 228; --surface-300: 212 212 208;
+  --surface-400: 161 161 156; --surface-500: 113 113 108; --surface-600: 87 87 83; --surface-700: 63 63 60;
+  --surface-800: 41 41 39; --surface-900: 24 25 28; --surface-950: 14 14 16;
+  --c-gray-50: 250 250 249; --c-gray-100: 244 244 242; --c-gray-200: 231 231 228; --c-gray-300: 212 212 208;
+  --c-gray-400: 161 161 156; --c-gray-500: 113 113 108; --c-gray-600: 87 87 83; --c-gray-700: 63 63 60;
+  --c-gray-800: 41 41 39; --c-gray-900: 24 25 28; --c-gray-950: 14 14 16;
+  /* status inks: dark enough for small text on white (4.5:1); they always ship with a mark or a word */
+  --c-emerald-50: 233 245 238; --c-emerald-100: 214 237 223; --c-emerald-400: 46 140 88;
+  --c-emerald-500: 24 118 68; --c-emerald-600: 20 104 60; --c-emerald-700: 16 88 50;
+  --c-amber-50: 253 244 230; --c-amber-100: 250 232 204; --c-amber-400: 196 112 0;
+  --c-amber-500: 160 88 0; --c-amber-600: 142 76 0; --c-amber-700: 120 64 0;
+  --c-rose-50: 252 237 238; --c-rose-100: 249 221 223; --c-rose-400: 214 64 74;
+  --c-rose-500: 190 36 48; --c-rose-600: 168 28 40; --c-rose-700: 144 22 34;
+  --c-red-50: 252 237 238; --c-red-100: 249 221 223; --c-red-400: 214 64 74;
+  --c-red-500: 190 36 48; --c-red-600: 168 28 40; --c-red-700: 144 22 34;
+  --c-blue-50: 234 240 250; --c-blue-100: 214 227 246; --c-blue-500: 38 92 170; --c-blue-600: 32 80 150; --c-blue-700: 26 66 126;
+  --c-sky-50: 233 243 251; --c-sky-100: 212 233 248; --c-sky-500: 21 101 160; --c-sky-600: 18 88 140;
+  --c-indigo-500: 38 92 170; --c-indigo-600: 32 80 150; --c-purple-500: 96 72 160; --c-purple-600: 84 62 142;
+  --c-orange-50: 253 241 230; --c-orange-100: 251 226 204; --c-orange-500: 160 74 0; --c-orange-600: 142 64 0;
+  --oxblood: 190 36 48;
+  --foil: var(--ink);
+  /* the old section-field hooks all read as the soft surface tint */
+  --hue: var(--heather); --hue-on: var(--ink); --hue-ink: var(--ink); --hue-wash: var(--heather-lo);
+  --pwa-bg: var(--paper); --pwa-card: var(--paper-hi); --pwa-card-alt: var(--surface-100); --pwa-border: var(--surface-200);
+  --pwa-text: var(--ink); --pwa-muted: var(--surface-500); --pwa-nav-bg: var(--paper-hi);
+  --pwa-accent: var(--brand-500); --pwa-accent-contrast: var(--brand-contrast);
+  /* soft, precise geometry: controls 10px, cards 14px, sheets 18px */
+  --r-sm: 6px; --r-md: 8px; --r-lg: 10px; --r-xl: 14px; --r-2xl: 16px; --r-3xl: 20px;
+  /* one quiet lift for cards, real depth only for what floats */
+  --leaf-shadow: 0 1px 2px rgb(var(--ink) / .05);
+  --sh-sm: 0 1px 2px rgb(var(--ink) / .05);
+  --sh-md: 0 2px 8px -2px rgb(var(--ink) / .08), 0 1px 2px rgb(var(--ink) / .04);
+  --sh-lg: 0 12px 32px -12px rgb(var(--ink) / .18);
+  --sh-xl: 0 20px 48px -18px rgb(var(--ink) / .22);
+  --sh-2xl: 0 32px 72px -24px rgb(var(--ink) / .28);
+  --font-head: 'Anybody Variable', 'Anybody', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'Instrument Sans Variable', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-ledger: var(--font-body);
+  --band: transparent;
+  background: rgb(var(--paper));
+  color: rgb(var(--ink));
+  color-scheme: light;
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Browser surfaces ── */
+body[data-surface="studio"] ::selection { background: rgb(var(--brand-500)); color: rgb(var(--brand-contrast)); }
+body[data-surface="studio"] :focus-visible { outline: 2px solid rgb(var(--brand-600)); outline-offset: 2px; border-radius: 2px; }
+body[data-surface="studio"] input, body[data-surface="studio"] textarea { caret-color: rgb(var(--brand-600)); }
+body[data-surface="studio"] * { scrollbar-color: rgb(var(--heather-deep)) transparent; }
+body[data-surface="studio"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+body[data-surface="studio"] ::-webkit-scrollbar-thumb { background: rgb(var(--heather-deep)); border-radius: 6px; border: 3px solid transparent; background-clip: padding-box; }
+body[data-surface="studio"] ::-webkit-scrollbar-track { background: transparent; }
+body[data-surface="studio"] a { text-underline-offset: 4px; text-decoration-thickness: 1px; }
+body[data-surface="studio"] .font-mono,
+body[data-surface="studio"] .font-ledger { font-family: var(--font-body); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+body[data-surface="studio"] td { font-variant-numeric: tabular-nums; }
+
+/* ── Type: condensed athletic headlines (Anybody, narrow width), a clean grotesk for everything else ── */
+body[data-surface="studio"] h1, body[data-surface="studio"] h2, body[data-surface="studio"] h3 { text-wrap: balance; }
+body[data-surface="studio"] #admin-main-scroll h1,
+body[data-surface="studio"] .headline {
+  font-family: var(--font-head); font-weight: 580 !important; font-stretch: 74%;
+  font-size: clamp(30px, 2.2vw + 16px, 46px); line-height: 1; letter-spacing: -.012em; text-transform: none;
+  color: rgb(var(--ink));
+}
+body[data-surface="studio"] #admin-main-scroll h2 { letter-spacing: -.01em; }
+body[data-surface="studio"] .font-display { font-family: var(--font-head); font-stretch: 78%; font-weight: 620; letter-spacing: -.012em; }
+body[data-surface="studio"] .font-numeral {
+  font-family: var(--font-head); font-stretch: 82%; font-weight: 640; letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums lining-nums; text-transform: none;
+}
+body[data-surface="studio"] .font-display.lowercase,
+body[data-surface="studio"] .headline.lowercase { text-transform: none; }
+
+/* ── Buttons: solid, calm, exact. Hover deepens the fill, a press settles 1.5% ── */
+body[data-surface="studio"] .btn-primary,
+body[data-surface="studio"] .btn-secondary,
+body[data-surface="studio"] .btn-outline,
+body[data-surface="studio"] .btn-success,
+body[data-surface="studio"] .btn-danger {
+  border-radius: 10px; font-weight: 600; min-height: 44px; letter-spacing: 0;
+  transition: transform 140ms cubic-bezier(.23, 1, .32, 1), background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+body[data-surface="studio"] .btn-primary { border: 0; box-shadow: none; }
+body[data-surface="studio"] .btn-secondary,
+body[data-surface="studio"] .btn-outline {
+  background: rgb(var(--paper-hi)); border: 1px solid rgb(var(--surface-300)); color: rgb(var(--ink)); box-shadow: var(--sh-sm);
+}
+body[data-surface="studio"] .btn-secondary:hover,
+body[data-surface="studio"] .btn-outline:hover { background: rgb(var(--surface-50)); border-color: rgb(var(--surface-400)); }
+body[data-surface="studio"] .btn-primary:active:not(:disabled),
+body[data-surface="studio"] .btn-secondary:active:not(:disabled),
+body[data-surface="studio"] .btn-outline:active:not(:disabled) { transform: scale(.985); }
+body[data-surface="studio"] .btn-icon { border-radius: 10px; }
+
+/* ── Panels: white cards on the near-white ground, one hairline and a breath of shadow ── */
+body[data-surface="studio"] .panel-card,
+body[data-surface="studio"] .panel-header,
+body[data-surface="studio"] .table-shell,
+body[data-surface="studio"] .leaf {
+  background: rgb(var(--paper-hi)); border: 1px solid rgb(var(--surface-200)); border-radius: 14px; box-shadow: var(--leaf-shadow);
+}
+body[data-surface="studio"] .table-head {
+  background: rgb(var(--surface-50)); border-color: rgb(var(--surface-200)); color: rgb(var(--surface-600));
+  font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none;
+}
+body[data-surface="studio"] .modal-backdrop { background: rgb(var(--ink) / .32); backdrop-filter: blur(2px); }
+body[data-surface="studio"] .modal-card {
+  position: relative; border: 1px solid rgb(var(--surface-200)); border-radius: 18px; box-shadow: var(--sh-2xl); background: rgb(var(--paper-hi));
+}
+
+/* ── Inputs ── */
+body[data-surface="studio"] .input-field,
+body[data-surface="studio"] .input-dark {
+  background: rgb(var(--paper-hi)); border: 1px solid rgb(var(--surface-300)); border-radius: 10px; color: rgb(var(--ink)); min-height: 44px;
+}
+body[data-surface="studio"] .input-field:hover, body[data-surface="studio"] .input-dark:hover { border-color: rgb(var(--surface-400)); }
+body[data-surface="studio"] .input-field:focus,
+body[data-surface="studio"] .input-dark:focus { background: rgb(var(--paper-hi)); border-color: rgb(var(--brand-600)); box-shadow: 0 0 0 3px rgb(var(--brand-500) / .22); }
+body[data-surface="studio"] .input-field[aria-invalid="true"],
+body[data-surface="studio"] .input-field[aria-invalid="true"]:focus { border-color: rgb(var(--oxblood)); }
+body[data-surface="studio"] .input-field::placeholder,
+body[data-surface="studio"] .input-dark::placeholder { color: rgb(var(--surface-500)); }
+
+body[data-surface="studio"] .badge { border-radius: 999px; letter-spacing: 0; }
+body[data-surface="studio"] .accent-text { background: none; -webkit-text-fill-color: currentColor; color: rgb(var(--brand-600)); }
+body[data-surface="studio"] .skeleton {
+  background: linear-gradient(90deg, rgb(var(--surface-100)) 25%, rgb(var(--surface-50)) 50%, rgb(var(--surface-100)) 75%);
+  background-size: 200% 100%; border-radius: 8px;
+}
+@media (prefers-reduced-motion: reduce) { body[data-surface="studio"] .skeleton { animation: none; } }
+
+@media (max-width: 639px) {
+  body[data-surface="studio"] table.responsive-table tbody tr { background: rgb(var(--paper-hi)); border-color: rgb(var(--surface-200)); border-radius: 14px; box-shadow: var(--sh-sm); }
+  body[data-surface="studio"] table.responsive-table tbody td { border-bottom-color: rgb(var(--surface-100)); }
+  body[data-surface="studio"] table.responsive-table tbody td::before { color: rgb(var(--surface-600)); letter-spacing: 0; }
+}
+
+body[data-surface="studio"] .app-toast {
+  background: rgb(var(--paper-hi)) !important; color: rgb(var(--ink)) !important;
+  border: 1px solid rgb(var(--surface-200)) !important; border-radius: 12px !important; box-shadow: var(--sh-lg) !important; font-size: 14px; line-height: 1.4;
+}
+body[data-surface="studio"] [class*="bg-slate-950/"],
+body[data-surface="studio"] [class*="bg-slate-900/"] { background-color: rgb(var(--ink) / .36); }
+body[data-surface="studio"] [class*="color-scheme:dark"] { color-scheme: light; }
+body[data-surface="studio"] [class*="border-l-2"],
+body[data-surface="studio"] [class*="border-l-[3px]"],
+body[data-surface="studio"] [class*="border-l-4"] { border-left-width: 1px; }
+
+
+/* ════════════════════════════ Shared parts ════════════════════════════ */
+/* The previous world's costume hooks stay defined so nothing breaks, but they carry no decoration now. */
+.reflective, .band { display: none !important; }
+.stitch { position: relative; }
+.seam { height: 1px; background: rgb(var(--surface-200)); }
+.seam-v { width: 1px; background: rgb(var(--surface-200)); }
+.knit { background-color: rgb(var(--heather)); }
+.dye { background-color: rgb(var(--brand-500)); color: rgb(var(--brand-contrast)); }
+
+/* chip: a short fact or state, quiet unless it is the gym's colour */
+.woven-tab {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 10px;
+  border-radius: 999px; background: rgb(var(--surface-100)); color: rgb(var(--surface-700));
+  font-size: 12.5px; font-weight: 600; line-height: 1.2; white-space: nowrap;
+}
+.woven-tab.is-dye { background: rgb(var(--brand-500) / .1); color: rgb(var(--brand-700)); }
+.woven-tab.is-heather { background: rgb(var(--surface-100)); color: rgb(var(--surface-700)); }
+.dye .woven-tab:not(.is-dye):not(.is-heather) { background: rgb(var(--brand-contrast) / .16); color: rgb(var(--brand-contrast)); }
+.loop-tab { position: static; }
+
+/* card (the old hangtag): a white card with a hairline; the dyed one is the recommended choice */
+.hangtag {
+  position: relative; background: rgb(var(--paper-hi)); color: rgb(var(--ink));
+  border: 1px solid rgb(var(--surface-200)); border-radius: 16px; box-shadow: var(--sh-sm); padding-top: 22px;
+}
+.hangtag.is-dye { background: rgb(var(--brand-500)); color: rgb(var(--brand-contrast)); border-color: transparent; }
+.hangtag.is-heather { background: rgb(var(--heather)); }
+.hangtag-grommet, .hangtag-cord { display: none !important; }
+.tag-rail { position: relative; }
+
+/* figure change: one row up, settling */
+.snap-row { display: inline-block; overflow: hidden; vertical-align: bottom; line-height: 1; }
+.snap-row > span { display: inline-block; animation: snap-in 360ms cubic-bezier(.23, 1, .32, 1) both; }
+@keyframes snap-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+.label-sm { font-size: 12.5px; font-weight: 600; letter-spacing: 0; color: rgb(var(--surface-600)); }
+
+/* ── Staff app chrome ── */
+.world-page { background: rgb(var(--paper)); }
+.world-board { position: relative; color: rgb(var(--ink)); background: rgb(var(--paper) / .9); backdrop-filter: blur(8px); border-bottom: 1px solid rgb(var(--surface-200)); }
+.nav-tab { position: relative; border-radius: 10px; }
+.nav-tile {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0;
+  background: transparent; color: rgb(var(--surface-600)); border-radius: 8px;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.nav-tab:hover .nav-tile { color: rgb(var(--ink)); }
+.nav-tab[aria-current="page"] { background: rgb(var(--brand-500) / .09); color: rgb(var(--ink)); }
+.nav-tab[aria-current="page"] .nav-tile { background: rgb(var(--brand-500)); color: rgb(var(--brand-contrast)); }
+.tab-sky, .tab-meadow, .tab-forest, .tab-blue, .tab-orange, .tab-silver, .tab-lemon { --tab: var(--heather); --tab-on: var(--ink); --tab-wash: var(--heather-lo); }
+
+/* chart plates */
+.plate-title { font-family: var(--font-body); font-weight: 600; font-size: 16px; letter-spacing: -.005em; color: rgb(var(--ink)); }
+.plate-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
+.recharts-tooltip-wrapper .chart-tip {
+  background: rgb(var(--paper-hi)); border: 1px solid rgb(var(--surface-200)); border-radius: 10px; padding: 8px 10px;
+  box-shadow: var(--sh-lg); font-size: 13px; color: rgb(var(--ink));
+}
+.pictogram { display: block; }
+
+/* live pass: a slow band of light crosses the coloured panel, so a still screenshot looks different */
+.pass-sheen { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .16) 50%, transparent 65%);
+  background-size: 250% 100%; animation: pass-sheen 4.5s linear infinite; }
+@keyframes pass-sheen { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pass-sheen { animation: none; }
+  .snap-row > span { animation: none; }
+  .nav-tile, .btn-primary, .btn-secondary, .btn-outline { transition: none; }
+}

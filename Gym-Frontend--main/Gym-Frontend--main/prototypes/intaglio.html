@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ironside Fitness · Today</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,600;1,6..96,500&family=Public+Sans:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* the gym's colour: the only per-gym token. Everything below derives from it. */
+  --brand: #2f5b50;
+  --brand-line: color-mix(in oklab, var(--brand) 42%, #eaf1ec);   /* engraving + accents on dark */
+  --brand-deep: var(--brand-line);
+  --brand-fill: color-mix(in oklab, var(--brand) 86%, #ffffff);    /* filled buttons */
+  --brand-wash: color-mix(in oklab, var(--brand) 38%, transparent);
+  --on-brand: #f4f7f3;
+  --on-brand: oklch(from var(--brand-fill) clamp(0.12, (0.66 - l) * 999, 0.97) 0.01 150);
+  /* one ink ramp, light on dark: the only neutrals */
+  --ink-9: #edf0ea;
+  --ink-8: #d7dcd6;
+  --ink-7: #b6bebb;
+  --ink-6: #919b98;
+  --ink-5: #78827f;
+  --ink-4: #4e585a;
+  --ink-3: #303a3e;
+  --ink-2: #1f292d;
+  /* security paper, printed dark */
+  --paper: #0b1114;
+  --paper-hi: #11191d;
+  --paper-lo: #070b0d;
+  --oxblood: #e48a7e;
+  --oxblood-wash: rgba(228,138,126,.13);
+  --amber: #e2b968;
+  --amber-wash: rgba(226,185,104,.13);
+  --foil: #cbb27a;
+  --display: 'Bodoni Moda', 'Didot', serif;
+  --ui: 'Public Sans', system-ui, sans-serif;
+  --mono: 'Red Hat Mono', ui-monospace, monospace;
+  --r: 3px;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--paper); color-scheme: dark; }
+/* paper grain: the ground is a printed sheet, not a flat fill */
+body::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 60; opacity: .07; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+body { font: 400 14px/1.5 var(--ui); color: var(--ink-9); -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 0; }
+::selection { background: var(--foil); color: var(--paper-lo); }
+input, textarea { caret-color: var(--foil); }
+:focus-visible { outline: 2px solid var(--foil); outline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+a { color: inherit; }
+* { scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums lining-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- controls ---------- */
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: var(--r); font-weight: 600; font-size: 13.5px; letter-spacing: .005em; transition: background .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease); border: 1px solid var(--ink-3); background: var(--paper-hi); color: var(--ink-9); }
+.btn:hover { border-color: var(--ink-5); }
+.btn:active { background: var(--paper-lo); }
+.btn.primary { background: var(--brand-fill); border-color: color-mix(in oklab, var(--brand-fill) 70%, var(--foil)); color: var(--on-brand); }
+.btn.primary:hover { background: color-mix(in oklab, var(--brand-fill) 82%, #000000); }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.link { font-weight: 600; font-size: 13px; color: var(--foil); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.link:hover { color: var(--ink-9); }
+
+/* ---------- desk shell ---------- */
+.desk { display: grid; grid-template-columns: 228px minmax(0, 1fr); min-height: 100vh; }
+.index { background: var(--paper-lo); border-right: 1px solid color-mix(in srgb, var(--foil) 18%, var(--ink-2)); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+.wordmark { display: flex; align-items: center; gap: 11px; padding: 22px 20px 20px; }
+.crest { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--foil); display: grid; place-items: center; color: var(--foil); position: relative; flex: none; }
+.crest span { font: 700 14px/1 var(--ui); }
+.wordmark b { display: block; font: 700 15.5px/1.2 var(--ui); letter-spacing: .01em; }
+.wordmark small { font-size: 12px; color: var(--ink-6); }
+.index nav { padding: 6px 10px; display: grid; gap: 1px; overflow: auto; }
+.index nav p { font-size: 12px; font-weight: 600; color: var(--ink-6); padding: 16px 10px 6px; letter-spacing: .02em; }
+.index a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r); text-decoration: none; color: var(--ink-7); font-weight: 500; }
+.index a:hover { background: var(--paper); color: var(--ink-9); }
+.index a[aria-current="page"] { background: var(--paper-hi); color: var(--ink-9); box-shadow: inset 0 0 0 1px var(--ink-3); }
+.index a .c { margin-left: auto; font: 500 12px var(--mono); color: var(--ink-6); }
+.index a .c.due { color: var(--oxblood); }
+.index a .live { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--brand-line); box-shadow: 0 0 0 3px var(--paper-lo), 0 0 0 4px var(--ink-3); }
+.on-duty { margin-top: auto; border-top: 1px solid var(--ink-2); padding: 14px 20px 18px; font-size: 12.5px; color: var(--ink-6); }
+.on-duty b { color: var(--ink-9); font-weight: 600; display: block; font-size: 13px; }
+
+main.page { padding: 20px 32px 48px; min-width: 0; }
+.bar { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.bar h1 { font: 600 22px/1.2 var(--ui); letter-spacing: -.01em; }
+.bar time { color: var(--ink-6); font-size: 13.5px; }
+.search { margin-left: auto; display: flex; align-items: center; gap: 8px; height: 38px; width: 280px; padding: 0 12px; border: 1px solid var(--ink-2); border-radius: var(--r); background: var(--paper-hi); color: var(--ink-6); font-size: 13.5px; }
+.search kbd { margin-left: auto; font: 500 12px var(--mono); border: 1px solid var(--ink-3); border-radius: 3px; padding: 1px 5px; color: var(--ink-6); }
+.menu-btn { display: none; }
+
+/* ---------- the day note: the signature surface ---------- */
+.note { position: relative; border-radius: 6px; background: var(--paper-hi); box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 2px 4px rgba(0,0,0,.35), 0 28px 56px -28px rgba(0,0,0,.8); padding: 14px; isolation: isolate; }
+.note-frame { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; pointer-events: none; }
+.note-in { position: relative; border: 1px solid color-mix(in srgb, var(--foil) 45%, transparent); border-radius: 3px; display: grid; grid-template-columns: 236px minmax(0, 1.05fr) minmax(0, 1.25fr); min-height: 268px; overflow: hidden; background:
+  radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 60%), var(--paper-hi); }
+.micro { position: absolute; left: 0; right: 0; font: 500 4.6px/1 var(--mono); letter-spacing: .12em; color: color-mix(in srgb, var(--foil) 55%, transparent); white-space: nowrap; overflow: hidden; text-transform: uppercase; user-select: none; }
+.micro.t { top: 4px; } .micro.b { bottom: 4px; }
+.rosette-cell { position: relative; display: grid; place-items: center; }
+.rosette-cell::after { content: ''; position: absolute; right: 0; top: 18px; bottom: 18px; width: 1px; background: var(--foil); opacity: .75; }
+.rosette-cell svg { position: absolute; width: 230px; height: 230px; }
+.denom { position: relative; text-align: center; width: 128px; height: 128px; border-radius: 50%; background: var(--paper-hi); box-shadow: 0 0 0 1px color-mix(in srgb, var(--foil) 60%, transparent), 0 0 0 5px var(--paper-hi), 0 0 0 5.6px color-mix(in srgb, var(--foil) 35%, transparent); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.denom strong { display: block; font: 500 58px/0.9 var(--display); letter-spacing: -.02em; color: var(--ink-9); }
+.denom span { display: block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--ink-7); }
+.denom em { font-style: normal; display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font: 500 12px var(--mono); color: var(--brand-line); }
+.denom em::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid currentColor; }
+@keyframes breathe { 50% { opacity: .3; } }
+
+.value { padding: 26px 28px 22px; display: flex; flex-direction: column; border-right: 1px solid var(--ink-2); }
+.serial { font: 600 12px var(--mono); color: var(--oxblood); letter-spacing: .03em; }
+.serial b { font-size: 14px; font-weight: 600; }
+.value h2 { font: 600 14px/1.3 var(--ui); color: var(--ink-7); margin-top: 18px; }
+.value .amount { font: 500 58px/1 var(--display); font-variation-settings: 'opsz' 14; letter-spacing: -.025em; margin-top: 6px; }
+.value .amount sup { font-size: 26px; vertical-align: 22px; margin-right: 3px; }
+
+.note-line { margin-top: auto; padding-top: 16px; font-size: 13.5px; line-height: 1.5; color: var(--ink-7); max-width: 34ch; text-wrap: pretty; }
+.note-line b { font: 600 13.5px var(--mono); color: var(--ink-9); }
+.flow { padding: 22px 24px 18px; display: flex; flex-direction: column; min-width: 0; }
+.flow-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.flow-h h2 { font: 600 14px/1.3 var(--ui); color: var(--ink-7); }
+.flow-h p { font-size: 12.5px; color: var(--ink-6); white-space: nowrap; }
+.usual-key::before { content: ''; display: inline-block; width: 14px; margin-right: 5px; vertical-align: middle; border-top: 1px dashed var(--ink-5); }
+.flow svg { width: 100%; flex: 1; min-height: 150px; margin-top: 12px; overflow: visible; }
+.flow .axis { display: flex; justify-content: space-between; font: 500 12px var(--mono); color: var(--ink-6); margin-top: 4px; }
+.bar-actions { display: flex; gap: 8px; }
+
+/* ---------- ledgers ---------- */
+.below { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 28px; margin-top: 28px; }
+.sec-h { display: flex; align-items: baseline; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid color-mix(in srgb, var(--foil) 50%, transparent); }
+.sec-h h2 { font: 600 17px/1.2 var(--ui); letter-spacing: -.005em; }
+.sec-h p { color: var(--ink-6); font-size: 13px; }
+.sec-h .link { margin-left: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 12px; font-weight: 600; color: var(--ink-6); padding: 10px 8px 8px 0; border-bottom: 1px solid var(--ink-2); }
+td { padding: 11px 8px 11px 0; border-bottom: 1px solid var(--ink-2); vertical-align: middle; }
+tr:hover td { background: color-mix(in srgb, var(--paper-hi) 70%, transparent); }
+.r { text-align: right; }
+.nro { font: 500 12px var(--mono); color: var(--ink-5); width: 52px; }
+.who b { font-weight: 600; display: block; }
+.who small { color: var(--ink-6); font-size: 12.5px; }
+.chip { display: inline-flex; vertical-align: middle; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+.chip.over { background: var(--oxblood-wash); color: var(--oxblood); }
+.chip.today { background: var(--amber-wash); color: var(--amber); }
+.chip.soon { background: var(--brand-wash); color: var(--brand-deep); }
+.amt { font: 500 13.5px var(--mono); font-variant-numeric: tabular-nums; }
+.remind { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px; border-radius: var(--r); border: 1px solid var(--ink-3); font-weight: 600; font-size: 12.5px; color: var(--ink-8); transition: border-color .18s, background .18s; }
+.remind:hover { border-color: var(--brand-line); color: var(--ink-9); background: var(--brand-wash); }
+.remind[data-sent] { border-color: transparent; color: var(--brand-line); background: none; cursor: default; }
+.ledger-foot .btn { white-space: nowrap; flex: none; }
+.ledger-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; font-size: 12.5px; color: var(--ink-6); }
+
+.arrivals li { list-style: none; display: grid; grid-template-columns: 48px minmax(0,1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--ink-2); }
+.arrivals { padding: 0; }
+.arrivals time { font: 500 12.5px var(--mono); color: var(--ink-6); }
+.how { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-6); }
+.how.stop { color: var(--oxblood); font-weight: 600; }
+.arrivals li.fresh { animation: inkin .9s var(--ease); }
+@keyframes inkin { from { background: color-mix(in srgb, var(--foil) 12%, transparent); } }
+
+.month { margin-top: 28px; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 28px; }
+.goal { padding-top: 14px; }
+.goal-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.goal-line strong { font: 500 34px/1 var(--display); font-variation-settings: 'opsz' 14; }
+.goal-line span { color: var(--ink-6); }
+.goal-bar { margin-top: 14px; height: 14px; border: 1px solid var(--ink-3); border-radius: 2px; position: relative; overflow: hidden; background: var(--paper-hi); }
+.goal-bar i { position: absolute; inset: 0 auto 0 0; width: 85.4%; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--brand-line) 70%, transparent) 0 .8px, transparent .8px 3px); }
+.goal-bar i::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 1.5px; background: var(--foil); }
+.split { display: flex; gap: 22px; margin-top: 12px; font-size: 13px; color: var(--ink-6); flex-wrap: wrap; }
+.split b { color: var(--ink-9); font-weight: 600; font-family: var(--mono); font-weight: 500; }
+.notes li { list-style: none; padding: 10px 0; border-bottom: 1px solid var(--ink-2); display: flex; gap: 12px; align-items: flex-start; }
+.notes { padding: 0; margin-top: 4px; }
+.notes p { font-size: 13.5px; }
+.notes small { display: block; color: var(--ink-6); font-size: 12.5px; }
+
+/* skeleton for the loading state (styled here, not yet shown in this prototype) */
+.sk { display: block; height: 12px; border-radius: 2px; background: linear-gradient(90deg, var(--ink-2) 0 40%, var(--paper-hi) 50%, var(--ink-2) 60% 100%); background-size: 300% 100%; animation: sk 1.4s linear infinite; }
+@keyframes sk { to { background-position: -100% 0; } }
+
+/* ---------- member pass ---------- */
+.app { display: none; min-height: 100vh; justify-content: center; background: radial-gradient(60% 50% at 50% 20%, color-mix(in srgb, var(--brand) 18%, transparent), transparent 70%), var(--paper-lo); padding: 32px 0; }
+.phone { width: 390px; min-height: 844px; background: var(--paper); border-radius: 30px; box-shadow: 0 40px 80px -30px rgba(0,0,0,.85), 0 0 0 1px var(--ink-3); position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.ph-top { display: flex; align-items: center; justify-content: space-between; padding: 20px 20px 8px; }
+.ph-top .wordmark { padding: 0; }
+.ph-top .wordmark b { font-size: 15px; }
+.ph-top .crest { width: 30px; height: 30px; }
+.icon-btn { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: var(--ink-7); }
+.icon-btn:hover { background: var(--paper-lo); }
+.ph-scroll { flex: 1; overflow: auto; padding: 4px 16px 120px; }
+
+.cert { position: relative; border-radius: 8px; background: var(--paper-hi); padding: 10px; box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 2px 4px rgba(0,0,0,.4), 0 30px 50px -26px rgba(0,0,0,.85); isolation: isolate; }
+.cert-in { position: relative; border: 1px solid color-mix(in srgb, var(--foil) 50%, transparent); background: radial-gradient(90% 70% at 100% 45%, color-mix(in srgb, var(--brand) 26%, transparent), transparent 70%); border-radius: 4px; padding: 20px 52px 20px 20px; min-height: 452px; overflow: hidden; display: flex; flex-direction: column; }
+.cert .rosette { position: absolute; width: 300px; height: 300px; right: -96px; top: 96px; opacity: .7; pointer-events: none; }
+.cert-head { display: flex; justify-content: flex-end; position: relative; padding-right: 20px; }
+.cert-name { position: relative; margin-top: 18px; font: 600 21px/1.2 var(--ui); letter-spacing: -.01em; }
+.cert-name small { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink-6); margin-top: 2px; }
+.cert-denom { position: relative; margin-top: auto; text-shadow: 0 0 18px var(--paper-hi), 0 0 6px var(--paper-hi); display: flex; align-items: baseline; gap: 10px; }
+.cert-denom strong { font: 500 132px/.78 var(--display); letter-spacing: -.035em; }
+.cert-denom em { font: italic 500 26px/1 var(--display); color: var(--ink-7); }
+.validity { position: relative; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--ink-2); display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.validity span { color: var(--ink-6); }
+.validity b { font-weight: 600; }
+.live-proof { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 10px; font: 500 12px var(--mono); color: var(--brand-line); }
+.live-proof i { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-line); }
+.foil { position: absolute; top: 18px; bottom: 18px; right: 22px; width: 1.5px; pointer-events: none;
+  background: linear-gradient(180deg, var(--foil) 0 calc(var(--f, 40%) - 9%), #fbf0cf var(--f, 40%), var(--foil) calc(var(--f, 40%) + 9%) 100%); transition: background .2s var(--ease); }
+.stubs { margin-top: 26px; }
+.stubs-h { display: flex; justify-content: space-between; align-items: baseline; }
+.stubs-h h2 { font: 600 16px/1.2 var(--ui); }
+.stubs-h p { font-size: 12.5px; color: var(--ink-6); }
+.holes { display: grid; grid-template-columns: repeat(11, 1fr); gap: 8px; margin-top: 12px; max-width: 340px; }
+.holes i { aspect-ratio: 1; border-radius: 50%; border: 1px dashed var(--ink-4); display: block; }
+.holes i.v { border: 1px solid var(--ink-6); background: radial-gradient(circle, var(--ink-8) 0 2.2px, transparent 2.6px); }
+.holes i:not(.v):not(.t) { border-color: var(--ink-4); }
+.holes i.t { border: 1.5px solid var(--foil); }
+.plan-today { margin-top: 26px; }
+.plan-today h2 { font: 600 16px/1.2 var(--ui); }
+.plan-today > p { font-size: 12.5px; color: var(--ink-6); margin-top: 2px; }
+.ex { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--ink-2); }
+.ex input { width: 18px; height: 18px; accent-color: var(--brand-fill); }
+.ex label { font-weight: 500; }
+.ex input:checked + label { color: var(--ink-5); text-decoration: line-through; text-decoration-color: var(--ink-4); }
+.ex span { font: 500 12.5px var(--mono); color: var(--ink-6); }
+.dock { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--paper-lo) 90%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--ink-2); padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); }
+.checkin { width: 100%; height: 54px; border-radius: 4px; background: var(--brand-fill); color: var(--on-brand); border: 1px solid color-mix(in oklab, var(--brand-fill) 60%, var(--foil)); display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; font-size: 15.5px; letter-spacing: .01em; transition: background .18s var(--ease); }
+.checkin:hover { background: color-mix(in oklab, var(--brand-fill) 82%, #000000); }
+.checkin small { font-weight: 500; font-size: 12.5px; opacity: .8; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 8px; }
+.tabs a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 2px; font-size: 12px; font-weight: 600; color: var(--ink-6); text-decoration: none; }
+.tabs a[aria-current="page"] { color: var(--foil); }
+
+/* view switch (prototype only) */
+.view { position: fixed; left: 18px; bottom: 84px; z-index: 50; display: flex; padding: 3px; border-radius: 6px; background: var(--ink-9); box-shadow: 0 8px 20px -8px rgba(15,26,34,.5); }
+.view button { padding: 7px 12px; border-radius: 4px; color: var(--ink-3); font-size: 12.5px; font-weight: 600; }
+.view button[aria-pressed="true"] { background: var(--paper-hi); color: var(--ink-9); }
+body.show-app .desk { display: none; }
+body.show-app .app { display: flex; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1240px) {
+  .note-in { grid-template-columns: 210px minmax(0, 1fr); }
+  .flow { grid-column: 1 / -1; border-top: 1px solid var(--ink-2); }
+  .value { border-right: 0; }
+}
+@media (max-width: 980px) {
+  .below, .month { grid-template-columns: 1fr; }
+}
+@media (max-width: 860px) {
+  .desk { grid-template-columns: 1fr; }
+  .index { position: fixed; inset: 0 auto 0 0; width: 260px; z-index: 40; transform: translateX(-102%); transition: transform .25s var(--ease); box-shadow: 0 0 40px rgba(15,26,34,.25); }
+  body.nav-open .index { transform: none; }
+  .menu-btn { display: grid; }
+  main.page { padding: 12px 16px 90px; }
+  .bar { gap: 8px; flex-wrap: wrap; }
+  .bar h1 { font-size: 19px; }
+  .search { order: 3; width: 100%; margin: 0; }
+  .bar time { font-size: 12.5px; }
+  .note { padding: 8px; }
+  .note-in { grid-template-columns: 1fr; }
+  .rosette-cell { min-height: 210px; border-right: 0; border-bottom: 1px solid var(--ink-2); }
+  .rosette-cell svg { width: 200px; height: 200px; }
+  .value { padding: 18px 18px 16px; }
+  .value .amount { font-size: 46px; }
+    .flow { padding: 16px 18px; }
+  .bar-actions { order: 4; width: 100%; }
+  .bar-actions .wide { display: none; }
+  .bar-actions .btn { flex: 1; justify-content: center; }
+  .rosette-cell .denom { width: 116px; height: 116px; }
+  table .plan, table .nro { display: none; }
+  .remind span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 760px) {
+  .app { padding: 0; background: var(--paper); }
+  .phone { width: 100%; min-height: 100vh; border-radius: 0; box-shadow: none; }
+}
+@media (max-width: 860px) { .view { left: 50%; transform: translateX(-50%); bottom: 150px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- ================= OWNER / RECEPTION DESK ================= -->
+<div class="desk" id="desk">
+  <aside class="index" id="index">
+    <div class="wordmark"><div class="crest" aria-hidden="true"><span>I</span></div><div><b>Ironside</b><small>Fitness · Koregaon Park</small></div></div>
+    <nav aria-label="Sections">
+      <a href="#" aria-current="page"><svg class="i" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z"/></svg>Today</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><circle cx="18" cy="16" r="3"/></svg>Attendance desk<span class="live" aria-label="Live"></span></a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.6 3.1 2.4 3.5 5.2"/></svg>Members<span class="c">612</span></a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4.5h-4.5"/></svg>Renewals<span class="c due">23</span></a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5z"/></svg>Follow-ups</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 3z"/></svg>Enquiries<span class="c">6</span></a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M6.5 8v8M17.5 8v8M3.5 10.5v3M20.5 10.5v3M6.5 12h11"/></svg>Personal training</a>
+      <p>Money</p>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>Revenue</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 9h6M9 13h4"/></svg>Expenses</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11H6.2zM9 8a3 3 0 0 1 6 0"/></svg>Store</a>
+      <p>Gym</p>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/></svg>Staff &amp; roles</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>Settings</a>
+    </nav>
+    <div class="on-duty"><b>Ritika Kulkarni</b>Reception · on since 06:02</div>
+  </aside>
+
+  <main class="page">
+    <div class="bar">
+      <button class="btn menu-btn" type="button" aria-label="Open sections" aria-controls="index" aria-expanded="false" id="menuBtn"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <h1>Today</h1>
+      <time datetime="2026-12-22T18:42">Tuesday 22 December · 18:42</time>
+      <button class="search" type="button"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>Find a member or receipt<kbd>Ctrl K</kbd></button>
+      <div class="bar-actions">
+        <button class="btn" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></svg><span>Check <span class="wide">someone </span>in</span></button>
+        <button class="btn primary" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New member</button>
+      </div>
+    </div>
+
+    <section class="note" aria-labelledby="noteTitle">
+      <svg class="note-frame" id="noteFrame" aria-hidden="true"></svg>
+      <h2 class="sr" id="noteTitle">The day at a glance</h2>
+      <div class="note-in">
+        <div class="micro t" aria-hidden="true" id="microT"></div>
+        <div class="micro b" aria-hidden="true" id="microB"></div>
+        <div class="rosette-cell">
+          <svg id="dayRosette" viewBox="-115 -115 230 230" aria-hidden="true"></svg>
+          <div class="denom"><strong class="num" id="insideNow">37</strong><span>inside now</span><em>live</em></div>
+        </div>
+        <div class="value">
+          <span class="serial">IRN 22·12·26 Nº 000<b>142</b></span>
+          <h2>Taken today</h2>
+          <div class="amount num"><sup>₹</sup>21,300</div>
+          <p class="note-line"><b class="num">142</b> check-ins today, 11% more than a usual Tuesday. <b class="num">9</b> renewals are late.</p>
+        </div>
+        <div class="flow">
+          <div class="flow-h"><h2>People inside, by the hour</h2><p>Peak 52 at 07:10 · <span class="usual-key">usual Tuesday</span></p></div>
+          <svg id="flow" viewBox="0 0 400 150" preserveAspectRatio="none" role="img" aria-label="People inside from 6 am to now: peak 52 at 7:10, quiet at midday, 37 now at 6:42 pm. A dashed line shows a usual Tuesday, which peaks at 39 around 7 pm."></svg>
+          <div class="axis"><span>06</span><span>10</span><span>14</span><span>18</span><span>22</span></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="below">
+      <section aria-labelledby="renewH">
+        <div class="sec-h"><h2 id="renewH">Renewals</h2><p>9 late · 14 more this week</p><a class="link" href="#">All 23</a></div>
+        <table>
+          <thead><tr><th class="nro">Nº</th><th>Member</th><th class="plan">Plan</th><th>Ends</th><th class="r">Amount</th><th class="r"><span class="sr">Action</span></th></tr></thead>
+          <tbody>
+            <tr><td class="nro">0217</td><td class="who"><b>Priya Nair</b><small>98201 ••• 44</small></td><td class="plan">12 months</td><td><span class="chip over">4 days late</span></td><td class="r amt">₹14,000</td><td class="r"><button class="remind" type="button" aria-label="Remind Priya Nair on WhatsApp"><svg class="i" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5z"/></svg><span>Remind</span></button></td></tr>
+            <tr><td class="nro">0388</td><td class="who"><b>Aarav Mehta</b><small>99300 ••• 81</small></td><td class="plan">3 months</td><td><span class="chip today">Today</span></td><td class="r amt">₹4,500</td><td class="r"><button class="remind" type="button" aria-label="Remind Aarav Mehta on WhatsApp"><svg class="i" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5z"/></svg><span>Remind</span></button></td></tr>
+            <tr><td class="nro">0451</td><td class="who"><b>Sneha Kulkarni</b><small>90040 ••• 07</small></td><td class="plan">1 month</td><td><span class="chip soon">In 2 days</span></td><td class="r amt">₹1,800</td><td class="r"><button class="remind" type="button" data-sent disabled><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Sent 10:00</span></button></td></tr>
+            <tr><td class="nro">0302</td><td class="who"><b>Rohit Verma</b><small>98679 ••• 12</small></td><td class="plan">6 months</td><td><span class="chip soon">In 3 days</span></td><td class="r amt">₹8,000</td><td class="r"><button class="remind" type="button" aria-label="Remind Rohit Verma on WhatsApp"><svg class="i" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5z"/></svg><span>Remind</span></button></td></tr>
+          </tbody>
+        </table>
+        <div class="ledger-foot"><span>Reminders go out on WhatsApp every morning at 10:00.</span><button class="btn" type="button">Remind all 3</button></div>
+      </section>
+
+      <section aria-labelledby="arrH">
+        <div class="sec-h"><h2 id="arrH">Arrivals</h2><p>142 today</p><a class="link" href="#">Attendance desk</a></div>
+        <ul class="arrivals" id="arrivals">
+          <li class="fresh"><time>18:42</time><div class="who"><b>Kabir Singh</b><small>PT with Arjun · 23 days left</small></div><span class="how"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z"/></svg>Wall code</span></li>
+          <li><time>18:40</time><div class="who"><b>Ananya Rao</b><small>41 days left</small></div><span class="how"><svg class="i" viewBox="0 0 24 24"><path d="M8 20c-1.2-2-1.8-4.6-1.8-7.3a5.8 5.8 0 0 1 11.6 0M12 12.5c0 3 .7 5.8 2 7.8M9.5 20.5c-.7-1.9-1-4.2-1-6.5M15.6 16.5c.3-1.3.4-2.6.4-4"/></svg>Fingerprint</span></li>
+          <li><time>18:37</time><div class="who"><b>Vikram Joshi</b><small>Ends in 2 days · asked to renew</small></div><span class="how"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="1.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>PIN</span></li>
+          <li><time>18:31</time><div class="who"><b>Dev Patel</b><small>Expired 19 Dec</small></div><span class="how stop"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m6.5 17.5 11-11"/></svg>Stopped</span></li>
+          <li><time>18:28</time><div class="who"><b>Sana Khan</b><small>First week · 86 days left</small></div><span class="how"><svg class="i" viewBox="0 0 24 24"><path d="M8 20c-1.2-2-1.8-4.6-1.8-7.3a5.8 5.8 0 0 1 11.6 0M12 12.5c0 3 .7 5.8 2 7.8M9.5 20.5c-.7-1.9-1-4.2-1-6.5M15.6 16.5c.3-1.3.4-2.6.4-4"/></svg>Fingerprint</span></li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="month">
+      <section aria-labelledby="monH">
+        <div class="sec-h"><h2 id="monH">December</h2><p>9 days left</p><a class="link" href="#">Revenue</a></div>
+        <div class="goal">
+          <div class="goal-line"><strong class="num">₹3,84,500</strong><span>of the ₹4,50,000 goal · ₹65,500 to go</span></div>
+          <div class="goal-bar" role="img" aria-label="85 percent of the December goal"><i></i></div>
+          <div class="split"><span>UPI <b>₹2,92,200</b></span><span>Cash <b>₹71,300</b></span><span>Card <b>₹21,000</b></span><span>Store <b>₹18,450</b></span></div>
+        </div>
+      </section>
+      <section aria-labelledby="notH">
+        <div class="sec-h"><h2 id="notH">For today</h2></div>
+        <ul class="notes">
+          <li><svg class="i" viewBox="0 0 24 24" style="color:var(--foil)"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18.4 5.6l-2.1 2.1M21 12h-3"/><circle cx="12" cy="14" r="4"/></svg><p>Rohan Desai's birthday<small>Member since 2023 · send wishes on WhatsApp</small></p></li>
+          <li><svg class="i" viewBox="0 0 24 24" style="color:var(--foil)"><path d="M4 5h16v11H8l-4 3z"/></svg><p>2 trial visits booked for tomorrow<small>From enquiries on Sunday</small></p></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- ================= MEMBER APP ================= -->
+<div class="app" id="app">
+  <div class="phone">
+    <header class="ph-top">
+      <div class="wordmark"><div class="crest" aria-hidden="true"><span>I</span></div><div><b>Ironside</b></div></div>
+      <button class="icon-btn" type="button" aria-label="Notifications"><svg class="i" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg></button>
+    </header>
+    <div class="ph-scroll">
+      <article class="cert" aria-labelledby="certName" id="cert">
+        <svg class="note-frame" id="certFrame" aria-hidden="true"></svg>
+        <div class="cert-in">
+          <div class="micro t" aria-hidden="true" id="microC"></div>
+          <svg class="rosette" id="passRosette" viewBox="-165 -165 330 330" aria-hidden="true"></svg>
+          <div class="foil" id="foil" aria-hidden="true"></div>
+          <div class="cert-head"><span class="serial" aria-label="Membership number 0482">Nº 0482</span></div>
+          <h1 class="cert-name" id="certName">Kabir Singh<small>3 months · with coach Arjun</small></h1>
+          <div class="cert-denom"><strong class="num">23</strong><em>days left</em></div>
+          <div class="validity"><span>Valid until</span><b>14 January 2027</b></div>
+          <div class="live-proof" aria-live="off"><i></i><span>Live pass · <span id="clock">18:42:07</span></span></div>
+        </div>
+      </article>
+
+      <section class="stubs" aria-labelledby="stubH">
+        <div class="stubs-h"><h2 id="stubH">December visits</h2><p>17 of 22 days · 12 in a row</p></div>
+        <div class="holes" id="holes" role="img" aria-label="17 visits this month, today not yet"></div>
+      </section>
+
+      <section class="plan-today" aria-labelledby="todayH">
+        <h2 id="todayH">Lower body A</h2>
+        <p>Today's plan from Arjun</p>
+        <div class="ex"><input type="checkbox" id="e1" checked><label for="e1">Back squat</label><span>5 × 5</span></div>
+        <div class="ex"><input type="checkbox" id="e2"><label for="e2">Romanian deadlift</label><span>4 × 8</span></div>
+        <div class="ex"><input type="checkbox" id="e3"><label for="e3">Walking lunges</label><span>3 × 12</span></div>
+        <div class="ex"><input type="checkbox" id="e4"><label for="e4">Calf raises</label><span>4 × 15</span></div>
+      </section>
+    </div>
+    <div class="dock">
+      <button class="checkin" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z"/></svg>Check in <small>scan the wall code</small></button>
+      <nav class="tabs" aria-label="App">
+        <a href="#" aria-current="page"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M8 9h5M8 13h8"/></svg>Pass</a>
+        <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M6.5 8v8M17.5 8v8M3.5 10.5v3M20.5 10.5v3M6.5 12h11"/></svg>Plans</a>
+        <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11H6.2zM9 8a3 3 0 0 1 6 0"/></svg>Store</a>
+        <a href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/></svg>Me</a>
+      </nav>
+    </div>
+  </div>
+</div>
+
+<div class="view" role="group" aria-label="Prototype view">
+  <button type="button" aria-pressed="true" data-v="desk">Desk</button>
+  <button type="button" aria-pressed="false" data-v="app">Member</button>
+</div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Guilloché rosette: layered hypotrochoids. Petal count comes from data. */
+function rosette(svg, { R, r, d, layers, phase = 0, petals, color, width = .45, inner = 0, keep = false, opacity = 1 }) {
+  if (!keep) svg.innerHTML = '';
+  const g = document.createElementNS(NS, 'g');
+  for (let L = 0; L < layers; L++) {
+    const k = L / layers;
+    const rr = r * (1 - .18 * k), dd = d * (1 - .22 * k);
+    let p = '';
+    const loops = petals;
+    const steps = 1400;
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * Math.PI * 2 * loops / Math.max(1, loops - 1) * (loops - 1);
+      const a = t + phase + k * .9;
+      const x = (R - rr) * Math.cos(a) + dd * Math.cos(((R - rr) / rr) * a);
+      const y = (R - rr) * Math.sin(a) - dd * Math.sin(((R - rr) / rr) * a);
+      const s = 1 - inner * k;
+      p += (i ? 'L' : 'M') + (x * s).toFixed(2) + ' ' + (y * s).toFixed(2);
+    }
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', p);
+    path.setAttribute('fill', 'none');
+    path.style.stroke = color;
+    path.setAttribute('stroke-width', width);
+    path.setAttribute('opacity', ((0.85 - k * .45) * opacity).toFixed(2));
+    g.appendChild(path);
+  }
+  svg.appendChild(g);
+  return g;
+}
+
+/* Guilloché frame: interlaced sine bands around a rounded rectangle */
+function frame(svg) {
+  const box = svg.getBoundingClientRect();
+  const W = box.width, H = box.height;
+  if (!W || !H) return;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = '';
+  const c = 'var(--foil)';
+  const inset = 6.5, amp = 1.7, wave = 7;
+  const edges = [
+    [inset, inset, W - inset, inset], [W - inset, inset, W - inset, H - inset],
+    [W - inset, H - inset, inset, H - inset], [inset, H - inset, inset, inset]
+  ];
+  for (let ph = 0; ph < 3; ph++) {
+    let d = '';
+    edges.forEach(([x1, y1, x2, y2]) => {
+      const len = Math.hypot(x2 - x1, y2 - y1), nx = (y2 - y1) / len, ny = -(x2 - x1) / len;
+      const n = Math.round(len / 2);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, s = t * len;
+        const o = amp * Math.sin((s / wave) * Math.PI * 2 + ph * 2.1);
+        const x = x1 + (x2 - x1) * t + nx * o, y = y1 + (y2 - y1) * t + ny * o;
+        d += (d ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      }
+    });
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.style.stroke = c;
+    p.setAttribute('stroke-width', .45); p.setAttribute('opacity', .5);
+    svg.appendChild(p);
+  }
+}
+
+/* People inside by hour, engraved as hatch lines rather than a filled area */
+function flow(svg) {
+  // [hour, people inside]. Today up to now (18:42), and the usual Tuesday for the whole day.
+  const today = [[6,9],[6.5,31],[7.17,52],[7.75,45],[8.5,34],[9.5,22],[10.5,14],[11.5,10],[12.5,8],[13.5,9],[14.5,11],[15.5,15],[16.5,24],[17.5,33],[18.7,37]];
+  const usual = [[6,8],[7,47],[8,40],[9,26],[10,16],[11,11],[12,9],[13,9],[14,11],[15,14],[16,21],[17,31],[18,38],[19,39],[20,30],[21,15],[22,4]];
+  const W = 400, H = 150, x = (h) => ((h - 6) / 16) * W, y = (v) => H - (v / 56) * (H - 8);
+  const P = (a) => a.map(([h, v]) => [x(h), y(v)]);
+  const pts = P(today), usualPts = P(usual);
+  const smooth = (arr) => { let d = `M${arr[0][0]} ${arr[0][1]}`; for (let i = 1; i < arr.length; i++) { const [x0, y0] = arr[i - 1], [x1, y1] = arr[i]; const mx = (x0 + x1) / 2; d += ` C${mx} ${y0} ${mx} ${y1} ${x1} ${y1}`; } return d; };
+  const brand = 'var(--brand-line)';
+  let out = '';
+  for (let i = 0; i <= 4; i++) out += `<line x1="0" x2="${W}" y1="${y(i * 14)}" y2="${y(i * 14)}" stroke="${css('--ink-2')}" stroke-width=".6" vector-effect="non-scaling-stroke"/>`;
+  out += `<path d="${smooth(usualPts)}" fill="none" stroke="${css('--ink-5')}" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`;
+  // engraved hatch under today's curve, one line every 3 units (the same engraver pitch as the goal bar)
+  const total = pts[pts.length - 1][0];
+  let hatch = '';
+  for (let hx = 1; hx < total; hx += 3) {
+    let k = 0; while (k < pts.length - 2 && pts[k + 1][0] < hx) k++;
+    const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
+    const t = Math.min(1, Math.max(0, (hx - x0) / (x1 - x0))), e = t * t * (3 - 2 * t);
+    hatch += `M${hx.toFixed(1)} ${H}L${hx.toFixed(1)} ${(y0 + (y1 - y0) * e).toFixed(1)}`;
+  }
+  out += `<path d="${hatch}" style="stroke:${brand}" stroke-width=".7" opacity=".45" vector-effect="non-scaling-stroke"/>`;
+  out += `<path d="${smooth(pts)}" fill="none" style="stroke:${brand}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>`;
+  const lx = x(18.7);
+  out += `<line x1="${lx}" x2="${lx}" y1="0" y2="${H}" stroke="${css('--foil')}" stroke-width=".8" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>`;
+  svg.innerHTML = out;
+}
+
+/* prototype only: ?brand=8a1c2b tries another gym's colour */
+const qb = new URLSearchParams(location.search).get('brand');
+if (qb && /^[0-9a-f]{6}$/i.test(qb)) document.documentElement.style.setProperty('--brand', '#' + qb);
+
+/* microprint: names of today's arrivals, too small to read without zooming */
+const names = 'KABIR SINGH ANANYA RAO VIKRAM JOSHI MEERA PILLAI SANA KHAN OM KALE ISHA BHAT RAHUL IYER NEHA GUPTA ARJUN MALHOTRA ZOYA SHAIKH KARAN SETHI TARA MENON YASH RANE ';
+['microT', 'microB', 'microC'].forEach((id) => { const el = document.getElementById(id); if (el) el.textContent = names.repeat(8); });
+
+/* day note */
+const daySvg = document.getElementById('dayRosette');
+const dayG = rosette(daySvg, { R: 100, r: 37, d: 54, layers: 7, petals: 37, color: 'var(--brand-line)', width: .28, inner: .1 });
+rosette(daySvg, { R: 100, r: 37, d: 50, layers: 3, phase: .085, petals: 37, color: 'var(--foil)', width: .25, inner: .08, keep: true, opacity: .6 });
+flow(document.getElementById('flow'));
+
+/* member pass */
+const passSvg = document.getElementById('passRosette');
+const passG = rosette(passSvg, { R: 150, r: 53, d: 80, layers: 8, petals: 23, color: 'var(--brand-line)', width: .26, inner: .16 });
+rosette(passSvg, { R: 150, r: 53, d: 74, layers: 3, phase: .14, petals: 23, color: 'var(--foil)', width: .24, inner: .1, keep: true, opacity: .55 });
+
+/* holes */
+const holes = document.getElementById('holes');
+const visited = new Set([1,2,3,5,6,7,8,9,10,11,12,13,15,16,18,19,20,21]);
+for (let d = 1; d <= 22; d++) { const i = document.createElement('i'); if (d === 22) i.className = 't'; else if (visited.has(d)) i.className = 'v'; holes.appendChild(i); }
+
+/* frames drawn to their real size */
+const frames = () => { frame(document.getElementById('noteFrame')); frame(document.getElementById('certFrame')); };
+new ResizeObserver(frames).observe(document.body);
+
+/* Signature: the live pass. The rosette turns slowly and the seconds tick, so a screenshot can't pass for a live pass. */
+const clock = document.getElementById('clock');
+let start = performance.now();
+function tick(now) {
+  const s = (now - start) / 1000;
+  if (!reduce) passG.setAttribute('transform', `rotate(${(s * 4) % 360})`);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+let base = new Date(2026, 11, 22, 18, 42, 7).getTime(), t0 = Date.now();
+setInterval(() => { const d = new Date(base + (Date.now() - t0)); clock.textContent = d.toTimeString().slice(0, 8); }, 1000);
+
+/* foil strip shifts with pointer or device tilt */
+const cert = document.getElementById('cert'), foil = document.getElementById('foil');
+const setFoil = (f) => foil.style.setProperty('--f', `${Math.round(10 + f * 60)}%`);
+cert.addEventListener('pointermove', (e) => { const r = cert.getBoundingClientRect(); setFoil((e.clientY - r.top) / r.height); });
+addEventListener('deviceorientation', (e) => { if (e.beta != null) setFoil(Math.min(1, Math.max(0, (e.beta - 20) / 60))); });
+
+/* desk: a new arrival every so often inks in */
+const arr = document.getElementById('arrivals');
+const ICON = {
+  'Wall code': '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z"/>',
+  'Fingerprint': '<path d="M8 20c-1.2-2-1.8-4.6-1.8-7.3a5.8 5.8 0 0 1 11.6 0M12 12.5c0 3 .7 5.8 2 7.8M9.5 20.5c-.7-1.9-1-4.2-1-6.5M15.6 16.5c.3-1.3.4-2.6.4-4"/>'
+};
+const queue = [['18:44', 'Isha Bhat', '58 days left', 'Wall code'], ['18:47', 'Rahul Iyer', 'PT with Sameer · 12 days left', 'Fingerprint']];
+let inside = 37;
+if (!reduce) setInterval(() => {
+  const n = queue.shift(); if (!n) return;
+  const li = document.createElement('li'); li.className = 'fresh';
+  li.innerHTML = `<time>${n[0]}</time><div class="who"><b>${n[1]}</b><small>${n[2]}</small></div><span class="how"><svg class="i" viewBox="0 0 24 24">${ICON[n[3]]}</svg>${n[3]}</span>`;
+  arr.prepend(li); arr.lastElementChild.remove();
+  document.getElementById('insideNow').textContent = ++inside;
+  dayG.setAttribute('transform', `rotate(${inside * 2})`);
+}, 7000);
+
+/* reminders */
+document.querySelectorAll('.remind:not([data-sent])').forEach((b) => b.addEventListener('click', () => {
+  b.setAttribute('data-sent', ''); b.disabled = true;
+  b.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Sent just now</span>';
+}));
+
+/* mobile menu */
+const menuBtn = document.getElementById('menuBtn');
+menuBtn.addEventListener('click', () => { const o = document.body.classList.toggle('nav-open'); menuBtn.setAttribute('aria-expanded', String(o)); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('nav-open')) { document.body.classList.remove('nav-open'); menuBtn.setAttribute('aria-expanded', 'false'); menuBtn.focus(); } });
+
+/* prototype view switch; ?view=app opens the member pass */
+const setView = (v) => { document.body.classList.toggle('show-app', v === 'app'); document.querySelectorAll('.view button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === v))); requestAnimationFrame(frames); };
+document.querySelectorAll('.view button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.v)));
+if (new URLSearchParams(location.search).get('view') === 'app') setView('app');
+</script>
+</body>
+</html>

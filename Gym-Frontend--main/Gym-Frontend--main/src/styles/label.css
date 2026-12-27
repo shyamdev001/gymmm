@@ -1,0 +1,338 @@
+/* Technical Label (DESIGN.md). The whole product cut and stitched like performance kit:
+   three dyes only (optic-white woven ground, heather-grey knit, the gym's own colour),
+   graphite text and never black, stitched seams whose density carries state, woven tabs,
+   hangtags with a punched eyelet, and a reflective silver strip that signs every surface.
+   Archivo variable: expanded heavy figures like heat-transfer prints, semi-expanded headlines.
+   Data marks use thread colours (charts only); surfaces never take them. Red is for errors. */
+
+body[data-surface="label"] {
+  /* ground and ink */
+  --paper-lo: 237 239 238; --paper: 246 247 245; --paper-hi: 255 255 255;
+  --ink: 38 43 51;
+  --heather: 217 220 223; --heather-deep: 196 201 206; --heather-lo: 232 234 236;
+  --c-white: 255 255 255;
+  --surface-dark-hex: #f6f7f5;
+  --surface-50: 248 249 249; --surface-100: 238 240 241; --surface-200: 222 225 228; --surface-300: 200 205 210;
+  --surface-400: 145 151 158; --surface-500: 99 106 115; --surface-600: 78 84 93; --surface-700: 58 63 71;
+  --surface-800: 44 48 55; --surface-900: 38 43 51; --surface-950: 24 27 32;
+  --c-gray-50: 248 249 249; --c-gray-100: 238 240 241; --c-gray-200: 222 225 228; --c-gray-300: 200 205 210;
+  --c-gray-400: 145 151 158; --c-gray-500: 99 106 115; --c-gray-600: 78 84 93; --c-gray-700: 58 63 71;
+  --c-gray-800: 44 48 55; --c-gray-900: 38 43 51; --c-gray-950: 24 27 32;
+  /* status inks: dark enough for small text on white (4.5:1); they always ship with a mark or a word */
+  --c-emerald-50: 233 245 238; --c-emerald-100: 214 237 223; --c-emerald-400: 46 140 88;
+  --c-emerald-500: 24 118 68; --c-emerald-600: 20 104 60; --c-emerald-700: 16 88 50;
+  --c-amber-50: 253 244 230; --c-amber-100: 250 232 204; --c-amber-400: 196 112 0;
+  --c-amber-500: 160 88 0; --c-amber-600: 142 76 0; --c-amber-700: 120 64 0;
+  --c-rose-50: 252 237 238; --c-rose-100: 249 221 223; --c-rose-400: 214 64 74;
+  --c-rose-500: 190 36 48; --c-rose-600: 168 28 40; --c-rose-700: 144 22 34;
+  --c-red-50: 252 237 238; --c-red-100: 249 221 223; --c-red-400: 214 64 74;
+  --c-red-500: 190 36 48; --c-red-600: 168 28 40; --c-red-700: 144 22 34;
+  --c-blue-50: 234 240 250; --c-blue-100: 214 227 246; --c-blue-500: 38 92 170; --c-blue-600: 32 80 150; --c-blue-700: 26 66 126;
+  --c-sky-50: 233 243 251; --c-sky-100: 212 233 248; --c-sky-500: 21 101 160; --c-sky-600: 18 88 140;
+  --c-indigo-500: 38 92 170; --c-indigo-600: 32 80 150; --c-purple-500: 96 72 160; --c-purple-600: 84 62 142;
+  --c-orange-50: 253 241 230; --c-orange-100: 251 226 204; --c-orange-500: 160 74 0; --c-orange-600: 142 64 0;
+  --oxblood: 190 36 48;
+  --foil: var(--ink);
+  /* the old section-field hooks all read as heather now: sections are named by their tab, not a colour */
+  --hue: var(--heather); --hue-on: var(--ink); --hue-ink: var(--ink); --hue-wash: var(--heather-lo);
+  --pwa-bg: var(--paper); --pwa-card: var(--paper-hi); --pwa-card-alt: var(--surface-100); --pwa-border: var(--surface-200);
+  --pwa-text: var(--ink); --pwa-muted: var(--surface-500); --pwa-nav-bg: var(--paper-hi);
+  --pwa-accent: var(--brand-500); --pwa-accent-contrast: var(--brand-contrast);
+  /* cut cloth: small radii, labels are cut square, rubber patches are rounded */
+  --r-sm: 2px; --r-md: 3px; --r-lg: 4px; --r-xl: 6px; --r-2xl: 6px; --r-3xl: 8px;
+  /* flat cloth; only what floats is lifted, with a real offset and blur */
+  --leaf-shadow: none;
+  --sh-sm: none; --sh-md: none;
+  --sh-lg: 0 12px 30px -16px rgb(var(--ink) / .32);
+  --sh-xl: 0 20px 44px -22px rgb(var(--ink) / .36);
+  --sh-2xl: 0 30px 70px -28px rgb(var(--ink) / .42);
+  --font-head: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-ledger: var(--font-head);
+  /* stitch thread: the seam colour and its rhythm (dash, gap); attention tightens it */
+  --thread: rgb(var(--surface-400));
+  --stitch-dash: 5px; --stitch-gap: 4px;
+  /* reflective tape: silver base with glass-bead texture */
+  --reflect: linear-gradient(180deg, #8f979f 0%, #dfe3e7 22%, #ffffff 42%, #c3c9cf 58%, #9ba3ab 80%, #7f878f 100%);
+  --beads: radial-gradient(circle at 1.5px 1.5px, rgb(255 255 255 / .7) .8px, rgb(60 66 74 / .18) 1.1px, transparent 1.4px);
+  /* legacy hook: anything that drew the old palette band now draws the reflective strip */
+  --band: var(--reflect);
+  background: rgb(var(--paper));
+  color: rgb(var(--ink));
+  color-scheme: light;
+  font-family: var(--font-head);
+  font-stretch: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Browser surfaces ── */
+body[data-surface="label"] ::selection { background: rgb(var(--brand-500)); color: rgb(var(--brand-contrast)); }
+body[data-surface="label"] :focus-visible { outline: 2px solid rgb(var(--brand-600)); outline-offset: 2px; border-radius: 2px; }
+body[data-surface="label"] input, body[data-surface="label"] textarea { caret-color: rgb(var(--brand-600)); }
+body[data-surface="label"] * { scrollbar-color: rgb(var(--heather-deep)) transparent; }
+body[data-surface="label"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+body[data-surface="label"] ::-webkit-scrollbar-thumb { background: rgb(var(--heather-deep)); border-radius: 6px; border: 3px solid transparent; background-clip: padding-box; }
+body[data-surface="label"] ::-webkit-scrollbar-track { background: transparent; }
+body[data-surface="label"] a { text-underline-offset: 4px; text-decoration-thickness: 1px; }
+body[data-surface="label"] .font-mono,
+body[data-surface="label"] .font-ledger { font-family: var(--font-head); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+body[data-surface="label"] td { font-variant-numeric: tabular-nums; }
+
+/* ── Type: semi-expanded headlines in sentence case; figures expanded and heavy like a heat-transfer print ── */
+body[data-surface="label"] h1, body[data-surface="label"] h2, body[data-surface="label"] h3 { font-family: var(--font-head); text-wrap: balance; }
+body[data-surface="label"] #admin-main-scroll h1,
+body[data-surface="label"] .headline {
+  font-weight: 760; font-stretch: 112%;
+  font-size: clamp(28px, 2vw + 14px, 40px); line-height: 1.02; letter-spacing: -.022em; text-transform: none;
+  color: rgb(var(--ink));
+}
+body[data-surface="label"] #admin-main-scroll h2 { font-stretch: 106%; letter-spacing: -.01em; }
+body[data-surface="label"] .font-display {
+  font-family: var(--font-head); font-stretch: 112%; font-weight: 760; letter-spacing: -.024em;
+}
+body[data-surface="label"] .font-numeral {
+  font-family: var(--font-head); font-stretch: 125%; font-weight: 800; letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums lining-nums; text-transform: none;
+}
+/* the old lowercase voice is retired: display text keeps the case it was written in */
+body[data-surface="label"] .font-display.lowercase,
+body[data-surface="label"] .headline.lowercase { text-transform: none; }
+
+/* ── Buttons: pressed rubber patches. Moulded edge on the bottom, a press sinks them one pixel ── */
+body[data-surface="label"] .btn-primary,
+body[data-surface="label"] .btn-secondary,
+body[data-surface="label"] .btn-outline,
+body[data-surface="label"] .btn-success,
+body[data-surface="label"] .btn-danger {
+  border-radius: 6px; font-weight: 700; font-stretch: 104%; min-height: 44px; letter-spacing: 0;
+  transition: transform 120ms cubic-bezier(.2, .8, .2, 1), background-color 150ms, box-shadow 120ms;
+}
+body[data-surface="label"] .btn-primary {
+  border: 0;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / .2), inset 0 1px 0 rgb(255 255 255 / .16);
+}
+body[data-surface="label"] .btn-secondary,
+body[data-surface="label"] .btn-outline {
+  background: rgb(var(--paper-hi)); border: 1px solid rgb(var(--surface-300)); color: rgb(var(--ink));
+  box-shadow: inset 0 -2px 0 rgb(var(--surface-200));
+}
+body[data-surface="label"] .btn-secondary:hover,
+body[data-surface="label"] .btn-outline:hover { background: rgb(var(--surface-50)); border-color: rgb(var(--surface-400)); }
+body[data-surface="label"] .btn-primary:active:not(:disabled),
+body[data-surface="label"] .btn-secondary:active:not(:disabled),
+body[data-surface="label"] .btn-outline:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgb(0 0 0 / .14); }
+body[data-surface="label"] .btn-icon { border-radius: 6px; }
+
+/* ── Panels: white woven cloth on the optic ground, one hairline, no shadow ── */
+body[data-surface="label"] .panel-card,
+body[data-surface="label"] .panel-header,
+body[data-surface="label"] .table-shell,
+body[data-surface="label"] .leaf {
+  background: rgb(var(--paper-hi)); border: 1px solid rgb(var(--surface-200)); border-radius: 4px; box-shadow: none;
+}
+/* every panel is a sewn label: one stitched seam runs just inside its top edge */
+body[data-surface="label"] .leaf,
+body[data-surface="label"] .panel-card {
+  background:
+    repeating-linear-gradient(90deg, var(--thread) 0 var(--stitch-dash), transparent 0 calc(var(--stitch-dash) + var(--stitch-gap)))
+      top 6px left 8px / calc(100% - 16px) 1.5px no-repeat,
+    rgb(var(--paper-hi));
+}
+body[data-surface="label"] .table-head {
+  background: rgb(var(--surface-50)); border-color: rgb(var(--surface-200)); color: rgb(var(--surface-600));
+  font-size: 12.5px; font-weight: 650; letter-spacing: 0; text-transform: none;
+}
+body[data-surface="label"] .modal-backdrop { background: rgb(var(--ink) / .36); backdrop-filter: none; }
+body[data-surface="label"] .modal-card {
+  position: relative; border: 0; border-radius: 6px; box-shadow: var(--sh-2xl); overflow: hidden;
+  /* the reflective strip runs across the top of every dialog, inside its rounded corners */
+  background: var(--beads) top / 3px 3px repeat-x, var(--reflect) top / 100% 8px no-repeat, rgb(var(--paper-hi));
+  background-size: 3px 8px, 100% 8px, auto;
+}
+
+/* ── Inputs ── */
+body[data-surface="label"] .input-field,
+body[data-surface="label"] .input-dark {
+  background: rgb(var(--paper-hi)); border: 1px solid rgb(var(--surface-300)); border-radius: 4px; color: rgb(var(--ink));
+}
+body[data-surface="label"] .input-field:hover, body[data-surface="label"] .input-dark:hover { border-color: rgb(var(--surface-400)); }
+body[data-surface="label"] .input-field:focus,
+body[data-surface="label"] .input-dark:focus { background: rgb(var(--paper-hi)); border-color: rgb(var(--brand-600)); box-shadow: 0 0 0 3px rgb(var(--brand-500) / .22); }
+body[data-surface="label"] .input-field[aria-invalid="true"],
+body[data-surface="label"] .input-field[aria-invalid="true"]:focus { border-color: rgb(var(--oxblood)); }
+body[data-surface="label"] .input-field::placeholder,
+body[data-surface="label"] .input-dark::placeholder { color: rgb(var(--surface-500)); }
+
+body[data-surface="label"] .badge { border-radius: 3px; letter-spacing: 0; }
+body[data-surface="label"] .accent-text { background: none; -webkit-text-fill-color: currentColor; color: rgb(var(--brand-600)); }
+body[data-surface="label"] .skeleton {
+  background: linear-gradient(90deg, rgb(var(--surface-100)) 25%, rgb(var(--surface-50)) 50%, rgb(var(--surface-100)) 75%);
+  background-size: 200% 100%; border-radius: 3px;
+}
+@media (prefers-reduced-motion: reduce) { body[data-surface="label"] .skeleton { animation: none; } }
+
+@media (max-width: 639px) {
+  body[data-surface="label"] table.responsive-table tbody tr { background: rgb(var(--paper-hi)); border-color: rgb(var(--surface-200)); border-radius: 4px; box-shadow: none; }
+  body[data-surface="label"] table.responsive-table tbody td { border-bottom-color: rgb(var(--surface-100)); }
+  body[data-surface="label"] table.responsive-table tbody td::before { color: rgb(var(--surface-600)); letter-spacing: 0; }
+}
+
+body[data-surface="label"] .app-toast {
+  background: rgb(var(--ink)) !important; color: rgb(255 255 255) !important;
+  border: 0; border-radius: 6px !important; box-shadow: var(--sh-lg) !important; font-size: 14px; line-height: 1.4;
+}
+body[data-surface="label"] [class*="bg-slate-950/"],
+body[data-surface="label"] [class*="bg-slate-900/"] { background-color: rgb(var(--ink) / .36); }
+body[data-surface="label"] [class*="color-scheme:dark"] { color-scheme: light; }
+body[data-surface="label"] [class*="border-l-2"],
+body[data-surface="label"] [class*="border-l-[3px]"],
+body[data-surface="label"] [class*="border-l-4"] { border-left-width: 1px; }
+
+/* ════════════════════════════ The kit ════════════════════════════ */
+
+/* Reflective tape: silver with a glass-bead weave. It catches the light once on arrival (.reflect-in),
+   on hover over a tag, and continuously where something is live (.reflect-live). */
+/* position kept at zero weight, so a Tailwind `absolute` on the strip wins */
+:where(.reflective, .band) { position: relative; }
+.reflective, .band {
+  display: block; height: 10px; overflow: hidden;
+  background: var(--beads), var(--reflect); background-size: 3px 3px, 100% 100%;
+}
+.reflective.thin, .band { height: 6px; }
+/* the signing strip: wide enough to read as tape, with the stitched hems that hold it on */
+.reflective.wide { height: 16px; box-shadow: inset 0 1px 0 rgb(38 43 51 / .25), inset 0 -1px 0 rgb(38 43 51 / .25); }
+.reflective.vertical { width: 16px; height: auto; background-size: 3px 3px, 100% 100%;
+  background-image: var(--beads), linear-gradient(90deg, #8f979f 0%, #dfe3e7 22%, #ffffff 42%, #c3c9cf 58%, #9ba3ab 80%, #7f878f 100%); }
+.reflective::after, .band::after {
+  content: ''; position: absolute; inset: 0; transform: translateX(-120%);
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / .95) 48%, rgb(255 255 255 / .2) 56%, transparent 74%);
+}
+.reflect-in::after, .band-reveal::after { animation: reflect-sweep 1400ms cubic-bezier(.16, 1, .3, 1) 200ms 1 both; }
+.reflect-live::after { animation: reflect-sweep 2600ms cubic-bezier(.45, 0, .2, 1) infinite; }
+.reflect-hover:hover .reflective::after, .reflect-hover:focus-within .reflective::after { animation: reflect-sweep 900ms cubic-bezier(.16, 1, .3, 1) 1 both; }
+@keyframes reflect-sweep { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
+
+/* Stitching: an inset running stitch. Density carries state: .stitch-tight asks for attention. */
+:where(.stitch) { position: relative; }
+.stitch::before {
+  content: ''; position: absolute; inset: var(--stitch-inset, 5px); pointer-events: none; border-radius: inherit;
+  background:
+    repeating-linear-gradient(90deg, var(--thread) 0 var(--stitch-dash), transparent 0 calc(var(--stitch-dash) + var(--stitch-gap))) top left / 100% 1.5px no-repeat,
+    repeating-linear-gradient(90deg, var(--thread) 0 var(--stitch-dash), transparent 0 calc(var(--stitch-dash) + var(--stitch-gap))) bottom left / 100% 1.5px no-repeat,
+    repeating-linear-gradient(180deg, var(--thread) 0 var(--stitch-dash), transparent 0 calc(var(--stitch-dash) + var(--stitch-gap))) top left / 1.5px 100% no-repeat,
+    repeating-linear-gradient(180deg, var(--thread) 0 var(--stitch-dash), transparent 0 calc(var(--stitch-dash) + var(--stitch-gap))) top right / 1.5px 100% no-repeat;
+}
+.stitch-tight { --stitch-dash: 3px; --stitch-gap: 2px; --thread: rgb(var(--brand-600)); }
+.stitch-on-dye { --thread: rgb(var(--brand-contrast) / .55); }
+/* a single seam line (horizontal) */
+.seam { height: 1.5px; background: repeating-linear-gradient(90deg, var(--thread) 0 var(--stitch-dash), transparent 0 calc(var(--stitch-dash) + var(--stitch-gap))); }
+.seam-v { width: 1.5px; background: repeating-linear-gradient(180deg, var(--thread) 0 var(--stitch-dash), transparent 0 calc(var(--stitch-dash) + var(--stitch-gap))); }
+
+/* Heather knit: the grey panel, a fine V-stitch texture drawn on a 10x12 repeat */
+.knit {
+  background-color: rgb(var(--heather));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='12' viewBox='0 0 10 12'%3E%3Cpath d='M0 0 L5 6 L10 0 M0 6 L5 12 L10 6' fill='none' stroke='%23b7bcc2' stroke-width='1' opacity='.55'/%3E%3C/svg%3E");
+  color: rgb(var(--ink));
+}
+/* the dyed panel: the gym's colour with the same knit showing through */
+.dye {
+  background-color: rgb(var(--brand-500)); color: rgb(var(--brand-contrast));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='12' viewBox='0 0 10 12'%3E%3Cpath d='M0 0 L5 6 L10 0 M0 6 L5 12 L10 6' fill='none' stroke='%23000' stroke-width='1' opacity='.07'/%3E%3C/svg%3E");
+}
+
+/* Woven tab: the little label sewn into a seam. Sentence case, never tracked caps. */
+.woven-tab {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px 5px 10px; min-height: 26px;
+  background: rgb(var(--paper-hi)); color: rgb(var(--ink));
+  border: 1px solid rgb(var(--surface-300)); border-radius: 2px;
+  font-size: 12.5px; font-weight: 650; font-stretch: 104%; line-height: 1; letter-spacing: 0; white-space: nowrap;
+  --thread: rgb(var(--surface-300));
+}
+.woven-tab::before {
+  content: ''; position: absolute; inset: 2.5px; pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, var(--thread) 0 3px, transparent 0 5.5px) top left / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--thread) 0 3px, transparent 0 5.5px) bottom left / 100% 1px no-repeat;
+}
+.woven-tab.is-dye { background: rgb(var(--brand-500)); color: rgb(var(--brand-contrast)); border-color: rgb(var(--brand-600)); --thread: rgb(var(--brand-contrast) / .5); }
+.woven-tab.is-heather { background: rgb(var(--heather)); border-color: rgb(var(--heather-deep)); --thread: rgb(var(--surface-400)); }
+/* loop tab: a woven tab folded over the top edge of a panel */
+/* a loop tab is folded over a panel edge: half above it, its underside showing as a darker lip */
+.loop-tab { position: absolute; top: -14px; left: 20px; z-index: 2; }
+
+/* Hangtag: chamfered card with a punched, grommeted eyelet */
+.hangtag {
+  position: relative; background: rgb(var(--paper-hi)); color: rgb(var(--ink));
+  clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%, 0 22px);
+  -webkit-mask: radial-gradient(circle at 50% 24px, transparent 7px, #000 7.5px);
+          mask: radial-gradient(circle at 50% 24px, transparent 7px, #000 7.5px);
+  padding-top: 46px;
+}
+.hangtag.is-dye { background-color: rgb(var(--brand-500)); color: rgb(var(--brand-contrast)); }
+.hangtag.is-heather { background-color: rgb(var(--heather)); }
+.hangtag-grommet {
+  position: absolute; left: 50%; top: 24px; width: 22px; height: 22px; transform: translate(-50%, -50%);
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, transparent 7px, #9aa1a8 7.2px, #e6e9ec 8.6px, #b4bac0 10px, transparent 10.4px);
+}
+/* the cord the tag hangs from */
+.hangtag-cord { display: block; width: 100%; height: 40px; color: rgb(var(--surface-500)); overflow: visible; }
+
+/* the rail the plan tags hang on */
+:where(.tag-rail) { position: relative; }
+.tag-rail::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; border-radius: 3px;
+  background: linear-gradient(180deg, #eef0f2, #a9b0b7 60%, #c9ced3);
+}
+
+/* figure snap: a changed figure steps in from below by one row and settles with a small overshoot */
+.snap-row { display: inline-block; overflow: hidden; vertical-align: bottom; line-height: 1; }
+.snap-row > span { display: inline-block; animation: snap-in 380ms cubic-bezier(.3, 1.45, .55, 1) both; }
+@keyframes snap-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+/* small labels: sentence case, quiet */
+.label-sm { font-size: 12.5px; font-weight: 650; letter-spacing: 0; color: rgb(var(--surface-600)); }
+
+/* ── Legacy programme hooks, re-cut in the kit's grammar ── */
+.world-page { background: rgb(var(--paper)); }
+/* a section header: a heather knit panel signed by the reflective strip along its bottom seam */
+.world-board {
+  position: relative; color: rgb(var(--ink));
+  background-color: rgb(var(--heather));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='12' viewBox='0 0 10 12'%3E%3Cpath d='M0 0 L5 6 L10 0 M0 6 L5 12 L10 6' fill='none' stroke='%23b7bcc2' stroke-width='1' opacity='.55'/%3E%3C/svg%3E");
+}
+.world-board::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px;
+  background: var(--beads), var(--reflect); background-size: 3px 3px, 100% 100%;
+}
+/* nav: each item a woven tab; the open section is the dyed one */
+:where(.nav-tab) { position: relative; }
+.nav-tile {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0;
+  background: rgb(var(--paper-hi)); color: rgb(var(--ink));
+  border: 1px solid rgb(var(--surface-300)); border-radius: 2px;
+  transition: transform 160ms cubic-bezier(.16, 1, .3, 1), background-color 160ms;
+}
+.nav-tab:hover .nav-tile { transform: translateY(-1px); }
+.nav-tab[aria-current="page"] { background: rgb(var(--heather-lo)); color: rgb(var(--ink)); }
+.nav-tab[aria-current="page"] .nav-tile { background: rgb(var(--brand-500)); color: rgb(var(--brand-contrast)); border-color: rgb(var(--brand-600)); }
+.nav-tab[aria-current="page"]::before {
+  content: ''; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 1.5px;
+  background: repeating-linear-gradient(180deg, rgb(var(--brand-600)) 0 3px, transparent 0 5px);
+}
+.tab-sky, .tab-meadow, .tab-forest, .tab-blue, .tab-orange, .tab-silver, .tab-lemon { --tab: var(--heather); --tab-on: var(--ink); --tab-wash: var(--heather-lo); }
+
+/* chart plates */
+.plate-title { font-family: var(--font-head); font-weight: 720; font-stretch: 108%; font-size: 17px; letter-spacing: -.01em; color: rgb(var(--ink)); }
+.plate-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+.recharts-tooltip-wrapper .chart-tip {
+  background: rgb(var(--paper-hi)); border: 1px solid rgb(var(--surface-200)); border-radius: 4px; padding: 8px 10px;
+  box-shadow: var(--sh-lg); font-size: 13px; color: rgb(var(--ink));
+}
+.pictogram { display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reflective::after, .band::after, .reflect-in::after, .reflect-live::after, .band-reveal::after { animation: none !important; }
+  .snap-row > span { animation: none; }
+  .nav-tile, .btn-primary, .btn-secondary, .btn-outline { transition: none; }
+}

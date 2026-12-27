@@ -1,0 +1,4 @@
+{
+  "watch": ["server.js", "config", "controllers", "middleware", "models", "routes", "services", "utils"],
+  "env": { "NODE_ENV": "development" }
+}

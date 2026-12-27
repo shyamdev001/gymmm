@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+
+# Private / transactional pages
+Disallow: /admin
+Disallow: /member
+Disallow: /check-in
+Disallow: /payment/
+Disallow: /renew-membership/
+Disallow: /thank-you
+Disallow: /renewal-thank-you

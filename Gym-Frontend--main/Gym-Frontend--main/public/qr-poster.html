@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Gym QR Poster</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  :root {
+    --gold: #d4a106;
+    --gold-bright: #eab308;
+    --gold-tint: #fef9e7;
+    --ink: #111827;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --paper: #ffffff;
+    --soft: #f9fafb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Inter', system-ui, sans-serif;
+    background: #e5e7eb;
+    color: var(--text);
+  }
+
+  /* ---------- Toolbar (screen only) ---------- */
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center;
+    padding: 10px 16px; background: #ffffff; border-bottom: 1px solid #d1d5db;
+    box-shadow: 0 1px 8px rgba(0,0,0,.05);
+  }
+  .toolbar button {
+    font: 600 13px Inter, sans-serif; cursor: pointer;
+    padding: 8px 14px; border-radius: 8px; border: 1px solid #d1d5db;
+    background: #fff; color: var(--ink);
+  }
+  .toolbar button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .toolbar button:hover { background: #f3f4f6; }
+  .toolbar button.primary:hover { background: #000; }
+  .hint { width: 100%; text-align: center; font-size: 12px; color: var(--muted); }
+
+  .settings {
+    max-width: 210mm; margin: 14px auto 0; padding: 14px 16px;
+    display: none; gap: 12px; grid-template-columns: 1fr 1fr;
+    background: #fff; border: 1px solid #d1d5db; border-radius: 12px; font-size: 13px;
+  }
+  .settings.open { display: grid; }
+  .settings label { display: grid; gap: 4px; color: var(--muted); font-weight: 600; }
+  .settings input[type=text] {
+    font: 14px Inter, sans-serif; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid #d1d5db; background: #fff; color: var(--ink);
+  }
+
+  /* ---------- A4 poster ---------- */
+  .stage { padding: 20px 16px 40px; display: flex; justify-content: center; }
+  .poster {
+    width: 210mm; height: 297mm;
+    background: var(--paper);
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 10px 40px rgba(0,0,0,.15);
+    transform-origin: top center;
+  }
+
+  /* Header */
+  .head {
+    background: var(--ink); color: #fff;
+    padding: 9mm 14mm 8mm;
+    display: flex; align-items: center; gap: 7mm;
+    position: relative;
+  }
+  .head::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -2mm; height: 2mm; background: var(--gold-bright);
+  }
+  .logo {
+    flex: none; width: 26mm; height: 26mm; border-radius: 6mm;
+    background: var(--gold-bright); display: grid; place-items: center; position: relative;
+  }
+  .logo svg.db { width: 16mm; height: 16mm; }
+  .logo .star {
+    position: absolute; top: -2.5mm; right: -2.5mm; width: 9mm; height: 9mm;
+    background: #fff; border-radius: 50%; display: grid; place-items: center;
+    box-shadow: 0 0 0 1mm var(--ink);
+  }
+  .logo .star svg { width: 5.4mm; height: 5.4mm; }
+  .brand h1 {
+    margin: 0; font-size: 16mm; line-height: .9; font-weight: 900; letter-spacing: -.4mm;
+  }
+  .brand h1 .gold { color: var(--gold-bright); }
+  .brand .tagline {
+    margin: 3mm 0 0; font-size: 4mm; font-weight: 500; color: #d1d5db; letter-spacing: .3mm;
+  }
+
+  .body { flex: 1; display: flex; flex-direction: column; padding: 8mm 14mm 6mm; }
+
+  .intro { text-align: center; margin-bottom: 6mm; }
+  .intro h2 { margin: 0; font-size: 8.5mm; font-weight: 800; color: var(--ink); letter-spacing: -.2mm; }
+  .intro p { margin: 2mm 0 0; font-size: 4mm; color: var(--muted); }
+
+  /* QR cards */
+  .qrs { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; }
+  .card {
+    border: .35mm solid var(--line); border-radius: 5mm;
+    padding: 6mm 6mm 5mm; text-align: center; background: #fff;
+    position: relative;
+  }
+  .card::before {
+    content: ""; position: absolute; top: -.35mm; left: 14mm; right: 14mm; height: 1.4mm;
+    background: var(--gold-bright); border-radius: 0 0 2mm 2mm;
+  }
+  .label {
+    display: inline-block; font-size: 3.2mm; font-weight: 700; letter-spacing: .8mm;
+    text-transform: uppercase; color: var(--gold);
+  }
+  .card h3 { margin: 2mm 0 1mm; font-size: 7.6mm; font-weight: 900; color: var(--ink); }
+  .card p.sub { margin: 0 0 5mm; font-size: 3.6mm; color: var(--muted); }
+  .qr-box {
+    position: relative; margin: 0 auto; width: 58mm; height: 58mm;
+    background: #fff; border-radius: 3mm; cursor: pointer;
+  }
+  .qr-box svg, .qr-box img { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .qr-box .swap {
+    position: absolute; inset: 0; border-radius: 3mm; display: grid; place-items: center;
+    background: rgba(17,24,39,.72); color: #fff; font-size: 3.4mm; font-weight: 700;
+    opacity: 0; transition: opacity .2s;
+  }
+  .qr-box:hover .swap { opacity: 1; }
+  .steps {
+    margin: 4.5mm 0 0; padding: 3.5mm 0 0; list-style: none; text-align: left;
+    font-size: 3.6mm; display: grid; gap: 2.2mm; border-top: .3mm dashed var(--line);
+  }
+  .steps li { display: flex; gap: 2.8mm; align-items: center; }
+  .steps b.n {
+    flex: none; width: 5.4mm; height: 5.4mm; border-radius: 50%;
+    background: var(--ink); color: #fff;
+    display: grid; place-items: center; font-size: 3mm; font-weight: 700;
+  }
+
+  /* Contact */
+  .contact-title {
+    display: flex; align-items: center; gap: 4mm; margin: 7mm 0 4mm;
+    font-size: 3.4mm; font-weight: 700; letter-spacing: .8mm; text-transform: uppercase; color: var(--muted);
+  }
+  .contact-title::before, .contact-title::after { content: ""; flex: 1; height: .3mm; background: var(--line); }
+  .contact { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 8mm; }
+  .row { display: flex; align-items: center; gap: 3.5mm; min-width: 0; }
+  .ico {
+    flex: none; width: 10.5mm; height: 10.5mm; border-radius: 50%; display: grid; place-items: center;
+    background: var(--gold-tint); color: var(--gold); border: .35mm solid #f5e1a4;
+  }
+  .ico svg { width: 5.2mm; height: 5.2mm; }
+  .row small { display: block; font-size: 2.8mm; color: var(--muted); text-transform: uppercase; letter-spacing: .4mm; font-weight: 600; }
+  .row span.v { display: block; font-size: 4.3mm; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+
+  /* Footer */
+  .foot {
+    margin-top: auto; background: var(--soft); border-top: .35mm solid var(--line);
+    padding: 5mm 14mm 5mm;
+    display: flex; justify-content: space-between; align-items: center; gap: 6mm;
+  }
+  .foot .hours small, .foot .addr small {
+    display: block; font-size: 2.8mm; color: var(--muted); text-transform: uppercase; letter-spacing: .4mm; font-weight: 600; margin-bottom: 1mm;
+  }
+  .foot .hours div { font-size: 4.4mm; font-weight: 800; color: var(--ink); }
+  .foot .addr { text-align: right; max-width: 95mm; }
+  .foot .addr div { font-size: 3.5mm; font-weight: 500; color: var(--text); line-height: 1.4; }
+  .bottom-bar { height: 3mm; background: var(--ink); }
+
+  [contenteditable]:hover { outline: 1px dashed rgba(212,161,6,.7); outline-offset: 2px; border-radius: 3px; }
+  [contenteditable]:focus { outline: 1.5px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
+
+  @media (max-width: 860px) {
+    .settings { grid-template-columns: 1fr; margin-left: 16px; margin-right: 16px; }
+  }
+
+  /* ---------- Print ---------- */
+  @page { size: A4 portrait; margin: 0; }
+  @media print {
+    body { background: none; }
+    .toolbar, .settings, .qr-box .swap { display: none !important; }
+    .stage { padding: 0; height: auto !important; }
+    .poster { box-shadow: none; transform: none !important; margin: 0; }
+    [contenteditable] { outline: none !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button class="primary" onclick="window.print()">🖨️ Print / Save PDF</button>
+  <button id="settingsBtn">⚙️ QR links</button>
+  <button id="resetBtn">↺ Reset</button>
+  <div class="hint">Click any text on the poster to edit it · Click a QR to upload your own image · Changes are saved in this browser</div>
+</div>
+
+<div class="settings" id="settings">
+  <label>Member login link
+    <input type="text" id="urlMember" />
+  </label>
+  <label>Attendance link
+    <input type="text" id="urlAttend" />
+  </label>
+</div>
+
+<div class="stage">
+  <div class="poster" id="poster">
+
+    <header class="head">
+      <div class="logo">
+        <svg class="db" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1-2.828-2.829l2.828-2.828a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/>
+        </svg>
+        <div class="star">
+          <svg viewBox="0 0 24 24" fill="#eab308"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>
+        </div>
+      </div>
+      <div class="brand">
+        <h1 contenteditable data-key="title">YOUR <span class="gold">GYM</span></h1>
+        <p class="tagline" contenteditable data-key="tagline">Fitness &amp; Strength Training</p>
+      </div>
+    </header>
+
+    <main class="body">
+      <div class="intro">
+        <h2 contenteditable data-key="intro-h">Scan. Check in. Train.</h2>
+        <p contenteditable data-key="intro-p">Use your phone camera to scan the codes below</p>
+      </div>
+
+      <section class="qrs">
+        <div class="card">
+          <span class="label" contenteditable data-key="l-member">Members</span>
+          <h3 contenteditable data-key="h-member">Member Login</h3>
+          <p class="sub" contenteditable data-key="s-member">Your plan, renewals &amp; attendance</p>
+          <div class="qr-box" id="qrMember" title="Click to upload your own QR image">
+            <div class="swap">Upload my QR</div>
+          </div>
+          <ul class="steps">
+            <li><b class="n">1</b><span contenteditable data-key="m1">Scan with your phone camera</span></li>
+            <li><b class="n">2</b><span contenteditable data-key="m2">Log in with your mobile number &amp; its last 4 digits</span></li>
+            <li><b class="n">3</b><span contenteditable data-key="m3">Tap “Install” to add the app</span></li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="label" contenteditable data-key="l-attend">Daily Check-In</span>
+          <h3 contenteditable data-key="h-attend">Attendance</h3>
+          <p class="sub" contenteditable data-key="s-attend">Scan on every visit to mark today</p>
+          <div class="qr-box" id="qrAttend" title="Click to upload your own QR image">
+            <div class="swap">Upload my QR</div>
+          </div>
+          <ul class="steps">
+            <li><b class="n">1</b><span contenteditable data-key="a1">Open the member app</span></li>
+            <li><b class="n">2</b><span contenteditable data-key="a2">Tap “Scan Gym QR to Check In”</span></li>
+            <li><b class="n">3</b><span contenteditable data-key="a3">Or scan with camera &amp; enter last 4 phone digits</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="contact-title">Get in touch</div>
+
+      <section class="contact">
+        <div class="row">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1-.3-.1-.5-.1-.7.1-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6l.4-.5c.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.2-.3-.3-.6-.4zM12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2z"/></svg></div>
+          <div><small>WhatsApp</small><span class="v" contenteditable data-key="wa"></span></div>
+        </div>
+        <div class="row">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.4 1.8.7 2.7a2 2 0 01-.5 2.1L8 9.8a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.7.7a2 2 0 011.7 2z"/></svg></div>
+          <div><small>Call</small><span class="v" contenteditable data-key="call"></span></div>
+        </div>
+        <div class="row">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></div>
+          <div><small>Instagram</small><span class="v" contenteditable data-key="insta"></span></div>
+        </div>
+        <div class="row">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg></div>
+          <div><small>Email</small><span class="v" contenteditable data-key="mail" style="font-size:3.7mm"></span></div>
+        </div>
+        <div class="row" style="grid-column: 1 / -1; justify-content: center;">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 010 20 15 15 0 010-20z"/></svg></div>
+          <div><small>Website · Join online</small><span class="v" contenteditable data-key="web"></span></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="hours">
+        <small>Opening hours</small>
+        <div contenteditable data-key="hours">Mon – Sat</div>
+      </div>
+      <div class="addr">
+        <small>Visit us</small>
+        <div contenteditable data-key="addr"></div>
+      </div>
+    </footer>
+    <div class="bottom-bar"></div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" hidden />
+
+<script src="qr/brand.js"></script>
+<script>
+// White-label: fill the default (un-edited) text from this gym's settings before it is captured
+(function () {
+  var B = window.GYM_BRAND;
+  var set = function (k, html) { var el = document.querySelector('[data-key="' + k + '"]'); if (el && html != null) el.innerHTML = html; };
+  document.title = B.name + ' QR Poster';
+  set('title', B.titleHtml); set('tagline', B.tagline);
+  set('a1', 'Open the ' + B.name.replace(/</g, '&lt;') + ' member app');
+  set('wa', B.whatsapp); set('call', B.call); set('insta', B.instagram);
+  set('mail', B.email); set('web', B.website); set('hours', B.hours); set('addr', B.address);
+})();
+</script>
+<script>
+(function () {
+  var STORE = 'stargym-qr-poster-v2';
+  var DEFAULTS = {
+    urlMember: window.GYM_BRAND.url('/member'),
+    urlAttend: window.GYM_BRAND.url('/check-in')
+  };
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { state = {}; }
+  var save = function () { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} };
+
+  // ---- Editable text ----
+  var editables = document.querySelectorAll('[contenteditable][data-key]');
+  var originals = {};
+  editables.forEach(function (el) {
+    originals[el.dataset.key] = el.innerHTML;
+    if (state.text && state.text[el.dataset.key] != null) el.innerHTML = state.text[el.dataset.key];
+    el.addEventListener('input', function () {
+      state.text = state.text || {};
+      state.text[el.dataset.key] = el.innerHTML;
+      save();
+    });
+  });
+  document.getElementById('resetBtn').onclick = function () {
+    if (!confirm('Reset all text, links and uploaded QR images to the defaults?')) return;
+    state = {}; save();
+    editables.forEach(function (el) { el.innerHTML = originals[el.dataset.key]; });
+    initUrls(); renderAll();
+  };
+
+  // ---- Settings ----
+  document.getElementById('settingsBtn').onclick = function () {
+    document.getElementById('settings').classList.toggle('open');
+  };
+  var urlMember = document.getElementById('urlMember');
+  var urlAttend = document.getElementById('urlAttend');
+  function initUrls() {
+    urlMember.value = state.urlMember || DEFAULTS.urlMember;
+    urlAttend.value = state.urlAttend || DEFAULTS.urlAttend;
+  }
+  initUrls();
+  urlMember.oninput = function () { state.urlMember = urlMember.value; delete state.imgMember; save(); renderAll(); };
+  urlAttend.oninput = function () { state.urlAttend = urlAttend.value; delete state.imgAttend; save(); renderAll(); };
+
+  // ---- QR rendering: crisp rounded modules, black with gold-accented eyes ----
+  function qrSvg(text, iconPath) {
+    if (typeof qrcode === 'undefined') {
+      return '<div style="display:grid;place-items:center;height:100%;color:#b91c1c;font:600 12px Inter;text-align:center">QR library failed to load.<br>Check internet, or click to upload your QR image.</div>';
+    }
+    var qr = qrcode(0, 'H');
+    qr.addData(text || ' ');
+    qr.make();
+    var n = qr.getModuleCount();
+    var cachedBrandGold = '#eab308';
+    try {
+      var th = JSON.parse(localStorage.getItem('gym_theme_vars_v1') || '{}');
+      if (th && th.primaryHex) {
+        cachedBrandGold = th.primaryHex;
+        document.documentElement.style.setProperty('--gold', th.primaryHex);
+        document.documentElement.style.setProperty('--gold-bright', th.primaryHex);
+      }
+    } catch (e) {}
+    var dark = '#111827', gold = cachedBrandGold;
+    var inFinder = function (r, c) {
+      return (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+    };
+    var hole = Math.floor(n * 0.2 / 2);
+    var mid = (n - 1) / 2;
+    var inHole = function (r, c) { return Math.abs(r - mid) <= hole && Math.abs(c - mid) <= hole; };
+
+    var mods = '';
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
+      if (!qr.isDark(r, c) || inFinder(r, c) || inHole(r, c)) continue;
+      mods += '<rect x="' + (c + .06) + '" y="' + (r + .06) + '" width=".88" height=".88" rx=".3"/>';
+    }
+    var eye = function (x, y) {
+      return '<rect x="' + (x + .5) + '" y="' + (y + .5) + '" width="6" height="6" rx="1.6" fill="none" stroke="' + dark + '" stroke-width="1"/>' +
+             '<rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="3" height="3" rx=".8" fill="' + gold + '"/>';
+    };
+    var hs = hole * 2 + 1, hx = mid - hole;
+    var icon =
+      '<rect x="' + (hx + .4) + '" y="' + (hx + .4) + '" width="' + (hs - .8) + '" height="' + (hs - .8) + '" rx="' + (hs * .28) + '" fill="' + dark + '"/>' +
+      '<g transform="translate(' + (hx + hs * .2) + ' ' + (hx + hs * .2) + ') scale(' + (hs * .6 / 24) + ')" fill="none" stroke="' + gold + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + iconPath + '</g>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ' + (n + 2) + ' ' + (n + 2) + '" shape-rendering="geometricPrecision">' +
+      '<g fill="' + dark + '">' + mods + '</g>' + eye(0, 0) + eye(n - 7, 0) + eye(0, n - 7) + icon + '</svg>';
+  }
+
+  var ICON_USER = '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>';
+  var ICON_CHECK = '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>';
+
+  function render(boxId, imgKey, urlVal, icon) {
+    var box = document.getElementById(boxId);
+    var swap = box.querySelector('.swap');
+    box.innerHTML = state[imgKey]
+      ? '<img alt="QR code" src="' + state[imgKey] + '">'
+      : qrSvg(urlVal, icon);
+    box.appendChild(swap);
+  }
+  function renderAll() {
+    render('qrMember', 'imgMember', urlMember.value, ICON_USER);
+    render('qrAttend', 'imgAttend', urlAttend.value, ICON_CHECK);
+  }
+
+  // ---- Upload own QR image ----
+  var fileInput = document.getElementById('fileInput');
+  var target = null;
+  [['qrMember', 'imgMember'], ['qrAttend', 'imgAttend']].forEach(function (p) {
+    document.getElementById(p[0]).addEventListener('click', function () { target = p[1]; fileInput.value = ''; fileInput.click(); });
+  });
+  fileInput.onchange = function () {
+    var f = fileInput.files && fileInput.files[0];
+    if (!f || !target) return;
+    var reader = new FileReader();
+    reader.onload = function () { state[target] = reader.result; save(); renderAll(); };
+    reader.readAsDataURL(f);
+  };
+
+  // ---- Scale poster to fit narrow screens (print is unaffected) ----
+  var poster = document.getElementById('poster');
+  function fit() {
+    var avail = window.innerWidth - 32;
+    var s = Math.min(1, avail / poster.offsetWidth);
+    poster.style.transform = s < 1 ? 'scale(' + s + ')' : '';
+    poster.parentElement.style.height = s < 1 ? (poster.offsetHeight * s + 40) + 'px' : '';
+  }
+  window.addEventListener('resize', fit);
+
+  if (document.readyState === 'complete') { renderAll(); fit(); }
+  else window.addEventListener('load', function () { renderAll(); fit(); });
+})();
+</script>
+</body>
+</html>

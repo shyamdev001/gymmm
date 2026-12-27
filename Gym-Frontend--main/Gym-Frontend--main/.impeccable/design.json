@@ -1,0 +1,793 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T07:10:12.391Z",
+  "title": "Design System: Technical Label",
+  "extensions": {
+    "colorMeta": {
+      "dye-default": {
+        "role": "primary",
+        "displayName": "The Dye (default Standard Blue; each gym saves its own)",
+        "canonical": "oklch(48.2% 0.138 258.1)",
+        "tonalRamp": [
+          "#00004c",
+          "#00206a",
+          "#033e89",
+          "#2b61b0",
+          "#4f86d8",
+          "#73acff",
+          "#bbd3f6",
+          "#d8f0ff"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Graphite Ink",
+        "canonical": "oklch(28.8% 0.016 259.8)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Optic White",
+        "canonical": "oklch(97.5% 0.003 128.5)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "paper-lo": {
+        "role": "neutral",
+        "displayName": "Paper Lo",
+        "canonical": "oklch(95.0% 0.003 165.1)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "paper-hi": {
+        "role": "neutral",
+        "displayName": "Paper Hi (white woven panel)",
+        "canonical": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "heather": {
+        "role": "secondary",
+        "displayName": "Heather Knit",
+        "canonical": "oklch(89.3% 0.005 247.9)",
+        "tonalRamp": [
+          "#101214",
+          "#27292b",
+          "#404345",
+          "#616366",
+          "#848689",
+          "#a8abae",
+          "#d0d1d2",
+          "#edeef0"
+        ]
+      },
+      "heather-deep": {
+        "role": "secondary",
+        "displayName": "Heather Deep (knit edge)",
+        "canonical": "oklch(83.3% 0.009 247.9)",
+        "tonalRamp": [
+          "#0f1215",
+          "#26292d",
+          "#3f4347",
+          "#5f6468",
+          "#82878b",
+          "#a7abb0",
+          "#cfd1d3",
+          "#edeff1"
+        ]
+      },
+      "heather-lo": {
+        "role": "secondary",
+        "displayName": "Heather Lo (current-item wash)",
+        "canonical": "oklch(93.6% 0.003 247.9)",
+        "tonalRamp": [
+          "#101213",
+          "#28292a",
+          "#414244",
+          "#626365",
+          "#848688",
+          "#a9abad",
+          "#d0d1d2",
+          "#eeeeef"
+        ]
+      },
+      "knit-stitch": {
+        "role": "secondary",
+        "displayName": "Knit Stitch",
+        "canonical": "oklch(79.3% 0.010 252.8)",
+        "tonalRamp": [
+          "#0e1216",
+          "#25292e",
+          "#3f4348",
+          "#5f6469",
+          "#82878c",
+          "#a6abb1",
+          "#cfd1d4",
+          "#eceff1"
+        ]
+      },
+      "surface-50": {
+        "role": "neutral",
+        "displayName": "Surface 50",
+        "canonical": "oklch(98.1% 0.001 197.1)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "surface-100": {
+        "role": "neutral",
+        "displayName": "Surface 100",
+        "canonical": "oklch(95.4% 0.003 228.8)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "surface-200": {
+        "role": "neutral",
+        "displayName": "Surface 200",
+        "canonical": "oklch(90.8% 0.005 247.9)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "surface-300": {
+        "role": "neutral",
+        "displayName": "Surface 300",
+        "canonical": "oklch(84.6% 0.009 247.9)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "surface-400": {
+        "role": "neutral",
+        "displayName": "Surface 400",
+        "canonical": "oklch(67.4% 0.012 252.1)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "surface-500": {
+        "role": "neutral",
+        "displayName": "Surface 500",
+        "canonical": "oklch(52.1% 0.017 254.7)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "surface-600": {
+        "role": "neutral",
+        "displayName": "Surface 600",
+        "canonical": "oklch(44.4% 0.017 258.4)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "surface-700": {
+        "role": "neutral",
+        "displayName": "Surface 700",
+        "canonical": "oklch(36.6% 0.015 259.8)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "surface-950": {
+        "role": "neutral",
+        "displayName": "Surface 950",
+        "canonical": "oklch(22.1% 0.011 260.7)",
+        "tonalRamp": [
+          "#181b20",
+          "#262b33",
+          "#3a3f47",
+          "#4e545d",
+          "#636a73",
+          "#91979e",
+          "#c8cdd2",
+          "#dee1e4",
+          "#eef0f1",
+          "#f8f9f9"
+        ]
+      },
+      "reflective-dark": {
+        "role": "secondary",
+        "displayName": "Reflective Tape, dark",
+        "canonical": "oklch(61.9% 0.015 248.1)",
+        "tonalRamp": [
+          "#0c1218",
+          "#232a30",
+          "#3c434a",
+          "#5d646c",
+          "#7f878f",
+          "#a4acb4",
+          "#ced1d5",
+          "#ebeff2"
+        ]
+      },
+      "reflective-mid": {
+        "role": "secondary",
+        "displayName": "Reflective Tape, mid",
+        "canonical": "oklch(83.3% 0.011 248.0)",
+        "tonalRamp": [
+          "#0e1216",
+          "#25292e",
+          "#3e4348",
+          "#5f6469",
+          "#81878c",
+          "#a6acb1",
+          "#cfd1d4",
+          "#eceff1"
+        ]
+      },
+      "reflective-light": {
+        "role": "secondary",
+        "displayName": "Reflective Tape, light",
+        "canonical": "oklch(91.4% 0.007 247.9)",
+        "tonalRamp": [
+          "#0f1215",
+          "#26292c",
+          "#404346",
+          "#606467",
+          "#83878a",
+          "#a7abaf",
+          "#cfd1d3",
+          "#edeff0"
+        ]
+      },
+      "rail-metal": {
+        "role": "secondary",
+        "displayName": "Rail Metal",
+        "canonical": "oklch(75.4% 0.013 248.0)",
+        "tonalRamp": [
+          "#0d1217",
+          "#242a2f",
+          "#3d4349",
+          "#5e646a",
+          "#80878e",
+          "#a5acb3",
+          "#ced1d4",
+          "#eceff2"
+        ]
+      },
+      "status-ok": {
+        "role": "tertiary",
+        "displayName": "Status Ok",
+        "canonical": "oklch(50.1% 0.116 154.3)",
+        "tonalRamp": [
+          "#001d00",
+          "#003708",
+          "#005323",
+          "#187644",
+          "#449a66",
+          "#6bc08a",
+          "#badac4",
+          "#d7f8e1"
+        ]
+      },
+      "status-due": {
+        "role": "tertiary",
+        "displayName": "Status Due",
+        "canonical": "oklch(53.4% 0.125 60.0)",
+        "tonalRamp": [
+          "#330000",
+          "#510c00",
+          "#6f2b00",
+          "#954e00",
+          "#bc722b",
+          "#e49753",
+          "#eacab1",
+          "#ffe7ce"
+        ]
+      },
+      "status-paused": {
+        "role": "tertiary",
+        "displayName": "Status Paused",
+        "canonical": "oklch(49.2% 0.119 246.7)",
+        "tonalRamp": [
+          "#000b42",
+          "#00285f",
+          "#00457d",
+          "#1967a3",
+          "#428cc9",
+          "#68b1f2",
+          "#b9d5ef",
+          "#d6f2ff"
+        ]
+      },
+      "error": {
+        "role": "tertiary",
+        "displayName": "Error Red",
+        "canonical": "oklch(52.2% 0.188 23.3)",
+        "tonalRamp": [
+          "#470000",
+          "#690000",
+          "#8c0002",
+          "#b6192a",
+          "#e1494c",
+          "#ff7170",
+          "#ffbeba",
+          "#ffdcd7"
+        ]
+      },
+      "thread-money": {
+        "role": "tertiary",
+        "displayName": "Thread: money",
+        "canonical": "oklch(48.2% 0.138 258.1)",
+        "tonalRamp": [
+          "#00004c",
+          "#00206a",
+          "#033e89",
+          "#2b61b0",
+          "#4f86d8",
+          "#73acff",
+          "#bbd3f6",
+          "#d8f0ff"
+        ]
+      },
+      "thread-attendance": {
+        "role": "tertiary",
+        "displayName": "Thread: attendance",
+        "canonical": "oklch(51.5% 0.110 157.5)",
+        "tonalRamp": [
+          "#001d00",
+          "#003710",
+          "#00532a",
+          "#17754a",
+          "#449a6c",
+          "#6bc090",
+          "#badac6",
+          "#d7f8e3"
+        ]
+      },
+      "thread-members": {
+        "role": "tertiary",
+        "displayName": "Thread: members",
+        "canonical": "oklch(54.9% 0.130 246.4)",
+        "tonalRamp": [
+          "#000846",
+          "#002764",
+          "#004482",
+          "#0067a8",
+          "#378cd0",
+          "#5fb2f8",
+          "#b6d5f2",
+          "#d3f3ff"
+        ]
+      },
+      "thread-renewals": {
+        "role": "tertiary",
+        "displayName": "Thread: renewals",
+        "canonical": "oklch(59.8% 0.150 53.6)",
+        "tonalRamp": [
+          "#3b0000",
+          "#5a0000",
+          "#7a1d00",
+          "#a14300",
+          "#ca6812",
+          "#f38d44",
+          "#f2c7ad",
+          "#ffe4c9"
+        ]
+      },
+      "chart-axis": {
+        "role": "tertiary",
+        "displayName": "Chart Axis",
+        "canonical": "oklch(43.4% 0.035 254.9)",
+        "tonalRamp": [
+          "#071221",
+          "#1d2a3a",
+          "#364355",
+          "#566577",
+          "#78889b",
+          "#9cacc1",
+          "#cbd2da",
+          "#e8eff8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The gym's name heat-printed across the hero seam and on the staff sign-in cover. Width 125, weight 850."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Every staff page h1 and every .headline on the public site. Width 112, weight 760, sentence case."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "The one big figure per view: days left, checked in today, fees today, plan length and price, kiosk keys."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Chart plate titles and feature terms. Width 108."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text and tables at normal width; tabular figures in cells."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Woven tabs, small labels and table heads. Sentence case, never tracked caps."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 12px 30px -16px rgb(38 43 51 / .32)",
+        "purpose": "Toasts, chart tooltips, mobile drawer."
+      },
+      {
+        "name": "float-high",
+        "value": "0 20px 44px -22px rgb(38 43 51 / .36)",
+        "purpose": "Menus and popovers."
+      },
+      {
+        "name": "dialog",
+        "value": "0 30px 70px -28px rgb(38 43 51 / .42)",
+        "purpose": "Modal cards over a 36% graphite scrim, no blur; an 8px reflective strip runs across the top."
+      },
+      {
+        "name": "rubber-edge",
+        "value": "inset 0 -2px 0 rgb(0 0 0 / .2), inset 0 1px 0 rgb(255 255 255 / .16)",
+        "purpose": "Moulded bottom lip of dye buttons; white buttons use inset 0 -2px 0 surface-200, kiosk keys inset 0 -3px 0 surface-300."
+      },
+      {
+        "name": "flat",
+        "value": "none",
+        "purpose": "Everything sewn into the page: panels, tables, inputs, tabs, badges."
+      },
+      {
+        "name": "reflective",
+        "value": "radial-gradient(circle at 1.5px 1.5px, rgb(255 255 255 / .7) .8px, rgb(60 66 74 / .18) 1.1px, transparent 1.4px) 0 0 / 3px 3px, linear-gradient(180deg, #8f979f 0%, #dfe3e7 22%, #ffffff 42%, #c3c9cf 58%, #9ba3ab 80%, #7f878f 100%)",
+        "purpose": "The reflective tape (a background, not a shadow) that signs covers, boards, dialogs, the kiosk header and the live pass."
+      },
+      {
+        "name": "stitch",
+        "value": "repeating-linear-gradient(90deg, var(--thread) 0 var(--stitch-dash), transparent 0 calc(var(--stitch-dash) + var(--stitch-gap)))",
+        "purpose": "The running stitch (a background): 5/4px in surface-400 at rest, 3/2px in brand-600 for attention."
+      }
+    ],
+    "motion": [
+      {
+        "name": "reflect-in",
+        "value": "1400ms cubic-bezier(.16, 1, .3, 1), 200ms delay, once",
+        "purpose": "Sheen sweep on arrival: hero seam, staff sign-in cover, kiosk header."
+      },
+      {
+        "name": "reflect-hover",
+        "value": "900ms cubic-bezier(.16, 1, .3, 1), once",
+        "purpose": "Sheen sweep when a plan hangtag is hovered or focused."
+      },
+      {
+        "name": "reflect-live",
+        "value": "2600ms cubic-bezier(.45, 0, .2, 1), infinite",
+        "purpose": "Continuous sweep on a live member pass, so a screenshot cannot pass for it."
+      },
+      {
+        "name": "snap-in",
+        "value": "380ms cubic-bezier(.3, 1.45, .55, 1)",
+        "purpose": "A changed figure steps in from one row below and settles with a small overshoot."
+      },
+      {
+        "name": "press",
+        "value": "120ms cubic-bezier(.2, .8, .2, 1), translateY(1px)",
+        "purpose": "Rubber buttons sink on press; kiosk keys sink 2px in 75ms."
+      },
+      {
+        "name": "nav-tile",
+        "value": "160ms cubic-bezier(.16, 1, .3, 1), translateY(-1px)",
+        "purpose": "Nav tile lift on hover."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "all of the above off",
+        "purpose": "prefers-reduced-motion: reduce. Chart bars never animate."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action per view: a pressed rubber patch in the gym dye (default Standard Blue) with contrast-picked text.",
+      "html": "<button class=\"ds-btn-primary\">Add member</button>",
+      "css": ".ds-btn-primary { font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; background: #265caa; color: #ffffff; border: 0; border-radius: 6px; font-size: 14px; font-weight: 700; font-stretch: 104%; letter-spacing: 0; cursor: pointer; box-shadow: inset 0 -2px 0 rgb(0 0 0 / .2), inset 0 1px 0 rgb(255 255 255 / .16); transition: transform 120ms cubic-bezier(.2,.8,.2,1), background-color 150ms, box-shadow 120ms; } .ds-btn-primary:hover { background: #22549c; } .ds-btn-primary:active { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgb(0 0 0 / .14); background: #1f4c8e; } .ds-btn-primary:focus-visible { outline: 2px solid #20509a; outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-btn-primary { transition: none; } }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "White rubber patch with a graphite hairline and a moulded bottom edge, for every other action.",
+      "html": "<button class=\"ds-btn-secondary\">Done</button>",
+      "css": ".ds-btn-secondary { font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 16px; background: #ffffff; color: #262b33; border: 1px solid #c8cdd2; border-radius: 6px; font-size: 14px; font-weight: 700; font-stretch: 104%; cursor: pointer; box-shadow: inset 0 -2px 0 #dee1e4; transition: transform 120ms cubic-bezier(.2,.8,.2,1), background-color 150ms; } .ds-btn-secondary:hover { background: #f8f9f9; border-color: #91979e; } .ds-btn-secondary:active { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgb(0 0 0 / .14); } .ds-btn-secondary:focus-visible { outline: 2px solid #20509a; outline-offset: 2px; }"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "White field, graphite hairline, dye border and halo on focus, red border when invalid.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Phone number</span><input class=\"ds-input\" placeholder=\"10 digits\" /></label>",
+      "css": ".ds-field { display: grid; gap: 6px; font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; color: #262b33; } .ds-field-label { font-size: 12.5px; font-weight: 650; color: #4e545d; } .ds-input { font: inherit; font-size: 14px; padding: 10px 14px; background: #ffffff; color: #262b33; border: 1px solid #c8cdd2; border-radius: 4px; caret-color: #20509a; outline: none; transition: border-color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: #636a73; } .ds-input:hover { border-color: #91979e; } .ds-input:focus { border-color: #20509a; box-shadow: 0 0 0 3px rgb(38 92 170 / .22); } .ds-input[aria-invalid=\"true\"] { border-color: #be2430; }"
+    },
+    {
+      "name": "Staff Nav",
+      "kind": "nav",
+      "refersTo": "nav-tile",
+      "description": "Woven-tab nav items with 28px white tiles; the current item takes the heather wash, a dyed tile and a tight dye stitch down its left edge.",
+      "html": "<nav class=\"ds-nav\"><p class=\"ds-nav-group\">Operations</p><a class=\"ds-nav-item\" aria-current=\"page\" href=\"#\"><span class=\"ds-nav-tile\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/></svg></span>Dashboard</a><a class=\"ds-nav-item\" href=\"#\"><span class=\"ds-nav-tile\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/></svg></span>Members</a><a class=\"ds-nav-item\" href=\"#\"><span class=\"ds-nav-tile\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 12a9 9 0 1 1-3-6.7L21 8\"/><path d=\"M21 3v5h-5\"/></svg></span>Renewals</a></nav>",
+      "css": ".ds-nav { display: grid; gap: 2px; width: 240px; font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; background: #ffffff; padding: 8px; border-right: 1px solid #dee1e4; } .ds-nav-group { margin: 4px 10px 6px; font-size: 12.5px; font-weight: 650; color: #4e545d; } .ds-nav-item { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 10px; font-size: 14px; color: #3a3f47; text-decoration: none; } .ds-nav-tile { display: inline-grid; place-items: center; width: 28px; height: 28px; background: #ffffff; color: #262b33; border: 1px solid #c8cdd2; border-radius: 2px; transition: transform 160ms cubic-bezier(.16,1,.3,1); } .ds-nav-item:hover .ds-nav-tile { transform: translateY(-1px); } .ds-nav-item[aria-current=\"page\"] { background: #e8eaec; color: #262b33; } .ds-nav-item[aria-current=\"page\"] .ds-nav-tile { background: #265caa; color: #ffffff; border-color: #20509a; } .ds-nav-item[aria-current=\"page\"]::before { content: ''; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 1.5px; background: repeating-linear-gradient(180deg, #20509a 0 3px, transparent 0 5px); } .ds-nav-item:focus-visible { outline: 2px solid #20509a; outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-nav-tile { transition: none; } }"
+    },
+    {
+      "name": "Woven Tab",
+      "kind": "chip",
+      "refersTo": "woven-tab",
+      "description": "The small label sewn into a seam, in white, heather or dye; sentence case, a fine stitch along top and bottom.",
+      "html": "<div class=\"ds-tabs\"><span class=\"ds-tab\">Pune</span><span class=\"ds-tab ds-heather\">Open daily</span><span class=\"ds-tab ds-dye\">Active</span></div>",
+      "css": ".ds-tabs { display: flex; gap: 10px; font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; } .ds-tab { --t: #c8cdd2; position: relative; display: inline-flex; align-items: center; padding: 5px 11px 5px 10px; min-height: 26px; box-sizing: border-box; background: #ffffff; color: #262b33; border: 1px solid #c8cdd2; border-radius: 2px; font-size: 12.5px; font-weight: 650; font-stretch: 104%; line-height: 1; white-space: nowrap; } .ds-tab::before { content: ''; position: absolute; inset: 2.5px; background: repeating-linear-gradient(90deg, var(--t) 0 3px, transparent 0 5.5px) top left / 100% 1px no-repeat, repeating-linear-gradient(90deg, var(--t) 0 3px, transparent 0 5.5px) bottom left / 100% 1px no-repeat; } .ds-heather { background: #d9dcdf; border-color: #c4c9ce; --t: #91979e; } .ds-dye { background: #265caa; color: #ffffff; border-color: #20509a; --t: rgb(255 255 255 / .5); }"
+    },
+    {
+      "name": "Leaf",
+      "kind": "card",
+      "refersTo": "leaf",
+      "description": "White woven panel on the optic ground: one hairline, a stitched seam just inside the top edge, no shadow. Shown as the day strip with a snapping figure.",
+      "html": "<section class=\"ds-leaf\"><h2 class=\"ds-label\">Checked in today</h2><p class=\"ds-count\"><span class=\"ds-snap\"><span>42</span></span></p><p class=\"ds-note\">Membership fees today <b>₹5,400</b></p></section>",
+      "css": ".ds-leaf { font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; background: repeating-linear-gradient(90deg, #91979e 0 5px, transparent 0 9px) top 6px left 8px / calc(100% - 16px) 1.5px no-repeat, #ffffff; border: 1px solid #dee1e4; border-radius: 4px; padding: 32px; color: #262b33; max-width: 320px; } .ds-label { margin: 0; font-size: 12.5px; font-weight: 650; color: #4e545d; } .ds-count { margin: 12px 0 0; font-size: 112px; line-height: .8; font-weight: 800; font-stretch: 125%; letter-spacing: -.03em; font-variant-numeric: tabular-nums lining-nums; } .ds-snap { display: inline-block; overflow: hidden; vertical-align: bottom; line-height: 1; } .ds-snap > span { display: inline-block; animation: ds-snap 380ms cubic-bezier(.3,1.45,.55,1) both; } @keyframes ds-snap { from { transform: translateY(100%); } to { transform: translateY(0); } } @media (prefers-reduced-motion: reduce) { .ds-snap > span { animation: none; } } .ds-note { margin: 12px 0 0; font-size: 13.5px; color: #4e545d; } .ds-note b { color: #262b33; font-stretch: 125%; font-weight: 800; }"
+    },
+    {
+      "name": "Reflective Strip",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Silver tape with a glass-bead weave that signs every surface; sweeps once on arrival and loops on a live pass. Shown under a heather section board.",
+      "html": "<div class=\"ds-board\"><span>Members</span><span class=\"ds-meta\">212 active</span></div><span class=\"ds-reflect ds-in\" aria-hidden=\"true\"></span>",
+      "css": ".ds-board { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 32px; background-color: #d9dcdf; background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='12' viewBox='0 0 10 12'%3E%3Cpath d='M0 0 L5 6 L10 0 M0 6 L5 12 L10 6' fill='none' stroke='%23b7bcc2' stroke-width='1' opacity='.55'/%3E%3C/svg%3E\"); color: #262b33; font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; font-size: 17px; font-weight: 720; font-stretch: 108%; } .ds-meta { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; } .ds-reflect { position: relative; display: block; height: 10px; overflow: hidden; background: radial-gradient(circle at 1.5px 1.5px, rgb(255 255 255 / .7) .8px, rgb(60 66 74 / .18) 1.1px, transparent 1.4px) 0 0 / 3px 3px, linear-gradient(180deg, #8f979f 0%, #dfe3e7 22%, #ffffff 42%, #c3c9cf 58%, #9ba3ab 80%, #7f878f 100%); } .ds-reflect::after { content: ''; position: absolute; inset: 0; transform: translateX(-120%); background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / .95) 48%, rgb(255 255 255 / .2) 56%, transparent 74%); } .ds-reflect { height: 6px; } .ds-in::after { animation: ds-sweep 1400ms cubic-bezier(.16,1,.3,1) 200ms 1 both; } @keyframes ds-sweep { from { transform: translateX(-120%); } to { transform: translateX(120%); } } @media (prefers-reduced-motion: reduce) { .ds-reflect::after { animation: none !important; } }"
+    },
+    {
+      "name": "Plan Hangtag",
+      "kind": "custom",
+      "refersTo": "hangtag",
+      "description": "A plan hangs from the rail as a chamfered tag with a punched, grommeted eyelet; the best value is dyed with a white tab, and Join sits on every tag.",
+      "html": "<div class=\"ds-rail\"><div class=\"ds-tagwrap\"><div class=\"ds-tag ds-tag-dye\"><span class=\"ds-wt\">Best value</span><p class=\"ds-fig\">12 <small>months</small></p><p class=\"ds-price\">₹14,000</p><button class=\"ds-join\">Join</button></div><span class=\"ds-grommet\" aria-hidden=\"true\"></span></div></div>",
+      "css": ".ds-rail { position: relative; padding: 40px 24px 0; font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; background-color: #d9dcdf; background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='12' viewBox='0 0 10 12'%3E%3Cpath d='M0 0 L5 6 L10 0 M0 6 L5 12 L10 6' fill='none' stroke='%23b7bcc2' stroke-width='1' opacity='.55'/%3E%3C/svg%3E\"); } .ds-rail::before { content: ''; position: absolute; left: 0; right: 0; top: 16px; height: 6px; border-radius: 3px; background: linear-gradient(180deg, #eef0f2, #a9b0b7 60%, #c9ced3); } .ds-tagwrap { position: relative; width: 240px; } .ds-tag { clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%, 0 22px); -webkit-mask: radial-gradient(circle at 50% 24px, transparent 7px, #000 7.5px); mask: radial-gradient(circle at 50% 24px, transparent 7px, #000 7.5px); padding: 46px 20px 20px; display: flex; flex-direction: column; gap: 10px; } .ds-tag-dye { background-color: #265caa; color: #ffffff; background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='12' viewBox='0 0 10 12'%3E%3Cpath d='M0 0 L5 6 L10 0 M0 6 L5 12 L10 6' fill='none' stroke='%23000' stroke-width='1' opacity='.07'/%3E%3C/svg%3E\"); } .ds-grommet { position: absolute; left: 50%; top: 24px; width: 22px; height: 22px; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, transparent 7px, #9aa1a8 7.2px, #e6e9ec 8.6px, #b4bac0 10px, transparent 10.4px); } .ds-wt { align-self: flex-start; padding: 5px 10px; background: #ffffff; color: #262b33; border: 1px solid #c8cdd2; border-radius: 2px; font-size: 12.5px; font-weight: 650; } .ds-fig { margin: 0; font-size: 56px; line-height: .8; font-weight: 800; font-stretch: 125%; letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .ds-fig small { font-size: 14px; font-weight: 700; font-stretch: 108%; letter-spacing: 0; } .ds-price { margin: 0; font-size: 26px; font-weight: 800; font-stretch: 125%; } .ds-join { font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; min-height: 44px; border: 0; border-radius: 6px; background: #ffffff; color: #262b33; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: inset 0 -2px 0 #c8cdd2; } .ds-join:hover { background: #f8f9f9; } .ds-join:active { transform: translateY(1px); } .ds-join:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Member Pass",
+      "kind": "custom",
+      "refersTo": "hangtag",
+      "description": "The live woven label: a dyed top with a state tab and serial, a reflective strip sweeping continuously while the pass is live, and days left as the one heat-printed figure.",
+      "html": "<article class=\"ds-pass\"><div class=\"ds-pass-top\"><div class=\"ds-row\"><span class=\"ds-state\">Active</span><span class=\"ds-serial\">Nº 4F2A9C</span></div><p class=\"ds-name\">Asha Verma</p></div><span class=\"ds-reflect ds-live\" aria-hidden=\"true\"></span><div class=\"ds-pass-body\"><p class=\"ds-days\">27 <em>days left</em></p><p class=\"ds-until\"><span>Valid until</span><b>20 January 2027</b></p></div></article>",
+      "css": ".ds-pass { width: 300px; background: #ffffff; font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; color: #262b33; clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%, 0 22px); } .ds-pass-top { background-color: #265caa; color: #ffffff; background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='12' viewBox='0 0 10 12'%3E%3Cpath d='M0 0 L5 6 L10 0 M0 6 L5 12 L10 6' fill='none' stroke='%23000' stroke-width='1' opacity='.07'/%3E%3C/svg%3E\"); padding: 48px 20px 20px; } .ds-row { display: flex; justify-content: space-between; align-items: center; } .ds-state { padding: 5px 10px; background: #ffffff; color: #262b33; border-radius: 2px; font-size: 12.5px; font-weight: 650; } .ds-serial { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-name { margin: 24px 0 0; font-size: 26px; font-weight: 800; font-stretch: 115%; letter-spacing: -.02em; line-height: 1.02; } .ds-reflect { position: relative; display: block; height: 10px; overflow: hidden; background: radial-gradient(circle at 1.5px 1.5px, rgb(255 255 255 / .7) .8px, rgb(60 66 74 / .18) 1.1px, transparent 1.4px) 0 0 / 3px 3px, linear-gradient(180deg, #8f979f 0%, #dfe3e7 22%, #ffffff 42%, #c3c9cf 58%, #9ba3ab 80%, #7f878f 100%); } .ds-reflect::after { content: ''; position: absolute; inset: 0; transform: translateX(-120%); background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / .95) 48%, rgb(255 255 255 / .2) 56%, transparent 74%); } .ds-live::after { animation: ds-sweep 2600ms cubic-bezier(.45,0,.2,1) infinite; } @keyframes ds-sweep { from { transform: translateX(-120%); } to { transform: translateX(120%); } } @media (prefers-reduced-motion: reduce) { .ds-reflect::after { animation: none !important; } } .ds-pass-body { padding: 20px; } .ds-days { margin: 0; display: flex; align-items: baseline; gap: 12px; font-size: 112px; line-height: .76; font-weight: 800; font-stretch: 125%; letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .ds-days em { font-size: 20px; font-style: normal; font-weight: 700; font-stretch: 110%; letter-spacing: 0; color: #3a3f47; } .ds-until { margin: 24px 0 0; display: flex; justify-content: space-between; border-top: 1px solid #dee1e4; padding-top: 12px; font-size: 13.5px; } .ds-until span { color: #636a73; }"
+    },
+    {
+      "name": "Kiosk Key",
+      "kind": "button",
+      "refersTo": "kiosk-key",
+      "description": "A pressed rubber patch on the door keypad: 72px, 8px corners, heat-printed figure, an inset edge that collapses as the key sinks.",
+      "html": "<div class=\"ds-keys\"><button class=\"ds-key\">1</button><button class=\"ds-key\">2</button><button class=\"ds-key\">3</button></div>",
+      "css": ".ds-keys { display: grid; grid-template-columns: repeat(3, 88px); gap: 10px; } .ds-key { font-family: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif; height: 72px; border: 1px solid #c8cdd2; border-radius: 8px; background: #ffffff; color: #262b33; font-size: 30px; font-weight: 800; font-stretch: 125%; font-variant-numeric: tabular-nums; cursor: pointer; box-shadow: inset 0 -3px 0 #c8cdd2; transition: transform 75ms, box-shadow 75ms, background-color 75ms; } .ds-key:hover { background: #f8f9f9; } .ds-key:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 #c8cdd2; } .ds-key:focus-visible { outline: 2px solid #20509a; outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-key { transition: none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Gym's Own Kit",
+    "overview": "Membership is the gym's own performance kit. Plans are hangtags hanging from a rail, the member pass is a woven label on a cord, the staff app is a spec sheet, and the door kiosk is a set of pressed rubber patches. Every surface is cut from the same three cloths and sewn together with visible running stitches, and every surface is signed by a strip of silver reflective tape that catches the light.\n\nOne world covers the public website, staff sign-in, the staff app (`/admin`), the member phone app (`/member`) and the check-in kiosk (`/check-in`). It is bright, exact and tactile without being loud: an optic-white ground, a heather-grey knit, and exactly one saturated colour, which is whatever colour the gym saved. The texture is real but fine (a V-stitch knit on a 10 by 12 repeat, a 3px glass-bead weave on the tape) so it reads as material at arm's length and disappears behind the content up close. The product refuses both the category default (dark hero photo, neon accent, stat cards) and its opposite (empty white wellness).\n\nBecause the product is white-label, the dye is a slot, never a value. The captures show the default Standard Blue; another gym's deployment prints its own colour everywhere the dye appears, and its own name across the hero seam.",
+    "keyCharacteristics": [
+      "Three dyes only: optic-white woven ground, heather knit, the gym's colour.",
+      "Graphite ink for all text and scrims, never black.",
+      "Stitched seams inside panels, tabs and tags; denser, dye-coloured stitching means attention.",
+      "A reflective silver strip signs covers, section boards, dialogs, the kiosk header and the live pass.",
+      "Archivo variable throughout: heavy expanded figures like heat-transfer prints, semi-expanded headlines, normal-width body.",
+      "Sentence case everywhere. Small cut-cloth radii (2-8px). Flat cloth; only floating layers cast a shadow."
+    ],
+    "rules": [
+      {
+        "name": "The Three Dyes Rule",
+        "body": "A surface is cut only from optic white, heather knit and the gym's dye. There are no section colours, no second accent and no colour fields for decoration. A new section is named by its woven tab, not a hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Graphite Not Black Rule",
+        "body": "The darkest colour in the product is graphite (`ink`). Text, rules, scrims, camera frames and photo viewers use `ink` or a step of its ramp; `bg-black`, `text-black` and `#000` are not used on screen. The thermal receipt printed on paper is the one exception, because a receipt printer only has black.",
+        "section": "colors"
+      },
+      {
+        "name": "The White-Label Rule",
+        "body": "Never hard-code a gym's colour or name. The dye prints exactly as the gym chose it through the `brand-*` utilities; hover and press shades (`buttonState`) move away from the text colour and stay at 4.5:1. The gym's name comes from settings, as does the city on the loop tab.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Error Rule",
+        "body": "Red marks errors and destructive actions only. Ending soon is amber with words, lapsed is graphite with words.",
+        "section": "colors"
+      },
+      {
+        "name": "The Thread Colours Rule",
+        "body": "Data marks use the thread colours; surfaces never take them, and the thread colours never fill a panel, tab or button.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "Every heading, label, tab and button is written in sentence case and displayed in the case it was written. No lowercase voice, no uppercase, no positive letter-spacing on words. The one exception is digit-entry fields (PIN, phone digits), where digits are spaced so they are easier to read.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Kicker Rule",
+        "body": "No small label stacked above a heading. A woven tab may name a panel by sitting on its edge (the city loop tab, a pass state tab), but it never acts as an eyebrow over a headline.",
+        "section": "typography"
+      },
+      {
+        "name": "The Heat-Transfer Figure Rule",
+        "body": "A number that matters is set in the Numeral role: width 125, weight 800, tabular. One big figure per view; everything else is body or label.",
+        "section": "typography"
+      },
+      {
+        "name": "The Only What Floats Rule",
+        "body": "A drop shadow means the layer floats above the page, and it is always offset and blurred. Anything sewn into the page is flat.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Stitch Density Rule",
+        "body": "State rides stitch density. The resting stitch is 5px dash, 4px gap in surface-400; attention, selection or the current item tightens it to 3px dash, 2px gap in the dye (`--brand-600`). On the dye, the thread is the contrast colour at 50-60%.",
+        "section": "components"
+      },
+      {
+        "name": "The Reflective Signature Rule",
+        "body": "Every surface is signed by the reflective strip once: the hero seam, the staff sign-in cover, section boards, the kiosk header, the top of every dialog (8px, inside its corners) and the live pass. It is never recoloured and never carries meaning.",
+        "section": "components"
+      },
+      {
+        "name": "The One Motion Rule",
+        "body": "The world has one authored motion: the reflective sheen sweep, and figures that change by snapping in from one row below with a small overshoot (380ms, `cubic-bezier(.3, 1.45, .55, 1)`). Everything else is a short state transition. All of it turns off under `prefers-reduced-motion`. Chart bars do not animate.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do cut every surface from the three dyes: optic white (`paper`), heather knit (`heather`) and the gym's dye (`--brand-500`).",
+      "Do set every big figure in the Numeral role (width 125, weight 800, tabular) through `.font-numeral`, and wrap changing figures in `SnapFigure`.",
+      "Do set page headlines in the Headline role (width 112, weight 760) and keep them in sentence case.",
+      "Do sign a new cover, board or dialog with the `Reflective` strip, and name a panel with a `WovenTab`.",
+      "Do show attention or selection by tightening the stitch (`.stitch-tight`), not by adding a colour.",
+      "Do use the `brand-*` utilities for the dye and let `theme.ts` pick the text colour on it.",
+      "Do keep corners between 2px and 8px and borders to one graphite hairline."
+    ],
+    "donts": [
+      "Don't hard-code a gym's colour or name, or assume the dye is blue.",
+      "Don't use black (`#000`, `bg-black`, `text-black`) on screen, camera feeds and photo viewers included: use `ink`.",
+      "Don't introduce section colours, a second accent, or the retired palette band, field tiles and pictograms.",
+      "Don't use uppercase, tracked caps or a lowercase voice for headings, labels, tabs or buttons.",
+      "Don't stack a small label (kicker, eyebrow) above a heading.",
+      "Don't fill a surface with a thread colour, or use red for anything but errors and destructive actions.",
+      "Don't add a drop shadow to anything sewn into the page; shadows are for toasts, tooltips, menus, drawers and dialogs.",
+      "Don't add a second authored motion, or any motion that ignores `prefers-reduced-motion`."
+    ]
+  }
+}

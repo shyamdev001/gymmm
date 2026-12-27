@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Attendance QR Card</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="qr/card.css">
+<style id="pageSize">@page { size: A4 portrait; }</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<script src="qr/brand.js"></script>
+<script>
+window.CARD = {
+  "id": "attendance",
+  "path": "/check-in",
+  "label": "Daily Check-In",
+  "heading": "Attendance",
+  "sub": "Scan every time you come to the gym",
+  "steps": [
+    "Scan with your phone camera",
+    "Enter the last 4 digits of your mobile",
+    "If asked, enter the last 5 or 6 digits"
+  ]
+};
+</script>
+<script src="qr/card.js"></script>
+</body>
+</html>
