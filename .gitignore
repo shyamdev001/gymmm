@@ -37,3 +37,6 @@ star-gym-assets/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Throwaway design demos
+design-options/

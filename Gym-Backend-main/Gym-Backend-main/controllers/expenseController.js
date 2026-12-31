@@ -1,21 +1,24 @@
 const Expense = require('../models/Expense');
 const logger = require('../utils/logger');
 const { istMonthRange, istYearRange } = require('../utils/formatters');
+const v = require('../utils/validate');
+
+const CATEGORIES = Expense.schema.path('category').enumValues;
 
 // @desc    Add a new expense
 // @route   POST /api/expenses
 // @access  Private
 exports.addExpense = async (req, res) => {
     try {
-        const { title, amount, category, date, paymentMethod, description } = req.body;
-
+        const body = req.body || {};
         const expense = await Expense.create({
-            title,
-            amount,
-            category,
-            date,
-            paymentMethod,
-            description
+            title: v.text(body.title, 'title', { label: 'Title', max: 120, required: true, oneLine: true }),
+            amount: v.num(body.amount, 'amount', { label: 'Amount', min: 0.01, max: 10000000, required: true }),
+            category: v.oneOf(body.category, 'category', CATEGORIES, { label: 'Category' }),
+            // Spends are booked when they happen: not before 2000, at most a month ahead (rent paid early)
+            date: v.businessDate(body.date, 'date', { label: 'Expense date', aheadDays: 31 }),
+            paymentMethod: v.oneOf(body.paymentMethod, 'paymentMethod', ['Cash', 'Online'], { label: 'Payment method' }),
+            description: v.text(body.description, 'description', { label: 'Description', max: 1000 })
         });
 
         res.status(201).json({
@@ -25,6 +28,7 @@ exports.addExpense = async (req, res) => {
             }
         });
     } catch (error) {
+        if (v.sendInputError(res, error)) return;
         res.status(400).json({
             status: 'fail',
             message: error.message
@@ -76,7 +80,10 @@ exports.getExpenses = async (req, res) => {
 // @access  Private
 exports.deleteExpense = async (req, res) => {
     try {
-        await Expense.findByIdAndDelete(req.params.id);
+        const removed = await Expense.findByIdAndDelete(req.params.id);
+        if (!removed) {
+            return res.status(404).json({ status: 'fail', message: 'That expense was already deleted.' });
+        }
 
         res.status(200).json({
             status: 'success',

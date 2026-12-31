@@ -1,16 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, Loader2, Check, ArrowRight } from 'lucide-react';
+import { RefreshCw, Loader2, Check, ArrowRight, Inbox } from 'lucide-react';
 import { User, hasPendingRenewal } from '../../types/user';
 import {
   formatDateDMY,
-  getPhotoUrl,
-  handleImageError,
   getPlanLabel,
   getDaysLeft,
   normalizePlanKey,
   latestHistoryEntry,
 } from '../../utils/helpers';
-import StatusMark from '../pictogram/StatusMark';
+import { Avatar } from './AdminPageHeader';
+
+const CHIP_TONE = { ok: 'chip-ok', due: 'chip-warn', late: 'chip-bad', paused: 'chip-info' } as const;
+const StatusMark: React.FC<{ tone: keyof typeof CHIP_TONE; children: React.ReactNode }> = ({ tone, children }) => (
+  <span className={`chip ${CHIP_TONE[tone]} self-start`}>{children}</span>
+);
+const ROW_GRID = 'grid gap-x-6 gap-y-3 px-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_15rem] xl:items-center';
 
 interface RenewalsSectionProps {
   users: User[];
@@ -26,7 +30,6 @@ interface RenewalsSectionProps {
   onSelectUser?: (user: User) => void;
 }
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
 
 /** "Online" / "cash" etc. arrive in whatever case the member app sent. */
 const methodLabel = (m?: string) => {
@@ -75,7 +78,7 @@ const currentMark = (user: User, legacy: boolean) => {
   const end = user.endDate || user.pendingRenewal?.previousEndDate;
   if (!end) return null;
   const d = getDaysLeft(end);
-  const on = <span className="font-mono text-slate-500"> · {formatDateDMY(end)}</span>;
+  const on = <span className="st-num font-medium opacity-80"> · {formatDateDMY(end)}</span>;
   if (d < 0) {
     const ago = -d;
     return <StatusMark tone="late">{ago === 1 ? 'Lapsed yesterday' : `Lapsed ${ago} days ago`}{on}</StatusMark>;
@@ -171,13 +174,13 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
   const showError = !isLoading && isError && rows.length === 0;
 
   return (
-    <div className="space-y-8 animate-tabFade pb-12">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-5 pb-12">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 ref={headingRef} tabIndex={-1} className="text-[22px] font-semibold text-slate-900 outline-none">
+          <h1 ref={headingRef} tabIndex={-1} className="st-page-title">
             Renewals
           </h1>
-          <p className="mt-1 text-[13.5px] text-slate-500" aria-live="polite" aria-atomic="true">
+          <p className="st-page-sub" aria-live="polite" aria-atomic="true">
             {showLoading ? (
               'Loading requests…'
             ) : showError ? (
@@ -186,42 +189,55 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
               'Nothing waiting for approval'
             ) : (
               <>
-                <span className="font-mono">{rows.length}</span> {rows.length === 1 ? 'request' : 'requests'} waiting
+                <span className="st-num font-semibold text-[rgb(var(--ink))]">{rows.length}</span> {rows.length === 1 ? 'request' : 'requests'} waiting
                 {total > 0 && (
-                  <> · <span className="font-mono">₹{total.toLocaleString('en-IN')}</span> in total</>
+                  <> · <span className="st-num font-semibold text-[rgb(var(--ink))]">₹{total.toLocaleString('en-IN')}</span> in total</>
                 )}
                 {total > 0 && withoutAmount > 0 && <> ({withoutAmount} without an amount)</>}
               </>
             )}
           </p>
         </div>
-        <button type="button" onClick={onRefresh} disabled={isRefreshing} className="btn-outline self-start sm:self-auto">
+        <button type="button" onClick={onRefresh} disabled={isRefreshing} className="st-act !h-10 self-start sm:self-auto">
           <RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} aria-hidden="true" />
           {isRefreshing ? 'Refreshing…' : 'Refresh'}
         </button>
       </header>
 
       {showLoading ? (
-        <div role="status" className="space-y-4 border-t border-foil/50 pt-5">
+        <div role="status" className="st-card">
           <span className="sr-only">Loading renewal requests</span>
-          {[0, 1, 2].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-14" />)}
+          <ul aria-hidden="true" className="st-rows">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="flex items-center gap-3 px-4 py-4">
+                <span className="skeleton h-10 w-10 rounded-full" />
+                <span className="flex-1 space-y-2"><span className="skeleton block h-3.5 w-40" /><span className="skeleton block h-3 w-56 max-w-full" /></span>
+                <span className="skeleton hidden h-10 w-28 rounded-lg sm:block" />
+              </li>
+            ))}
+          </ul>
         </div>
       ) : showError ? (
-        <div className="border-t border-foil/50 py-16 text-center">
-          <p className="text-[15px] text-slate-700">The member list didn’t load, so renewal requests can’t be shown.</p>
-          <button type="button" onClick={onRefresh} className={`mt-4 text-[13px] ${LINK}`}>
+        <div className="st-card empty" role="alert">
+          <b>The member list didn’t load, so renewal requests can’t be shown.</b>
+          <button type="button" onClick={onRefresh} className="st-act mt-2">
             Try again
           </button>
         </div>
       ) : rows.length === 0 ? (
-        <div className="border-t border-foil/50 py-16 text-center">
-          <p className="text-[15px] text-slate-700">No renewal requests right now.</p>
-          <p className="mx-auto mt-1 max-w-sm text-[13px] text-slate-500">
+        <div className="st-card empty">
+          <span className="empty-icon" aria-hidden="true"><Inbox size={20} /></span>
+          <b>No renewal requests right now.</b>
+          <p className="max-w-sm text-[13.5px]">
             When a member renews from their phone, the request shows up here for you to approve.
           </p>
         </div>
       ) : (
-        <ol className="divide-y divide-slate-200 border-t border-foil/50">
+        <div className="st-card overflow-hidden">
+        <div aria-hidden="true" className={`${ROW_GRID} hidden border-b border-[rgb(var(--surface-200))] bg-[rgb(var(--surface-50))] py-2.5 text-[12px] font-semibold text-[rgb(var(--surface-500))] xl:grid`}>
+          <span>Member</span><span>Plan and amount</span><span>Membership</span><span className="text-right">Decision</span>
+        </div>
+        <ol className="st-rows">
           {rows.map(({ user, d }, index) => {
             const busy = Boolean(loadingStates[user._id]);
             const asked = requestedAgo(d.askedAt);
@@ -230,22 +246,17 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
             const samePlan = Boolean(d.fromPlan && d.toPlan && normalizePlanKey(d.fromPlan) === normalizePlanKey(d.toPlan));
             const who = (
               <>
-                <img
-                  className="h-11 w-11 shrink-0 rounded-[2px] object-cover"
-                  src={getPhotoUrl(user.photo)}
-                  alt=""
-                  onError={handleImageError}
-                />
+                <Avatar name={user.name} photo={user.photo} size="md" />
                 <span className="min-w-0 text-left">
-                  <span className="block truncate text-[15px] font-semibold text-slate-900 group-hover/who:underline group-hover/who:decoration-foil group-hover/who:underline-offset-4">
+                  <span className="st-who-name text-[14.5px] group-hover/who:text-brand-700">
                     {user.name}
                   </span>
-                  <span className="block truncate text-xs text-slate-500" title={user.email || undefined}>
-                    <span className="font-mono">{user.phone}</span>
+                  <span className="st-who-sub" title={user.email || undefined}>
+                    <span className="st-num">{user.phone}</span>
                     {user.phone && user.email ? ' · ' : ''}
                     {user.email}
                   </span>
-                  {asked && <span className="mt-0.5 block text-xs text-slate-500">{asked}</span>}
+                  {asked && <span className="st-who-sub">{asked}</span>}
                 </span>
               </>
             );
@@ -256,14 +267,14 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
                   if (el) rowRefs.current.set(user._id, el);
                   else rowRefs.current.delete(user._id);
                 }}
-                className="grid gap-x-6 gap-y-4 py-5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_17rem] xl:items-center"
+                className={`${ROW_GRID} py-4 transition-colors hover:bg-[rgb(var(--surface-50))]`}
               >
                 {/* Who: photo and name together open the member */}
                 {onSelectUser ? (
                   <button
                     type="button"
                     onClick={() => onSelectUser(user)}
-                    className="group/who flex min-h-11 min-w-0 items-center gap-3 rounded-[3px]"
+                    className="group/who flex min-h-11 min-w-0 items-center gap-3 rounded-lg"
                   >
                     {who}
                   </button>
@@ -274,23 +285,23 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
                 {/* What changes */}
                 <div className="min-w-0 text-[14px]">
                   {d.legacy || samePlan ? (
-                    <p className="text-slate-900">
+                    <p className="text-[rgb(var(--ink))]">
                       <span className="font-semibold">{d.toPlan ? getPlanLabel(d.toPlan) : 'No plan'}</span>
-                      {samePlan && <span className="text-slate-500"> again</span>}
-                      {d.legacy && <span className="text-slate-500">, new membership</span>}
+                      {samePlan && <span className="text-[rgb(var(--surface-500))]"> again</span>}
+                      {d.legacy && <span className="text-[rgb(var(--surface-500))]">, new membership</span>}
                     </p>
                   ) : (
-                    <p className="flex flex-wrap items-center gap-x-2 text-slate-900">
-                      <span className="text-slate-500">{d.fromPlan ? getPlanLabel(d.fromPlan) : 'No plan'}</span>
-                      <ArrowRight size={14} className="text-foil" aria-hidden="true" />
+                    <p className="flex flex-wrap items-center gap-x-2 text-[rgb(var(--ink))]">
+                      <span className="text-[rgb(var(--surface-500))]">{d.fromPlan ? getPlanLabel(d.fromPlan) : 'No plan'}</span>
+                      <ArrowRight size={14} className="text-[rgb(var(--surface-400))]" aria-hidden="true" />
                       <span className="sr-only">to</span>
                       <span className="font-semibold">{d.toPlan ? getPlanLabel(d.toPlan) : 'No plan'}</span>
                     </p>
                   )}
-                  <p className="mt-1 text-[13px] text-slate-500">
+                  <p className="mt-1 text-[13px] text-[rgb(var(--surface-500))]">
                     {d.amount !== null ? (
                       <>
-                        <span className="font-mono text-slate-900">₹{d.amount.toLocaleString('en-IN')}</span>
+                        <span className="st-num font-semibold text-[rgb(var(--ink))]">₹{d.amount.toLocaleString('en-IN')}</span>
                         {d.method ? ` · ${methodLabel(d.method)}` : ''}
                       </>
                     ) : (
@@ -302,9 +313,9 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
                 {/* When */}
                 <div className="flex min-w-0 flex-col gap-y-1 text-[13px]">
                   {currentMark(user, d.legacy)}
-                  <p className="text-slate-500">
+                  <p className="text-[rgb(var(--surface-500))]">
                     New dates{' '}
-                    <span className="whitespace-nowrap font-mono text-slate-900">
+                    <span className="st-num whitespace-nowrap text-[rgb(var(--ink))]">
                       {d.newStart ? formatDateDMY(d.newStart) : 'from today'}
                       {d.newEnd ? <> – {formatDateDMY(d.newEnd)}</> : null}
                     </span>
@@ -321,12 +332,12 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
                       if (e.key === 'Escape') cancelConfirm(user._id);
                     }}
                   >
-                    <p className="w-full text-[13px] text-slate-700 xl:text-right">Drop this request?</p>
+                    <p className="w-full text-[13px] font-medium text-[rgb(var(--ink))] xl:text-right">Drop this request?</p>
                     <button
                       type="button"
                       data-keep
                       onClick={() => cancelConfirm(user._id)}
-                      className={`inline-flex min-h-11 items-center px-3 text-[13px] ${LINK}`}
+                      className="st-act !h-10"
                     >
                       Keep
                     </button>
@@ -337,7 +348,7 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
                         setConfirmingReject(null);
                         decide(user._id, index, () => onRejectRenewal(user._id));
                       }}
-                      className="btn-danger min-h-11"
+                      className="btn-danger st-btn-sm"
                     >
                       Reject
                     </button>
@@ -350,7 +361,7 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
                       onClick={() => decide(user._id, index, () => onApproveRenewal(user._id))}
                       disabled={busy}
                       aria-label={`Approve ${user.name}'s renewal`}
-                      className="btn-primary min-h-11"
+                      className="btn-primary st-btn-sm press"
                     >
                       {busy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
                       Approve
@@ -361,7 +372,7 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
                       onClick={() => openConfirm(user._id, key)}
                       disabled={busy}
                       aria-label={`Reject ${user.name}'s renewal`}
-                      className="inline-flex min-h-11 items-center px-3 text-[13px] font-semibold text-slate-500 hover:text-oxblood disabled:opacity-40"
+                      className="st-act is-danger !h-10"
                     >
                       Reject
                     </button>
@@ -371,6 +382,7 @@ const RenewalsSection: React.FC<RenewalsSectionProps> = ({
             );
           })}
         </ol>
+        </div>
       )}
     </div>
   );

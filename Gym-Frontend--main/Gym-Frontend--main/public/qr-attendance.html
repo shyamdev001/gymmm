@@ -14,8 +14,8 @@
 </head>
 <body>
 <script src="qr/brand.js"></script>
-<script>
-window.CARD = {
+<!-- This page's text, read by qr/card.js (data, not a script: the site forbids inline scripts) -->
+<script type="application/json" id="qr-config">{
   "id": "attendance",
   "path": "/check-in",
   "label": "Daily Check-In",
@@ -26,8 +26,7 @@ window.CARD = {
     "Enter the last 4 digits of your mobile",
     "If asked, enter the last 5 or 6 digits"
   ]
-};
-</script>
+}</script>
 <script src="qr/card.js"></script>
 </body>
 </html>

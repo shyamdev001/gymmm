@@ -76,7 +76,7 @@ describe('member app: home', () => {
     await renderPortal();
     const nav = await screen.findByRole('navigation', { name: /member app/i });
     const tabs = within(nav).getAllByRole('button');
-    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Pass', 'Fitness', 'Visits', 'Me']);
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Home', 'Fitness', 'Visits', 'Me']);
     expect(tabs[0]).toHaveAttribute('aria-current', 'page');
     await userEvent.click(tabs[2]);
     expect(tabs[2]).toHaveAttribute('aria-current', 'page');

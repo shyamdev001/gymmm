@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { User } from '../../types/user';
@@ -6,6 +7,7 @@ import { apiClient, listTrainers } from '../../utils/apiClient';
 import { useAuthStore, useHasAction, canOpenSection } from '../../store/useAuthStore';
 import { uiConfirm, useDialogStore } from '../../store/useDialogStore';
 import { firstName } from '../../utils/dashboardWork';
+import { LIMITS, intError, moneyError, parseMoney } from '../../utils/validate';
 
 interface PTPackage {
   _id: string;
@@ -37,10 +39,10 @@ type Tab = 'active' | 'finished';
 /** The server refuses a second punch on the same package within 2 minutes. */
 const PUNCH_GUARD_MS = 2 * 60 * 1000;
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
-const TOOL = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[3px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
-const INPUT = 'input-field h-11 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-oxblood';
-const LABEL = 'mb-1 block text-[13px] text-slate-600';
+const LINK = 'font-semibold text-brand-700 underline decoration-brand-500/30 decoration-1 underline-offset-4 hover:decoration-brand-500';
+const TOOL = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
+const INPUT = 'input-field h-11 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-rose-500';
+const LABEL = 'desk-label';
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const dayMonth = (iso?: string | null) => {
@@ -78,14 +80,14 @@ const PunchCard: React.FC<{ used: number; total: number }> = ({ used, total }) =
   if (total > 40) {
     return (
       <span aria-hidden="true" className="relative block h-1.5 w-full max-w-[15rem] rounded-full bg-slate-200">
-        <span className="absolute inset-y-0 left-0 rounded-full bg-foil" style={{ width: `${(u / total) * 100}%` }} />
+        <span className="absolute inset-y-0 left-0 rounded-full bg-brand-500" style={{ width: `${(u / total) * 100}%` }} />
       </span>
     );
   }
   return (
     <span aria-hidden="true" className="flex max-w-[15rem] flex-wrap gap-[3px]">
       {Array.from({ length: total }, (_, i) => (
-        <span key={i} className={`h-3.5 w-[7px] rounded-[1.5px] ${i < u ? 'bg-foil' : 'border border-slate-300'}`} />
+        <span key={i} className={`h-3.5 w-[7px] rounded-[3px] ${i < u ? 'bg-brand-500' : 'border border-slate-300'}`} />
       ))}
     </span>
   );
@@ -250,7 +252,7 @@ const PTSection: React.FC<{ users: User[] }> = ({ users }) => {
 
   return (
     <>
-    <div className="space-y-6 pb-12 animate-tabFade">
+    <div className="space-y-6 pb-12 enter">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 ref={headingRef} tabIndex={-1} className="text-[22px] font-semibold text-slate-900 outline-none">Personal training</h1>
@@ -274,7 +276,7 @@ const PTSection: React.FC<{ users: User[] }> = ({ users }) => {
       </header>
 
       <div className="flex flex-col gap-3 border-b border-slate-200 sm:flex-row sm:items-end sm:justify-between">
-        <div className="no-scrollbar -mb-px flex gap-6 overflow-x-auto" role="group" aria-label="Show">
+        <div className="desk-tabs border-b-0" role="group" aria-label="Show">
           {([['active', 'Active', active.length], ['finished', 'Finished', finished.length]] as const).map(([id, label, n]) => (
             <button
               key={id}
@@ -282,7 +284,7 @@ const PTSection: React.FC<{ users: User[] }> = ({ users }) => {
               aria-pressed={tab === id}
               onClick={() => setTab(id)}
               className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b text-[14px] transition-colors focus-visible:-outline-offset-2 ${
-                tab === id ? 'border-foil font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
+                tab === id ? 'border-brand-500 font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
               {label}
@@ -310,19 +312,19 @@ const PTSection: React.FC<{ users: User[] }> = ({ users }) => {
 
       {/* Packages */}
       {load === 'loading' ? (
-        <div role="status" className="space-y-3">
+        <div role="status" className="desk-card space-y-3 p-4">
           <span className="sr-only">Loading PT packages</span>
-          {[0, 1, 2].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-[72px]" />)}
+          {[0, 1, 2].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-[64px]" />)}
         </div>
       ) : load === 'error' ? (
-        <div className="py-14 text-center">
-          <p className="text-[15px] text-slate-700">Couldn't load PT packages.</p>
+        <div className="desk-card empty">
+          <p className="text-[15px] font-semibold text-slate-900">Couldn't load PT packages.</p>
           <p className="mx-auto mt-1 max-w-xs text-[13px] text-slate-500">Check the connection, then try again.</p>
           <button type="button" onClick={fetchAll} className={`mt-3 min-h-11 text-[13.5px] ${LINK}`}>Try again</button>
         </div>
       ) : shown.length === 0 ? (
-        <div className="py-14 text-center">
-          <p className="text-[15px] text-slate-700">
+        <div className="desk-card empty">
+          <p className="text-[15px] font-semibold text-slate-900">
             {q ? `No packages match “${query.trim()}”.` : tab === 'active' ? 'No active PT packages.' : 'No finished packages yet.'}
           </p>
           {!q && tab === 'active' && (
@@ -330,9 +332,14 @@ const PTSection: React.FC<{ users: User[] }> = ({ users }) => {
               {isTrainer ? 'Packages assigned to you show up here.' : 'Sell a PT package with Assign package, then punch each session here.'}
             </p>
           )}
+          {!q && tab === 'active' && !isTrainer && (
+            <button type="button" onClick={() => setShowAdd(true)} className="btn-outline press mt-3 inline-flex min-h-11 items-center gap-2 px-4 text-[14px]">
+              <Plus size={16} aria-hidden="true" /> Assign the first package
+            </button>
+          )}
         </div>
       ) : (
-        <ol className="divide-y divide-slate-200">
+        <ol className="desk-card divide-y divide-slate-100 overflow-hidden">
           {shown.map((pkg) => {
             const name = pkg.user?.name || 'Member removed';
             const left = Math.max(0, pkg.totalSessions - pkg.usedSessions);
@@ -341,7 +348,7 @@ const PTSection: React.FC<{ users: User[] }> = ({ users }) => {
             const locked = !Number.isNaN(lastAt) && sinceLast < PUNCH_GUARD_MS && sinceLast > -PUNCH_GUARD_MS;
             const canPunch = pkg.status === 'active' && left > 0;
             return (
-              <li key={pkg._id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 py-4 md:gap-x-8 md:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_11.5rem] md:items-center">
+              <li key={pkg._id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-4 transition-colors hover:bg-slate-50 sm:px-5 md:gap-x-8 md:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_11.5rem] md:items-center">
                 <div className="col-span-2 min-w-0 md:col-span-1">
                   <p className="truncate text-[15px] font-semibold text-slate-900">{name}</p>
                   <p className="mt-0.5 truncate text-[13px] text-slate-500">
@@ -375,14 +382,14 @@ const PTSection: React.FC<{ users: User[] }> = ({ users }) => {
                       aria-label={locked ? `Session punched just now for ${name}, ${pkg.packageName}` : `Punch session for ${name}, ${pkg.packageName}`}
                       className={locked
                         ? 'inline-flex min-h-11 cursor-default items-center whitespace-nowrap px-1 text-[13px] text-emerald-500'
-                        : 'inline-flex min-h-11 items-center whitespace-nowrap rounded-[3px] border border-foil/70 px-4 text-[13.5px] font-semibold text-foil transition-colors hover:bg-foil/10 aria-disabled:opacity-60'}
+                        : 'inline-flex min-h-11 items-center whitespace-nowrap rounded-[10px] border border-slate-200 px-4 text-[13.5px] font-semibold text-brand-700 transition-colors hover:bg-brand-500/10 aria-disabled:opacity-60'}
                     >
                       {locked ? 'Punched just now' : busyId === pkg._id ? 'Punching…' : 'Punch session'}
                     </button>
                   )}
                   {isOwner && (
                     <button type="button" onClick={() => handleDelete(pkg)} aria-disabled={busyId === pkg._id}
-                      className={`${TOOL} hover:text-oxblood aria-disabled:opacity-40`} aria-label={`Delete ${name}'s ${pkg.packageName} package`}>
+                      className={`${TOOL} hover:text-rose-600 aria-disabled:opacity-40`} aria-label={`Delete ${name}'s ${pkg.packageName} package`}>
                       <Trash2 size={16} aria-hidden="true" />
                     </button>
                   )}
@@ -396,12 +403,12 @@ const PTSection: React.FC<{ users: User[] }> = ({ users }) => {
       {/* This month's commissions */}
       {canViewCommissions && (
         <section aria-labelledby="ptCommH" className="pt-4">
-          <div className="flex min-h-11 flex-wrap items-center gap-x-3 border-b border-foil/50">
+          <div className="flex min-h-11 flex-wrap items-center gap-x-3 border-b border-slate-200">
             <h2 id="ptCommH" className="text-[16px] font-semibold text-slate-900">{monthName} commissions</h2>
             <p className="text-[13px] text-slate-500">packages sold this month, by trainer</p>
           </div>
           {commissionError && !commissions ? (
-            <p className="flex flex-wrap items-center gap-x-3 py-3 text-[13.5px] text-oxblood">
+            <p className="flex flex-wrap items-center gap-x-3 py-3 text-[13.5px] text-rose-600">
               Couldn't load commissions.
               <button type="button" onClick={fetchAll} className={`min-h-11 ${LINK}`}>Try again</button>
             </p>
@@ -417,24 +424,24 @@ const PTSection: React.FC<{ users: User[] }> = ({ users }) => {
                   <button type="button" onClick={fetchAll} className={`min-h-11 ${LINK}`}>Try again</button>
                 </p>
               )}
-              <table className="w-full min-w-[36rem] text-[14px]">
+              <table className="desk-table min-w-[36rem]">
                 <thead>
-                  <tr className="text-left text-[13px] text-slate-500">
-                    <th scope="col" className="py-2.5 pr-4 font-normal">Trainer</th>
-                    <th scope="col" className="py-2.5 pr-4 text-right font-normal">Packages</th>
-                    <th scope="col" className="py-2.5 pr-4 text-right font-normal">Sessions done</th>
-                    <th scope="col" className="py-2.5 pr-4 text-right font-normal">Sales</th>
-                    <th scope="col" className="py-2.5 text-right font-normal">Trainer's share</th>
+                  <tr>
+                    <th scope="col">Trainer</th>
+                    <th scope="col" className="num">Packages</th>
+                    <th scope="col" className="num">Sessions done</th>
+                    <th scope="col" className="num">Sales</th>
+                    <th scope="col" className="num">Trainer's share</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 border-y border-slate-200">
+                <tbody>
                   {commissions.map((c) => (
                     <tr key={c.trainerId}>
-                      <th scope="row" className="py-3 pr-4 text-left font-semibold text-slate-900">{c.trainerName}</th>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums text-slate-700">{c.packagesSold}</td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums text-slate-700">{c.sessionsUsed || 0}</td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums text-slate-700">{rupees(c.totalRevenue)}</td>
-                      <td className="py-3 text-right font-mono tabular-nums font-semibold text-foil">{rupees(c.totalCommission)}</td>
+                      <th scope="row" className="px-4 py-3 text-left font-semibold text-slate-900">{c.trainerName}</th>
+                      <td className="num">{c.packagesSold}</td>
+                      <td className="num">{c.sessionsUsed || 0}</td>
+                      <td className="num">{rupees(c.totalRevenue)}</td>
+                      <td className="num font-semibold text-brand-700">{rupees(c.totalCommission)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -587,13 +594,15 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
     const e: Partial<Record<Field, string>> = {};
     if (!form.userId) e.member = 'Choose the member from the list.';
     if (!form.trainerId) e.trainer = 'Choose a trainer.';
-    const s = Number(form.sessions);
-    if (!Number.isInteger(s) || s < 1 || s > 500) e.sessions = 'Use a whole number from 1 to 500.';
+    const sessionsBad = intError(form.sessions, { min: 1, max: LIMITS.ptSessions, label: 'the number of sessions' });
+    if (sessionsBad) e.sessions = sessionsBad === 'Enter the number of sessions.' ? sessionsBad : 'Use a whole number from 1 to 500.';
     if (!packageName.trim()) e.name = 'Give the package a name.';
+    else if (packageName.trim().length > LIMITS.ptPackageName) e.name = `Keep the name under ${LIMITS.ptPackageName} characters.`;
     if (form.price.trim() === '') e.price = 'Enter the price.';
-    else if (!Number.isFinite(Number(form.price)) || Number(form.price) < 0) e.price = "The price can't be negative.";
+    else if (form.price.trim().startsWith('-')) e.price = "The price can't be negative.";
+    else if (moneyError(form.price)) e.price = 'Enter the price in numbers only, like 6000.';
     const c = Number(form.commission);
-    if (form.commission.trim() === '' || !Number.isFinite(c) || c < 0 || c > 100) e.commission = 'Use a share from 0 to 100.';
+    if (form.commission.trim() === '' || !/^\d+(\.\d+)?$/.test(form.commission.trim()) || c < 0 || c > 100) e.commission = 'Use a share from 0 to 100.';
     return e;
   };
 
@@ -617,7 +626,7 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
           trainerId: form.trainerId,
           packageName: packageName.trim(),
           totalSessions: Number(form.sessions),
-          price: Number(form.price),
+          price: parseMoney(form.price),
           commissionPct: Number(form.commission),
           paymentMode: form.paymentMode,
         }),
@@ -636,7 +645,7 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
     document.getElementById(`${uid}-opt-${activeOpt}`)?.scrollIntoView?.({ block: 'nearest' });
   }, [activeOpt, listOpen, uid]);
 
-  const err = (k: Field) => (errors[k] ? <p id={`${uid}-${k}-err`} className="mt-1 text-[12.5px] text-oxblood">{errors[k]}</p> : null);
+  const err = (k: Field) => (errors[k] ? <p id={`${uid}-${k}-err`} className="mt-1 text-[12.5px] text-rose-600">{errors[k]}</p> : null);
   const a11y = (k: Field, hint?: string) => ({
     'aria-invalid': errors[k] ? true : undefined,
     'aria-describedby': [errors[k] && `${uid}-${k}-err`, hint].filter(Boolean).join(' ') || undefined,
@@ -650,15 +659,15 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
   const expanded = listOpen && matches.length > 0;
   const shownOpt = Math.min(activeOpt, Math.max(0, matches.length - 1));
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 animate-fadeIn sm:items-center sm:p-4"
+      className="desk-backdrop fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       onPointerDown={(e) => { backdropDown.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (e.target === e.currentTarget && backdropDown.current) requestClose(); }}
     >
       <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby={`${uid}-title`}
-        className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[6px] border border-slate-300 bg-white shadow-2xl animate-slideUp sm:max-w-lg sm:rounded-[3px]">
-        <div className="flex items-start justify-between gap-3 border-b border-foil/50 px-5 pb-3 pt-4 sm:px-6">
+        className="flex max-h-[94dvh] w-full flex-col overflow-hidden desk-modal sm:max-w-lg">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 pb-3 pt-4 sm:px-6">
           <div>
             <h2 id={`${uid}-title`} className="text-[20px] font-semibold text-slate-900">Assign a PT package</h2>
             <p className="mt-0.5 text-[13px] text-slate-500">Sessions, price and the trainer's share.</p>
@@ -699,7 +708,7 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
               />
               {expanded && (
                 <ul id={`${uid}-list`} role="listbox" aria-label="Matching members"
-                  className="absolute inset-x-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-[3px] border border-slate-300 bg-white py-1 shadow-xl">
+                  className="absolute inset-x-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-[10px] border border-slate-300 bg-white py-1 shadow-xl">
                   {matches.map((u, i) => (
                     <li
                       key={u._id}
@@ -735,7 +744,7 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
                 </select>
               )}
               {trainerError && !trainers && (
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[12.5px] text-oxblood">
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[12.5px] text-rose-600">
                   Couldn't load trainers.
                   <button type="button" onClick={onRetryTrainers} className={`min-h-11 ${LINK}`}>Try again</button>
                 </p>
@@ -746,7 +755,7 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor={`${uid}-sessions`} className={LABEL}>Sessions</label>
-                <input id={`${uid}-sessions`} type="number" inputMode="numeric" min={1} max={500} className={`${INPUT} font-mono`}
+                <input id={`${uid}-sessions`} type="number" inputMode="numeric" min={1} max={LIMITS.ptSessions} step={1} className={`${INPUT} font-mono`}
                   value={form.sessions} onChange={(e) => set('sessions', e.target.value, 'sessions')} {...a11y('sessions')} />
                 {err('sessions')}
               </div>
@@ -758,13 +767,13 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
               </div>
               <div>
                 <label htmlFor={`${uid}-price`} className={LABEL}>Price (₹)</label>
-                <input id={`${uid}-price`} type="number" inputMode="numeric" min={0} className={`${INPUT} font-mono`}
+                <input id={`${uid}-price`} type="number" inputMode="decimal" min={0} step="any" className={`${INPUT} font-mono`}
                   value={form.price} onChange={(e) => set('price', e.target.value, 'price')} {...a11y('price')} />
                 {err('price')}
               </div>
               <div>
                 <label htmlFor={`${uid}-commission`} className={LABEL}>Commission (%)</label>
-                <input id={`${uid}-commission`} type="number" inputMode="numeric" min={0} max={100} className={`${INPUT} font-mono`}
+                <input id={`${uid}-commission`} type="number" inputMode="decimal" min={0} max={100} step="any" className={`${INPUT} font-mono`}
                   value={form.commission} onChange={(e) => set('commission', e.target.value, 'commission')} {...a11y('commission', `${uid}-share`)} />
                 {err('commission')}
               </div>
@@ -772,14 +781,14 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
             <p id={`${uid}-share`} className="text-[13px] text-slate-600">
               {share === null
                 ? "The trainer's share of the price."
-                : <>{trainerName ? firstName(trainerName) : 'The trainer'} gets <span className="font-mono text-foil">{rupees(share)}</span> of <span className="font-mono">{rupees(price)}</span>.</>}
+                : <>{trainerName ? firstName(trainerName) : 'The trainer'} gets <span className="font-mono text-brand-700">{rupees(share)}</span> of <span className="font-mono">{rupees(price)}</span>.</>}
             </p>
 
             <fieldset>
               <legend className={LABEL}>Paid by</legend>
-              <div className="inline-flex overflow-hidden rounded-[3px] border border-slate-300">
+              <div className="inline-flex overflow-hidden rounded-[10px] border border-slate-300">
                 {(['cash', 'online'] as const).map((m, i) => (
-                  <label key={m} className={`relative inline-flex min-h-11 cursor-pointer items-center px-4 text-[13.5px] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-foil ${i ? 'border-l border-slate-300' : ''} ${
+                  <label key={m} className={`relative inline-flex min-h-11 cursor-pointer items-center px-4 text-[13.5px] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand-600 ${i ? 'border-l border-slate-300' : ''} ${
                     form.paymentMode === m ? 'bg-slate-200 font-semibold text-slate-900' : 'text-slate-600 hover:bg-slate-100'
                   }`}>
                     <input type="radio" name={`${uid}-pay`} value={m} checked={form.paymentMode === m} onChange={() => set('paymentMode', m)} className="sr-only" />
@@ -789,7 +798,7 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
               </div>
             </fieldset>
 
-            {serverError && <p role="alert" className="text-[13.5px] text-oxblood">{serverError}</p>}
+            {serverError && <p role="alert" className="text-[13.5px] text-rose-600">{serverError}</p>}
           </div>
           <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4 sm:px-6">
             <button type="button" onClick={requestClose} disabled={saving} className="btn-outline min-h-11">Cancel</button>
@@ -798,7 +807,7 @@ const AssignDialog: React.FC<AssignProps> = ({ users, trainers, trainerError, on
         </form>
       </div>
     </div>
-  );
+  , document.body);
 };
 
 export default PTSection;

@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+require('../middleware/validId').guardIds(router);
 const receiptController = require('../controllers/receiptController');
 const { protect, requireAccess, requireAccessIfStaff } = require('../middleware/auth');
 const receiptAccess = requireAccessIfStaff({ sections: ['members', 'renewals', 'store', 'revenue', 'reports', 'verify-receipt'] });
@@ -17,7 +18,7 @@ router.get('/health', receiptController.checkHealth);
 router.get('/download/:userId', optionalAdmin, receiptAccess, receiptController.downloadReceipt);
 router.get('/preview/:userId', optionalAdmin, receiptAccess, receiptController.previewReceipt);
 router.get('/verify', protect, requireAccess({ section: 'verify-receipt' }), receiptController.verifyReceipt);
-router.get('/verify/:receiptNumber', receiptController.verifyReceiptHtml);
+// The public verify page lives at /verify/:ref only (server.js: throttled, needs the check code)
 
 // Note: The members/download-pdf endpoint conceptually belongs here or in membersRoutes.
 // For now, it stays closely associated with receipts.

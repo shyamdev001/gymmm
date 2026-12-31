@@ -7,6 +7,7 @@ import {
 } from '../../utils/apiClient';
 import { uiConfirm } from '../../store/useDialogStore';
 import SheetDialog from './SheetDialog';
+import { isEmail, moneyError, parseMoney, passwordError } from '../../utils/validate';
 
 /**
  * Staff: who can sign in to the admin, as what, and how many days each came to work.
@@ -22,8 +23,11 @@ type Load = 'loading' | 'ready' | 'error';
 interface AttendanceRow { staffId: string; name: string; role: string; daysWorked: number; lastDate: string | null }
 
 const PASSWORD_HINT = 'At least 8 characters, with letters and numbers.';
-const passwordOk = (p: string) => p.length >= 8 && p.length <= 128 && /[A-Za-z]/.test(p) && /\d/.test(p);
-const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+/** The same rule as the server's (utils/passwordRule.js) */
+const passwordProblem = (p: string) => {
+  const bad = passwordError(p);
+  return bad && p ? PASSWORD_HINT : bad;
+};
 
 const ROLES: Array<[StaffRoleName, string, string]> = [
   ['receptionist', 'Receptionist', 'The front desk: check-ins, members, renewals, inquiries and the shop.'],
@@ -33,10 +37,10 @@ const ROLES: Array<[StaffRoleName, string, string]> = [
 const roleName = (r: string) => ROLES.find(([id]) => id === r)?.[1] || 'Owner';
 const asRole = (r: StaffRoleName) => (r === 'owner' ? 'an owner' : `a ${roleName(r).toLowerCase()}`);
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
-const INPUT = 'input-field h-11 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-oxblood';
-const LABEL = 'mb-1 block text-[13px] text-slate-600';
-const CHOICE = 'relative flex min-h-11 cursor-pointer items-start gap-3 rounded-[3px] border px-3 py-2.5 text-left transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foil has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60';
+const LINK = 'font-semibold text-brand-700 underline decoration-brand-500/30 decoration-1 underline-offset-4 hover:decoration-brand-500';
+const INPUT = 'input-field h-11 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-rose-500';
+const LABEL = 'desk-label';
+const CHOICE = 'relative flex min-h-11 cursor-pointer items-start gap-3 rounded-[10px] border px-3 py-2.5 text-left transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60';
 
 const IST = 'Asia/Kolkata';
 const istDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(d);
@@ -97,8 +101,10 @@ const AccountDialog: React.FC<{ target: AccountTarget; onClose: () => void; onSa
     if (busy) return;
     const next: Partial<Record<Field, string>> = {};
     if (!name.trim()) next.name = 'Enter their name.';
-    if (!editing && !emailOk(email.trim())) next.email = 'Enter the email they will sign in with.';
-    if ((!editing || password) && !passwordOk(password)) next.password = PASSWORD_HINT;
+    if (!editing && !email.trim()) next.email = 'Enter the email they will sign in with.';
+    else if (!editing && !isEmail(email)) next.email = 'Enter a valid email, like name@example.com.';
+    const pwBad = !editing || password ? passwordProblem(password) : undefined;
+    if (pwBad) next.password = pwBad;
     setErrors(next);
     setServerError('');
     const firstBad = (Object.keys(next) as Field[])[0];
@@ -115,7 +121,13 @@ const AccountDialog: React.FC<{ target: AccountTarget; onClose: () => void; onSa
         onSaved(`${name.trim()} can now sign in as ${asRole(role)}.`);
       }
     } catch (err) {
-      setServerError((err as Error).message || 'That didn’t save. Try again.');
+      const message = (err as Error).message || 'That didn’t save. Try again.';
+      // The server's answers about one field go next to it
+      const field: Field | null = /email/i.test(message) && !editing ? 'email' : /password/i.test(message) ? 'password' : null;
+      if (field) {
+        setErrors({ [field]: message });
+        document.getElementById(`${uid}-${field}`)?.focus();
+      } else setServerError(message);
       setBusy(false);
     }
   };
@@ -147,7 +159,7 @@ const AccountDialog: React.FC<{ target: AccountTarget; onClose: () => void; onSa
     'aria-describedby': errors[key] ? `${uid}-${key}-err` : key === 'password' ? `${uid}-pw-hint` : undefined,
   });
   const fieldError = (key: Field) =>
-    errors[key] ? <p id={`${uid}-${key}-err`} className="mt-1 text-[13px] text-oxblood">{errors[key]}</p> : null;
+    errors[key] ? <p id={`${uid}-${key}-err`} className="mt-1 text-[13px] text-rose-600">{errors[key]}</p> : null;
 
   return (
     <SheetDialog
@@ -156,7 +168,7 @@ const AccountDialog: React.FC<{ target: AccountTarget; onClose: () => void; onSa
       onRequestClose={requestClose}
       footer={
         <div className="space-y-2">
-          {serverError && <p role="alert" className="text-[13.5px] text-oxblood">{serverError}</p>}
+          {serverError && <p role="alert" className="text-[13.5px] text-rose-600">{serverError}</p>}
           {signsOut && !serverError && <p className="text-[13px] text-slate-500">Saving signs them out on every device.</p>}
           <div className="flex items-center justify-end gap-2">
             <button type="button" onClick={requestClose} className="btn-outline min-h-11 px-4">Cancel</button>
@@ -206,11 +218,11 @@ const AccountDialog: React.FC<{ target: AccountTarget; onClose: () => void; onSa
           <legend className={LABEL}>Role</legend>
           <div className="space-y-2">
             {ROLES.map(([id, label, what]) => (
-              <label key={id} className={`${CHOICE} ${role === id ? 'border-foil bg-slate-200' : 'border-slate-300 hover:bg-slate-200'}`}>
+              <label key={id} className={`${CHOICE} ${role === id ? 'border-brand-500 bg-slate-200' : 'border-slate-300 hover:bg-slate-200'}`}>
                 <input type="radio" name={`${uid}-role`} value={id} checked={role === id} disabled={isMe}
                   aria-labelledby={`${uid}-r-${id}`} aria-describedby={isMe ? `${uid}-r-${id}-d ${uid}-self` : `${uid}-r-${id}-d`}
                   onChange={() => { setRole(id); setServerError(''); }} className="sr-only" />
-                <span aria-hidden="true" className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full border ${role === id ? 'border-foil bg-foil' : 'border-slate-400'}`} />
+                <span aria-hidden="true" className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full border ${role === id ? 'border-brand-500 bg-brand-500' : 'border-slate-400'}`} />
                 <span>
                   <span id={`${uid}-r-${id}`} className={`block text-[14px] ${role === id ? 'font-semibold text-slate-900' : 'text-slate-800'}`}>{label}</span>
                   <span id={`${uid}-r-${id}-d`} className="block text-[13px] text-slate-500">{what}</span>
@@ -223,7 +235,7 @@ const AccountDialog: React.FC<{ target: AccountTarget; onClose: () => void; onSa
         {editing && (
           <label className={`flex min-h-11 items-center gap-3 text-[14px] text-slate-800 ${isMe ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
             <input type="checkbox" checked={active} disabled={isMe} aria-describedby={isMe ? `${uid}-self` : undefined} onChange={(e) => { setActive(e.target.checked); setServerError(''); }}
-              className="h-4 w-4 accent-foil" />
+              className="h-4 w-4 accent-[rgb(var(--brand-600))]" />
             Can sign in
           </label>
         )}
@@ -233,7 +245,7 @@ const AccountDialog: React.FC<{ target: AccountTarget; onClose: () => void; onSa
         {editing && !isMe && (
           <div className="border-t border-slate-200 pt-2">
             <button type="button" onClick={remove} aria-disabled={busy}
-              className="min-h-11 text-[13.5px] font-semibold text-oxblood underline decoration-1 underline-offset-4 aria-disabled:opacity-50">
+              className="min-h-11 text-[13.5px] font-semibold text-rose-600 underline decoration-1 underline-offset-4 aria-disabled:opacity-50">
               Delete this account
             </button>
             <p className="text-[13px] text-slate-500">To stop someone signing in for a while, untick “Can sign in” instead.</p>
@@ -264,8 +276,8 @@ const SalaryDialog: React.FC<{ row: AttendanceRow; month: { m: number; y: number
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const n = Number(amount);
-    if (!amount.trim() || !Number.isFinite(n) || n <= 0) {
+    const n = parseMoney(amount);
+    if (moneyError(amount, { allowZero: false })) {
       setError('Enter the salary paid, more than ₹0.');
       document.getElementById(`${uid}-amt`)?.focus();
       return;
@@ -292,7 +304,7 @@ const SalaryDialog: React.FC<{ row: AttendanceRow; month: { m: number; y: number
       onRequestClose={requestClose}
       footer={
         <div className="space-y-2">
-          {serverError && <p role="alert" className="text-[13.5px] text-oxblood">{serverError}</p>}
+          {serverError && <p role="alert" className="text-[13.5px] text-rose-600">{serverError}</p>}
           <div className="flex items-center justify-end gap-2">
             <button type="button" onClick={requestClose} className="btn-outline min-h-11 px-4">Cancel</button>
             <button type="submit" form={`${uid}-form`} aria-disabled={busy} className="btn-primary min-h-11 px-5 aria-disabled:opacity-60">
@@ -310,13 +322,13 @@ const SalaryDialog: React.FC<{ row: AttendanceRow; month: { m: number; y: number
             aria-invalid={error ? true : undefined} aria-describedby={error ? `${uid}-amt-err` : undefined}
             onChange={(e) => { setAmount(e.target.value.replace(/[^\d.]/g, '')); setError(''); setServerError(''); }}
             className={`${INPUT} font-mono`} />
-          {error && <p id={`${uid}-amt-err`} className="mt-1 text-[13px] text-oxblood">{error}</p>}
+          {error && <p id={`${uid}-amt-err`} className="mt-1 text-[13px] text-rose-600">{error}</p>}
         </div>
         <fieldset>
           <legend className={LABEL}>Paid by</legend>
           <div className="grid grid-cols-2 gap-2">
             {(['Online', 'Cash'] as const).map((m) => (
-              <label key={m} className={`${CHOICE} items-center justify-center ${method === m ? 'border-foil bg-slate-200 font-semibold text-slate-900' : 'border-slate-300 text-slate-600 hover:bg-slate-200'}`}>
+              <label key={m} className={`${CHOICE} items-center justify-center ${method === m ? 'border-brand-500 bg-slate-200 font-semibold text-slate-900' : 'border-slate-300 text-slate-600 hover:bg-slate-200'}`}>
                 <input type="radio" name={`${uid}-method`} checked={method === m} onChange={() => setMethod(m)} className="sr-only" />
                 <span className="text-[14px]">{m === 'Online' ? 'Bank or UPI' : 'Cash'}</span>
               </label>
@@ -410,7 +422,7 @@ const StaffSection: React.FC<Props> = ({ onOpenPermissions }) => {
   const accountOf = (id: string) => staff.find((s) => String(s.id) === String(id));
 
   return (
-    <div className="max-w-5xl space-y-8 pb-12 animate-tabFade">
+    <div className="enter max-w-5xl space-y-6 pb-12">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <h1 ref={headingRef} tabIndex={-1} className="text-[22px] font-semibold text-slate-900 outline-none">Staff</h1>
@@ -418,25 +430,25 @@ const StaffSection: React.FC<Props> = ({ onOpenPermissions }) => {
             {load === 'ready' ? `${staff.length} ${staff.length === 1 ? 'account' : 'accounts'}. ` : ''}
             Owners can do everything. What receptionists and trainers can open is set under{' '}
             {onOpenPermissions
-              ? <button type="button" onClick={onOpenPermissions} className={`inline-flex min-h-11 items-center align-middle ${LINK}`}>Permissions</button>
+              ? <button type="button" onClick={onOpenPermissions} className={LINK}>Permissions</button>
               : 'Permissions'}.
           </p>
         </div>
-        <button type="button" onClick={() => setDialog({ mode: 'add' })} className="btn-primary min-h-11 shrink-0 self-start px-4 sm:self-auto">
+        <button type="button" onClick={() => setDialog({ mode: 'add' })} className="btn-primary press inline-flex min-h-11 shrink-0 items-center gap-2 self-start px-4 sm:self-auto">
           <Plus className="h-4 w-4" aria-hidden="true" /> Add staff member
         </button>
       </header>
 
-      <section aria-labelledby={`${uid}-acc`}>
-        <h2 id={`${uid}-acc`} className="sr-only">Accounts</h2>
+      <section aria-labelledby={`${uid}-acc`} className="desk-card overflow-hidden">
+        <div className="desk-card-head"><h2 id={`${uid}-acc`}>Accounts</h2><p>Who can sign in to the staff app.</p></div>
         {load === 'loading' && (
-          <div role="status" className="space-y-2 border-t border-foil/50 pt-3">
+          <div role="status" className="space-y-3 p-4">
             <span className="sr-only">Loading staff…</span>
-            {[0, 1, 2].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-14" />)}
+            {[0, 1, 2].map((i) => <div key={i} aria-hidden="true" className="flex items-center gap-3"><span className="skeleton h-10 w-10 rounded-full" /><span className="flex-1 space-y-1.5"><span className="skeleton block h-3.5 w-40" /><span className="skeleton block h-3 w-56 max-w-full" /></span></div>)}
           </div>
         )}
         {load === 'error' && (
-          <div className="border-l-2 border-amber-500 pl-4">
+          <div className="desk-note is-warn">
             <p className="text-[14px] font-semibold text-slate-900">Couldn't load staff.</p>
             <p className="text-[13.5px] text-slate-600">Check the connection, then try again.</p>
             <button type="button" onClick={loadStaff} className={`mt-1 inline-flex min-h-11 items-center gap-1.5 text-[13.5px] ${LINK}`}>
@@ -445,35 +457,35 @@ const StaffSection: React.FC<Props> = ({ onOpenPermissions }) => {
           </div>
         )}
         {load === 'ready' && (
-          <ul aria-label="Staff accounts" className="divide-y divide-slate-200 border-t border-foil/50">
+          <ul aria-label="Staff accounts" className="divide-y divide-slate-100">
             {staff.map((s) => {
               const isMe = String(s.id) === me;
               const who = s.name || s.email;
               return (
                 <li key={s.id} aria-label={who}
-                  className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-3 lg:grid-cols-[2.5rem_minmax(0,1fr)_10rem_12rem_auto]">
-                  <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 text-[15px] font-semibold text-slate-700">
-                    {who.trim().charAt(0).toUpperCase()}
+                  className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 transition-colors hover:bg-slate-50 lg:grid-cols-[2.5rem_minmax(0,1fr)_10rem_12rem_auto]">
+                  <span aria-hidden="true" className="avatar h-10 w-10 text-[13px]">
+                    {who.trim().split(/\s+/).map((w) => w.charAt(0)).slice(0, 2).join('').toUpperCase()}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-[15px] font-semibold text-slate-900">
-                      {who}{isMe && <span className="font-normal text-slate-500"> · you</span>}
+                    <p className="truncate text-[14.5px] font-semibold text-slate-900">
+                      {who}{isMe && <span className="chip chip-mute ml-2 align-middle">You</span>}
                     </p>
                     <p className="truncate font-mono text-[12.5px] text-slate-500">{s.email}</p>
                     <p className="text-[13px] text-slate-600 lg:hidden">
                       {roleName(s.role)}
-                      {!s.isActive && <span className="text-oxblood"> · Can't sign in</span>}
+                      {!s.isActive && <span className="text-rose-600"> · Can't sign in</span>}
                       <span className="text-slate-500"> · {lastSeen(s.lastLoginAt)}</span>
                     </p>
                   </div>
-                  <span className="hidden text-[14px] text-slate-800 lg:block">
-                    {roleName(s.role)}
-                    {!s.isActive && <span className="block text-[13px] text-oxblood">Can't sign in</span>}
+                  <span className="hidden lg:flex lg:flex-wrap lg:gap-1.5">
+                    <span className={`chip ${s.role === 'owner' ? 'chip-brand' : 'chip-mute'}`}>{roleName(s.role)}</span>
+                    {!s.isActive && <span className="chip chip-bad">Can't sign in</span>}
                   </span>
                   <span className="hidden text-[13px] text-slate-500 lg:block">{lastSeen(s.lastLoginAt)}</span>
                   <button type="button" onClick={() => setDialog({ mode: 'edit', person: s, isMe })}
                     aria-label={`Change ${who}`}
-                    className="inline-flex min-h-11 items-center rounded-[3px] border border-slate-300 px-3 text-[13.5px] font-semibold text-slate-800 transition-colors hover:border-foil hover:text-slate-900">
+                    className="btn-outline !min-h-9 px-3 text-[13px]">
                     Change
                   </button>
                 </li>
@@ -482,43 +494,43 @@ const StaffSection: React.FC<Props> = ({ onOpenPermissions }) => {
           </ul>
         )}
         {load === 'ready' && stale && (
-          <p role="status" className="mt-3 text-[13.5px] text-amber-500">
+          <p role="status" className="desk-note is-warn m-4 text-[13.5px]">
             This list may be out of date: it couldn't refresh.{' '}
             <button type="button" onClick={loadStaff} className={`inline-flex min-h-11 items-center align-middle ${LINK}`}>Refresh</button>
           </p>
         )}
         {load === 'ready' && owners === 1 && (
-          <p className="mt-3 text-[13px] text-slate-500">There is one owner account. A second owner keeps the gym in control if that sign-in is ever lost.</p>
+          <p className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-[13px] text-slate-500">There is one owner account. A second owner keeps the gym in control if that sign-in is ever lost.</p>
         )}
       </section>
 
-      <section aria-labelledby={`${uid}-att`} className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <section aria-labelledby={`${uid}-att`} className="desk-card overflow-hidden">
+        <div className="desk-card-head flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 id={`${uid}-att`} className="text-[17px] font-semibold text-slate-900">Days at work, {monthName(month.m, month.y)}</h2>
+            <h2 id={`${uid}-att`}>Days at work, {monthName(month.m, month.y)}</h2>
             <p className="sr-only" aria-live="polite">{attLoad === 'ready' ? `Showing ${monthName(month.m, month.y)}` : ''}</p>
-            <p className="text-[13px] text-slate-500">A day counts when the person pressed Punch in, at the bottom of the menu.</p>
+            <p>A day counts when the person pressed Punch in, at the bottom of the menu.</p>
           </div>
           <div className="flex items-center gap-1">
             <button type="button" onClick={() => shift(-1)} aria-label="Previous month"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[3px] text-slate-600 hover:bg-slate-200 hover:text-slate-900">
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-[10px] border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900">
               <ChevronLeft size={18} aria-hidden="true" />
             </button>
             <button type="button" onClick={() => shift(1)} aria-disabled={atLatest} aria-label="Next month"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[3px] text-slate-600 hover:bg-slate-200 hover:text-slate-900 aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent">
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-[10px] border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent">
               <ChevronRight size={18} aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {attLoad === 'loading' && (
-          <div role="status" className="space-y-2 border-t border-foil/50 pt-3">
+          <div role="status" className="space-y-2 p-4">
             <span className="sr-only">Loading days at work…</span>
             {[0, 1].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-11" />)}
           </div>
         )}
         {attLoad === 'error' && (
-          <div className="border-l-2 border-amber-500 pl-4">
+          <div className="desk-note is-warn">
             <p className="text-[14px] text-slate-900">Couldn't load days at work.</p>
             <button type="button" onClick={loadAttendance} className={`inline-flex min-h-11 items-center gap-1.5 text-[13.5px] ${LINK}`}>
               <RefreshCw size={14} aria-hidden="true" /> Try again
@@ -526,34 +538,34 @@ const StaffSection: React.FC<Props> = ({ onOpenPermissions }) => {
           </div>
         )}
         {attLoad === 'ready' && (att.length === 0 ? (
-          <p className="border-t border-foil/50 pt-3 text-[14px] text-slate-600">No staff accounts yet.</p>
+          <p className="empty">No staff accounts yet.</p>
         ) : (
-          <table className="w-full border-t border-foil/50 text-[14px]">
+          <div className="overflow-x-auto"><table className="desk-table">
             <caption className="sr-only">Days at work in {monthName(month.m, month.y)}</caption>
             <thead>
-              <tr className="text-left text-[12.5px] text-slate-500">
-                <th scope="col" className="py-2 pr-3 font-normal">Staff</th>
-                <th scope="col" className="hidden py-2 pr-3 font-normal sm:table-cell">Role</th>
-                <th scope="col" className="py-2 pr-3 text-right font-normal">Days</th>
-                <th scope="col" className="hidden py-2 pr-3 font-normal sm:table-cell">Last day in</th>
-                <th scope="col" className="py-2 text-right font-normal"><span className="sr-only">Salary</span></th>
+              <tr>
+                <th scope="col">Staff</th>
+                <th scope="col" className="hidden sm:table-cell">Role</th>
+                <th scope="col" className="num">Days</th>
+                <th scope="col" className="hidden sm:table-cell">Last day in</th>
+                <th scope="col" className="num"><span className="sr-only">Salary</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody>
               {att.map((r) => {
                 const off = accountOf(r.staffId)?.isActive === false;
                 return (
                   <tr key={r.staffId}>
-                    <td className="py-2 pr-3 text-slate-900">
+                    <td className="font-medium text-slate-900">
                       {r.name}
                       <span className="block text-[12.5px] text-slate-500 sm:hidden">{roleName(r.role)}{off ? ', can’t sign in' : ''}{r.lastDate ? ` · last in ${shortDate(r.lastDate)}` : ''}</span>
                     </td>
-                    <td className="hidden py-2 pr-3 text-slate-600 sm:table-cell">{roleName(r.role)}{off ? ', can’t sign in' : ''}</td>
-                    <td className="py-2 pr-3 text-right font-mono text-slate-900">{r.daysWorked}</td>
-                    <td className="hidden py-2 pr-3 text-slate-600 sm:table-cell">{r.lastDate ? shortDate(r.lastDate) : '–'}</td>
-                    <td className="py-1 text-right">
+                    <td className="hidden sm:table-cell">{roleName(r.role)}{off ? ', can’t sign in' : ''}</td>
+                    <td className="num font-semibold text-slate-900">{r.daysWorked}</td>
+                    <td className="hidden sm:table-cell">{r.lastDate ? shortDate(r.lastDate) : '–'}</td>
+                    <td className="num !py-2">
                       <button type="button" onClick={() => setPaying(r)} aria-label={`Record salary for ${r.name}`}
-                        className={`inline-flex min-h-11 items-center text-[13.5px] ${LINK}`}>
+                        className="btn-outline !min-h-9 whitespace-nowrap px-3 text-[13px]">
                         Record salary
                       </button>
                     </td>
@@ -561,7 +573,7 @@ const StaffSection: React.FC<Props> = ({ onOpenPermissions }) => {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         ))}
       </section>
 

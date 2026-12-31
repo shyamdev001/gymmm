@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Loader2, Salad, Dumbbell, Download, Trash2, Plus, Paperclip } from 'lucide-react';
-import PlanEditor, { validatePlan } from './PlanEditor';
+import { Salad, Dumbbell, Download, Trash2, Plus, Paperclip } from 'lucide-react';
+import PlanEditor, { PLAN_NAME_ERROR, validatePlan } from './PlanEditor';
 import SheetDialog from '../SheetDialog';
 import {
   MemberPlan, PlanContent, PlanTemplate, PlanType, PLAN_LABEL, DEFAULT_SECTIONS,
@@ -26,8 +26,8 @@ const toInputDate = (d?: string | null) => {
   return isNaN(x.getTime()) ? '' : x.toISOString().slice(0, 10);
 };
 
-const ACTION = 'btn-outline min-h-11 px-3.5 text-[14px]';
-const LABEL = 'mb-1.5 block text-[14px] font-medium text-slate-700';
+const ACTION = 'btn-outline press inline-flex min-h-11 items-center gap-1.5 px-3.5 text-[14px]';
+const LABEL = 'desk-label';
 const kind = (type: PlanType) => (type === 'diet' ? 'diet' : 'workout');
 
 /** Member profile → Diet and workout: see the plans given, give one from a template, download the PDF. */
@@ -160,27 +160,29 @@ const MemberPlansPanel: React.FC<Props> = ({ userId, memberName, memberEmail: ra
 
   return (
     <section aria-labelledby={`${uid}-h`}>
-      <div className="border-b border-foil/50 pb-2.5">
-        <h2 id={`${uid}-h`} ref={headingRef} tabIndex={-1} className="text-[17px] font-semibold text-slate-900 outline-none">Diet and workout</h2>
+      <div className="pb-3">
+        <h2 id={`${uid}-h`} ref={headingRef} tabIndex={-1} className="text-[16px] font-semibold text-slate-900 outline-none">Diet and workout</h2>
+        <p className="mt-0.5 text-[13px] text-slate-500">Plans this member sees in their app.</p>
       </div>
 
       {loading ? (
-        <div role="status" className="flex justify-center py-6"><Loader2 className="animate-spin text-slate-500" size={20} aria-hidden="true" /><span className="sr-only">Loading plans</span></div>
+        <div role="status" className="grid grid-cols-1 gap-3 md:grid-cols-2"><span className="sr-only">Loading plans</span>{[0, 1].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-32" />)}</div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 md:divide-x md:divide-slate-200">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {(['diet', 'workout'] as const).map((type) => {
             const p = active.find((x) => x.type === type);
             const Icon = type === 'diet' ? Salad : Dumbbell;
             return (
-              <div key={type} className="border-b border-slate-200 py-4 md:border-b-0 md:px-5 md:first:pl-0">
-                <h3 className="mb-1.5 flex items-center gap-2 text-[13px] text-slate-500">
-                  <Icon size={15} className="text-foil" aria-hidden="true" /> {PLAN_LABEL[type]}
+              <div key={type} className="desk-card p-4 sm:p-5">
+                <h3 className="mb-2 flex items-center gap-2 text-[13.5px] font-semibold text-slate-600">
+                  <span aria-hidden="true" className={`grid h-7 w-7 place-items-center rounded-[8px] ${type === 'diet' ? 'bg-emerald-50 text-emerald-700' : 'bg-brand-500/10 text-brand-700'}`}><Icon size={15} /></span> {PLAN_LABEL[type]}
+                  {p && <span className="chip chip-ok ml-auto">Given</span>}
                 </h3>
                 {p ? (
                   <>
                     <p className="text-[15px] font-semibold text-slate-900">{p.name}</p>
                     <p className="mt-0.5 text-[12.5px] text-slate-500">
-                      Given <span className="font-mono">{formatDateDMY(p.assignedAt)}</span>{p.validTill ? <> · until <span className="font-mono">{formatDateDMY(p.validTill)}</span></> : ''}
+                      Given <span className="tabular-nums">{formatDateDMY(p.assignedAt)}</span>{p.validTill ? <> · until <span className="tabular-nums">{formatDateDMY(p.validTill)}</span></> : ''}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button type="button" onClick={() => startAssign(type)} aria-label={`Change the ${kind(type)} plan`} className={ACTION}>Change</button>
@@ -195,14 +197,14 @@ const MemberPlansPanel: React.FC<Props> = ({ userId, memberName, memberEmail: ra
                         </a>
                       )}
                       <button type="button" onClick={() => handleRemove(p)} aria-label={`Remove the ${kind(type)} plan`}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-[3px] px-3 text-[14px] font-semibold text-slate-600 hover:bg-slate-200 hover:text-oxblood">
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] px-3 text-[14px] font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-600">
                         <Trash2 size={15} aria-hidden="true" /> Remove
                       </button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <p className="text-[14px] text-slate-500">None given yet.</p>
+                    <p className="text-[14px] text-slate-500">None given yet. Pick a template, then adjust it for this member.</p>
                     <button type="button" onClick={() => startAssign(type)} className={`mt-2 ${ACTION}`}>
                       <Plus size={15} aria-hidden="true" /> Give a {kind(type)} plan
                     </button>
@@ -223,7 +225,7 @@ const MemberPlansPanel: React.FC<Props> = ({ userId, memberName, memberEmail: ra
           closeOnBackdrop={false}
           footer={
             <div className="space-y-3">
-              {problem && <p role="alert" className="border-l-2 border-oxblood pl-3 text-[14px] text-slate-900">{problem}</p>}
+              {problem && <p role="alert" className="desk-note is-bad text-[14px] text-slate-900">{problem}</p>}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <label className={`flex min-h-11 items-center gap-2.5 text-[14px] ${memberEmail ? 'text-slate-700' : 'text-slate-500'}`}>
                   <input type="checkbox" checked={draft.notify} disabled={!memberEmail} className="h-4 w-4 accent-brand-500"
@@ -233,7 +235,7 @@ const MemberPlansPanel: React.FC<Props> = ({ userId, memberName, memberEmail: ra
                 <div className="flex flex-col-reverse gap-2 sm:flex-row">
                   <button type="button" onClick={() => void requestClose()} className="btn-outline min-h-11 px-5 text-[15px]">Cancel</button>
                   <button type="button" onClick={handleAssign} aria-disabled={saving} className="btn-primary min-h-11 px-5 text-[15px] aria-disabled:opacity-60">
-                    {saving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />} {saving ? 'Saving…' : 'Give this plan'}
+                    {saving && <span className="btn-spinner" aria-hidden="true" />} {saving ? 'Saving…' : 'Give this plan'}
                   </button>
                 </div>
               </div>
@@ -244,7 +246,7 @@ const MemberPlansPanel: React.FC<Props> = ({ userId, memberName, memberEmail: ra
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="min-w-0 sm:col-span-2">
                 <label htmlFor={`${uid}-tpl`} className={LABEL}>Start from a template</label>
-                <select id={`${uid}-tpl`} className="input-field min-h-11 text-[15px]" value={draft.templateId || ''}
+                <select id={`${uid}-tpl`} className="input-field min-h-11 w-full px-3 text-[15px]" value={draft.templateId || ''}
                   onChange={(e) => applyTemplate(e.target.value)} disabled={!templates}>
                   <option value="">{!templates ? 'Loading templates…' : typeTemplates.length ? 'Choose a template' : 'No templates yet (make them in Diet and workout)'}</option>
                   {typeTemplates.map((t) => <option key={t._id} value={t._id}>{t.name}{t.goal ? ` · ${t.goal}` : ''}</option>)}
@@ -252,12 +254,12 @@ const MemberPlansPanel: React.FC<Props> = ({ userId, memberName, memberEmail: ra
               </div>
               <div className="min-w-0">
                 <label htmlFor={`${uid}-till`} className={LABEL}>Valid till</label>
-                <input id={`${uid}-till`} type="date" className="input-field min-h-11 font-mono text-[15px]"
+                <input id={`${uid}-till`} type="date" className="input-field min-h-11 w-full px-3 font-numeral tabular-nums text-[15px]"
                   value={draft.validTill || ''} onChange={(e) => update({ validTill: e.target.value })} />
               </div>
             </div>
             <div className="border-t border-slate-200 pt-4">
-              <PlanEditor value={draft} onChange={(next) => update(next)} lockType headingLevel={4} />
+              <PlanEditor value={draft} onChange={(next) => update(next)} lockType headingLevel={4} nameError={problem === PLAN_NAME_ERROR ? problem : undefined} />
             </div>
           </fieldset>
         </SheetDialog>

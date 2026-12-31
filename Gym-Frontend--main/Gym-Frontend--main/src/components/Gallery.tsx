@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
-import { Play, Image as ImageIcon, X } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Play, Image as ImageIcon, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import SitePhoto from './website/SitePhoto';
 import { GalleryItem } from '../utils/apiClient';
 import { useGalleryStore } from '../store/useGalleryStore';
-import PageLoader from './PageLoader';
-import { useScrollReveal } from '../hooks/useScrollReveal';
 import { useSEO } from '../hooks/useSEO';
 import { applyCloudinaryTransform } from '../utils/helpers';
 import { useBrand } from '../hooks/useBrand';
@@ -13,9 +12,22 @@ export default function Gallery() {
     const [activeTab, setActiveTab] = useState<'photos' | 'videos'>('photos');
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const [tabKey, setTabKey] = useState(0);
+    const lightboxCloseRef = useRef<HTMLButtonElement>(null);
+    const isLightboxOpen = selectedImage !== null;
 
-    const { ref: headerRef, isVisible: headerVisible } = useScrollReveal({ threshold: 0.2 });
-    const { ref: filtersRef, isVisible: filtersVisible } = useScrollReveal({ threshold: 0.5 });
+    // Lightbox: focus Close on open, Escape closes, focus goes back to the photo on close
+    useEffect(() => {
+        if (!isLightboxOpen) return;
+        const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        lightboxCloseRef.current?.focus();
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedImage(null); };
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            if (opener && opener.isConnected && opener !== document.body) opener.focus();
+        };
+    }, [isLightboxOpen]);
+
 
     useSEO({ canonicalPath: '/gallery' });
 
@@ -62,170 +74,136 @@ export default function Gallery() {
         setTabKey((k) => k + 1);
     };
 
-    return (
-        <div className="min-h-screen bg-[rgb(var(--paper))] text-slate-900 pt-28 pb-20">
-            <div className="container mx-auto px-4 sm:px-6 max-w-7xl">
-                {/* Editorial Header & Switcher */}
-                <div
-                    ref={headerRef}
-                    className={`flex flex-col md:flex-row md:items-end justify-between gap-6 pb-10 mb-12 border-b border-slate-200 reveal ${
-                        headerVisible ? 'is-visible' : ''
-                    }`}
-                >
-                    <div>
-                        <h1 className="font-display font-[850] [font-stretch:78%] tracking-[-0.03em] leading-[0.92] text-[2.75rem] sm:text-[4rem] text-slate-900">
-                            Inside the club.
-                        </h1>
-                        <p className="text-slate-600 text-sm sm:text-base max-w-xl mt-3">
-                            Strength floor, turf zones, and training highlights at {brandName}.
-                        </p>
-                    </div>
+    const openAt = (idx: number) => setSelectedImage(applyCloudinaryTransform(photos[idx].url, 'w_1600,c_limit,q_auto,f_auto'));
+    const currentIdx = selectedImage ? photos.findIndex((p) => applyCloudinaryTransform(p.url, 'w_1600,c_limit,q_auto,f_auto') === selectedImage) : -1;
+    const step = (d: number) => { if (currentIdx >= 0 && photos.length > 1) openAt((currentIdx + d + photos.length) % photos.length); };
 
-                    <div
-                        ref={filtersRef}
-                        className={`bg-white border border-slate-200 p-1 rounded-lg inline-flex self-start reveal ${
-                            filtersVisible ? 'is-visible' : ''
-                        } reveal-delay-1`}
-                    >
-                        <button
-                            type="button"
-                            onClick={() => handleTabChange('photos')}
-                            className={`px-5 py-2.5 rounded-md flex items-center gap-2 text-xs font-bold transition ${
-                                activeTab === 'photos'
-                                    ? 'bg-brand-500 text-brand-contrast'
-                                    : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                        >
-                            <ImageIcon size={15} /> Photos
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => handleTabChange('videos')}
-                            className={`px-5 py-2.5 rounded-md flex items-center gap-2 text-xs font-bold transition ${
-                                activeTab === 'videos'
-                                    ? 'bg-brand-500 text-brand-contrast'
-                                    : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                        >
-                            <Play size={15} /> Videos
-                        </button>
+    const tabBtn = (tab: 'photos' | 'videos', label: string, count: number) => (
+        <button type="button" aria-pressed={activeTab === tab} onClick={() => handleTabChange(tab)} className="!min-h-[40px] !px-4 !text-[14px]">
+            {label}{count > 0 && <span className="ml-1.5 tabular-nums text-slate-500">{count}</span>}
+        </button>
+    );
+    const errorBox = (what: string, folder: string, message: string) => (
+        <div role="alert" className="site-card empty">
+            <span className="empty-icon"><ImageIcon size={20} aria-hidden="true" /></span>
+            <b>Couldn’t load the {what}</b>
+            <p className="text-[14px]">{message}</p>
+            <button type="button" onClick={() => retryFolder(folder)} className="site-btn site-btn-line site-btn-sm mt-3">Try again</button>
+        </div>
+    );
+
+    return (
+        <div className="bg-[rgb(var(--paper))] pb-20 pt-10 text-slate-900 sm:pt-14">
+            <div className="site-wrap">
+                <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+                    <div className="enter">
+                        <h1 className="site-h1">Gallery</h1>
+                        <p className="site-sub">Photos and videos from {brandName}.</p>
+                    </div>
+                    <div className="segmented self-start md:self-auto" role="group" aria-label="Show">
+                        {tabBtn('photos', 'Photos', photos.length)}
+                        {tabBtn('videos', 'Videos', videos.length)}
                     </div>
                 </div>
 
-                {isLoading ? (
-                    <div className="flex justify-center py-20 pb-40">
-                        <PageLoader message="Loading gallery..." />
-                    </div>
-                ) : (
-                    <div key={tabKey} className="animate-tabFade">
-                        {activeTab === 'photos' ? (
-                            photos.length > 0 ? (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                                    {photos.map((item, idx) => (
-                                        <button
-                                            key={item._id}
-                                            type="button"
-                                            onClick={() => setSelectedImage(applyCloudinaryTransform(item.url, 'w_1200,c_limit,q_auto,f_auto'))}
-                                            className="group relative overflow-hidden rounded-xl aspect-square cursor-pointer bg-white border border-slate-200 hover:border-brand-500/45 transition-colors text-left"
-                                        >
-                                            <img
-                                                src={applyCloudinaryTransform(item.url, 'w_500,h_500,c_fill,q_auto,f_auto')}
-                                                alt={`${brandName} facility photo ${idx + 1}`}
-                                                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                                                loading="lazy"
-                                            />
-                                            <div className="absolute inset-0 bg-gradient-to-t from-[rgb(var(--paper))]/85 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-4">
-                                                <span className="text-[11px] font-bold text-slate-900 flex items-center gap-1.5">
-                                                    <ImageIcon size={13} className="text-brand-400" /> View Photo
-                                                </span>
+                <div className="mt-8">
+                    {isLoading ? (
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label="Loading gallery" role="status">
+                            {Array.from({ length: 8 }, (_, n) => <div key={n} className={`skeleton !rounded-[14px] ${activeTab === 'photos' ? 'aspect-square' : 'aspect-video'}`} />)}
+                        </div>
+                    ) : (
+                        <div key={tabKey} className="enter">
+                            {activeTab === 'photos' ? (
+                                photos.length > 0 ? (
+                                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                                        {photos.map((item, idx) => (
+                                            <button
+                                                key={item._id}
+                                                type="button"
+                                                onClick={() => openAt(idx)}
+                                                aria-label={`Open photo ${idx + 1} of ${photos.length}`}
+                                                className="group relative aspect-square overflow-hidden rounded-[14px] bg-slate-200"
+                                            >
+                                                <SitePhoto
+                                                    src={applyCloudinaryTransform(item.url, 'w_600,h_600,c_fill,q_auto,f_auto')}
+                                                    alt={`${brandName} facility photo ${idx + 1}`}
+                                                    width={600} height={600}
+                                                    priority={idx < 4}
+                                                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                                                />
+                                            </button>
+                                        ))}
+                                    </div>
+                                ) : photosError ? errorBox('photos', 'gallery-images', photosError) : (
+                                    <div className="site-card empty">
+                                        <span className="empty-icon"><ImageIcon size={20} aria-hidden="true" /></span>
+                                        <b>No photos yet</b>
+                                        <p className="text-[14px]">The gym adds photos here as they are taken.</p>
+                                    </div>
+                                )
+                            ) : videos.length > 0 ? (
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                                    {videos.map((video) => (
+                                        <figure key={video._id} className="overflow-hidden rounded-[14px] border border-slate-200 bg-white">
+                                            <div className="relative aspect-video bg-slate-900">
+                                                <video src={video.url} className="h-full w-full object-cover" controls preload="metadata" />
                                             </div>
-                                        </button>
+                                            <figcaption className="flex items-center justify-between px-4 py-3 text-[13px] text-slate-500">
+                                                <span>Video</span>
+                                                <span className="tabular-nums">{new Date(video.uploadedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                                            </figcaption>
+                                        </figure>
                                     ))}
                                 </div>
-                            ) : photosError ? (
-                                <div className="text-center py-20 text-slate-600 bg-white rounded-xl border border-rose-500/30 animate-fadeIn">
-                                    <ImageIcon className="w-12 h-12 mx-auto mb-4 opacity-40 text-rose-400" />
-                                    <p className="text-lg text-slate-900 mb-1">Could not load gallery photos</p>
-                                    <p className="text-sm text-slate-600 mb-5">{photosError}</p>
-                                    <button
-                                        type="button"
-                                        onClick={() => retryFolder('gallery-images')}
-                                        className="px-5 py-2 rounded-lg bg-brand-500 hover:bg-brand-hover text-brand-contrast font-semibold text-sm transition-colors cursor-pointer"
-                                    >
-                                        Retry
-                                    </button>
+                            ) : videosError ? errorBox('videos', 'gallery-videos', videosError) : (
+                                <div className="site-card empty">
+                                    <span className="empty-icon"><Play size={20} aria-hidden="true" /></span>
+                                    <b>No videos yet</b>
+                                    <p className="text-[14px]">Check back later.</p>
                                 </div>
-                            ) : (
-                                <div className="knit text-center py-16 text-slate-700 rounded-[6px] border border-[rgb(var(--heather-deep))] animate-fadeIn">
-                                    <span aria-hidden="true" className="mx-auto mb-6 flex justify-center gap-3">{[0, 1, 2].map((n) => <span key={n} className="h-16 w-12 rounded-[3px] border-[1.5px] border-dashed border-[rgb(var(--surface-500))] [clip-path:polygon(8px_0,calc(100%-8px)_0,100%_8px,100%_100%,0_100%,0_8px)]" />)}</span>
-                                    <p className="text-lg font-bold [font-stretch:78%] text-slate-900">No photos yet.</p>
-                                    <p className="text-sm mt-1">The club adds new photos here as they’re taken.</p>
-                                </div>
-                            )
-                        ) : videos.length > 0 ? (
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                {videos.map((video) => (
-                                    <div
-                                        key={video._id}
-                                        className="bg-white rounded-xl overflow-hidden border border-slate-200 hover:border-brand-500/45 transition-colors"
-                                    >
-                                        <div className="relative aspect-video bg-[rgb(var(--paper))]">
-                                            <video
-                                                src={video.url}
-                                                className="w-full h-full object-cover"
-                                                controls
-                                                preload="metadata"
-                                            />
-                                        </div>
-                                        <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-                                            <span>Training Session</span>
-                                            <span className="font-mono">{new Date(video.uploadedAt).toLocaleDateString('en-GB')}</span>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : videosError ? (
-                            <div className="text-center py-20 text-slate-600 bg-white rounded-xl border border-rose-500/30 animate-fadeIn">
-                                <Play className="w-12 h-12 mx-auto mb-4 opacity-40 text-rose-400" />
-                                <p className="text-lg text-slate-900 mb-1">Could not load gallery videos</p>
-                                <p className="text-sm text-slate-600 mb-5">{videosError}</p>
-                                <button
-                                    type="button"
-                                    onClick={() => retryFolder('gallery-videos')}
-                                    className="px-5 py-2 rounded-lg bg-brand-500 hover:bg-brand-hover text-brand-contrast font-semibold text-sm transition-colors cursor-pointer"
-                                >
-                                    Retry
-                                </button>
-                            </div>
-                        ) : (
-                            <div className="text-center py-20 text-slate-500 bg-white rounded-xl border border-slate-200 animate-fadeIn">
-                                <Play className="w-12 h-12 mx-auto mb-4 opacity-30" />
-                                <p className="text-lg text-slate-700">No videos uploaded yet.</p>
-                                <p className="text-sm mt-1">Check back later for updates.</p>
-                            </div>
-                        )}
-                    </div>
-                )}
+                            )}
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* Fullscreen Photo Lightbox */}
             {selectedImage && (
                 <div
-                    className="fixed inset-0 z-[70] bg-ink/95 flex items-center justify-center p-4 backdrop-blur-sm animate-fadeIn"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Photo"
+                    className="site-lightbox fixed inset-0 z-[70] flex items-center justify-center p-4"
                     onClick={() => setSelectedImage(null)}
+                    onKeyDown={(e) => { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); }}
                 >
                     <button
+                        ref={lightboxCloseRef}
                         type="button"
-                        className="absolute top-4 right-4 text-slate-600 hover:text-slate-900 transition-colors p-2 rounded-full bg-slate-100 hover:bg-slate-100"
+                        className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
                         onClick={() => setSelectedImage(null)}
                         aria-label="Close lightbox"
                     >
-                        <X size={24} />
+                        <X size={22} aria-hidden="true" />
                     </button>
+                    {photos.length > 1 && currentIdx >= 0 && (
+                        <>
+                            <button type="button" aria-label="Previous photo" onClick={(e) => { e.stopPropagation(); step(-1); }}
+                                className="absolute left-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 sm:left-6">
+                                <ChevronLeft size={22} aria-hidden="true" />
+                            </button>
+                            <button type="button" aria-label="Next photo" onClick={(e) => { e.stopPropagation(); step(1); }}
+                                className="absolute right-3 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 sm:right-6">
+                                <ChevronRight size={22} aria-hidden="true" />
+                            </button>
+                            <p className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-[13px] tabular-nums text-white">{currentIdx + 1} / {photos.length}</p>
+                        </>
+                    )}
                     <img
+                        key={selectedImage}
                         src={selectedImage}
                         alt={`${brandName} gallery photo full view`}
-                        className="max-w-full max-h-[90vh] rounded-xl border border-slate-200 shadow-2xl animate-scaleIn"
+                        className="enter max-h-[86vh] max-w-full rounded-[12px]"
                         onClick={(e) => e.stopPropagation()}
                     />
                 </div>

@@ -9,8 +9,6 @@ import { buildSeo } from '../src/config/seo';
 export const INK_PAPER_HEX = '#0b1114';
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-/** A JS string literal that is also safe inside an inline <script> */
-const jsString = (v: string) => JSON.stringify(v).replace(/</g, '\\u003c');
 const jsonLd = (data: Record<string, unknown>) =>
   `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 
@@ -60,8 +58,6 @@ export const brandIndexHtml = (template: string, b: DeployBrand): string => {
     .replace(/__GYM_DESCRIPTION__/g, lit(esc(home.description)))
     .replace(/__SITE_HOME__/g, lit(esc(homeUrl)))
     .replace(/__OG_IMAGE__/g, lit(esc(seo.DEFAULT_OG_IMAGE)))
-    .replace(/__GYM_ADMIN_TITLE_JS__/g, lit(jsString(`${b.name} Admin`)))
-    .replace(/__GYM_MEMBER_TITLE_JS__/g, lit(jsString(`${b.name} Member`)))
     .replace(/__GYM_NAME__/g, lit(esc(b.name)));
 };
 

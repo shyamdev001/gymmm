@@ -5,7 +5,7 @@ import { formatDateDMY, getPlanDisplayName, latestPaidOrPendingEntry } from './h
  * Escape CSV field to handle commas, quotes, and newlines safely,
  * and prevent CSV formula injection (=, +, -, @, \t, \r)
  */
-const escapeCsvField = (field: string | number | undefined | null): string => {
+export const escapeCsvField = (field: string | number | undefined | null): string => {
   if (field === null || field === undefined) return '""';
   let stringValue = String(field);
 

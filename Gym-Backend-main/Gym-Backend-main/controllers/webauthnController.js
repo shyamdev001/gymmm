@@ -50,17 +50,6 @@ const getOriginAndRpId = (req) => {
   return { origin: fallback, rpID: rpIdFor(new URL(fallback).hostname) };
 };
 
-const haversineMeters = (lat1, lon1, lat2, lon2) => {
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const R = 6371000;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-};
-
 const getGymSettings = async () => {
   const s = await Settings.findOne().select('gymInfo.name gymInfo.geofence').lean();
   return {
@@ -82,8 +71,6 @@ const claimChallenge = async (userId, challenge) => {
   return Boolean(claimed);
 };
 
-// Phones indoors often report a rough position; give up to this much of their stated accuracy back
-const MAX_GPS_SLACK_M = 50;
 
 const isChallengeExpired = (challengeAt) => {
   if (!challengeAt) return true;
@@ -249,12 +236,14 @@ exports.getCheckInOptions = async (req, res) => {
     }
 
     const user = await User.findById(req.member._id)
-      .select('isFrozen isDeleted +passkeyCredential.credentialID +passkeyCredential.publicKey +passkeyCredential.transports');
+      .select('isFrozen isDeleted endDate paymentStatus +passkeyCredential.credentialID +passkeyCredential.publicKey +passkeyCredential.transports');
     if (!user || user.isDeleted) {
       return res.status(404).json({ status: 'error', message: 'Member not found' });
     }
-    if (user.isFrozen) {
-      return res.status(403).json({ status: 'error', message: 'Your membership is currently frozen.' });
+    // Say "ended" / "not confirmed" before the phone asks for a fingerprint
+    const block = require('../services/checkinGuard').selfServiceBlock(user);
+    if (block) {
+      return res.status(403).json({ status: 'error', code: block.code, message: block.message });
     }
     if (!user.passkeyCredential?.credentialID || !user.passkeyCredential?.publicKey) {
       return res.status(404).json({
@@ -327,28 +316,33 @@ exports.verifyCheckIn = async (req, res) => {
       return res.status(400).json({ status: 'error', message: 'Missing fingerprint response payload.' });
     }
 
-    // 1. Optional GPS geofence check (stops home check-ins)
+    // 1. Proof of being AT the gym. A fingerprint only proves WHO; without this a member
+    // could check in from bed. Either a live door code from the kiosk screen, or the gym's
+    // GPS circle. With neither set up, phone check-in stays off.
+    const guard = require('../services/checkinGuard');
+    const block = guard.selfServiceBlock(user);
+    if (block) {
+      broadcastToReception({
+        type: 'CHECK_IN_DENIED',
+        reason: block.code,
+        message: block.message,
+        user: { id: user._id, name: user.name, phone: user.phone, photo: user.photo, plan: user.plan, endDate: user.endDate },
+        at: new Date(),
+      });
+      return res.status(403).json({ status: 'error', code: block.code, message: block.message });
+    }
     const { geofence } = await getGymSettings();
-    if (geofence?.enabled && geofence?.latitude != null && geofence?.longitude != null) {
-      const lat = Number(req.body.latitude);
-      const lng = Number(req.body.longitude);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-        return res.status(400).json({
-          status: 'error',
-          code: 'LOCATION_NEEDED',
-          message: 'The gym needs your location to check you in. Allow location and try again.',
-        });
-      }
-      const dist = Math.round(haversineMeters(lat, lng, geofence.latitude, geofence.longitude));
-      const allowedRadius = Number(geofence.radiusMeters) || 100;
-      const accuracy = Number(req.body.accuracy);
-      const slack = Number.isFinite(accuracy) && accuracy > 0 ? Math.min(MAX_GPS_SLACK_M, accuracy) : 0;
-      if (dist - slack > allowedRadius) {
-        return res.status(403).json({
-          status: 'error',
-          message: `You are ${dist}m away from the gym. Please check in within ${allowedRadius}m.`,
-        });
-      }
+    const fenceOn = guard.geofenceOn(geofence);
+    const liveDoor = req.body?.doorCode ? await guard.verifyDoorCode(req.body.doorCode) : false;
+    if (fenceOn) {
+      const fence = guard.checkGeofence(geofence, req.body);
+      if (fence) return res.status(fence.status).json(fence.body);
+    } else if (!liveDoor) {
+      return res.status(403).json({
+        status: 'error',
+        code: 'GYM_LOCATION_NOT_SET',
+        message: 'Phone check-in needs the gym’s location. Ask the front desk to set it, or scan the code on the check-in screen.',
+      });
     }
 
     // 2. Use up the prompt, then verify the WebAuthn fingerprint signature

@@ -68,22 +68,22 @@ const MemberInstallBanner: React.FC<MemberInstallBannerProps> = ({ hasBottomNav 
     <div
       className={`fixed inset-x-0 z-40 px-3 ${
         hasBottomNav
-          ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))] pb-2'
+          ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))] pb-2'
           : 'bottom-0 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'
       }`}
     >
-      <div className="mx-auto max-w-sm bg-pwa-card border border-pwa-accent/40 rounded-2xl p-3 shadow-lg">
+      <div className="enter mx-auto max-w-[408px] rounded-[16px] border border-[rgb(var(--surface-200))] bg-white p-3 shadow-[var(--sh-lg)]">
         <div className="flex items-center gap-3">
-          <img src={brand.logoUrl || '/icons/icon-192.png'} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/icons/icon-192.png'; }} className="w-10 h-10 rounded-xl object-contain" />
+          <img src={brand.logoUrl || '/icons/icon-192.png'} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/icons/icon-192.png'; }} className="h-10 w-10 rounded-[12px] border border-[rgb(var(--surface-200))] object-contain" />
           <div className="flex-1 min-w-0 text-left">
-            <p className="text-sm font-bold text-pwa-text">Install {brand.name} Member</p>
-            <p className="text-[11px] text-pwa-muted">Quick check-in from your home screen</p>
+            <p className="truncate text-[14px] font-semibold text-slate-900">Install {brand.name} Member</p>
+            <p className="text-[12.5px] text-slate-500">Check in faster from your home screen</p>
           </div>
-          <button onClick={install} className="flex items-center gap-1.5 px-3 py-2 bg-pwa-accent hover:opacity-90 text-pwa-accent-contrast text-xs font-bold rounded-xl">
-            <Download size={14} /> Install
+          <button type="button" onClick={install} className="btn-primary press min-h-11 shrink-0 px-3.5 text-[14px]">
+            <Download size={15} aria-hidden="true" /> Install
           </button>
-          <button onClick={dismiss} aria-label="Dismiss" className="p-1 text-pwa-muted hover:text-pwa-text">
-            <X size={16} />
+          <button type="button" onClick={dismiss} aria-label="Dismiss" className="m-icon-btn press -mr-1">
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       </div>

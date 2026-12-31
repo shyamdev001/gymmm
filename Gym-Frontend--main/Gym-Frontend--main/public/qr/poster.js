@@ -3,7 +3,9 @@
  * Header, contact and footer text is shared across all posters (edit once, applies to all);
  * the card text, QR link and uploaded QR image are per poster. Everything saves in this browser. */
 (function () {
-  var cfg = window.POSTER;
+  // The page's text comes from its <script type="application/json" id="qr-config">
+  var cfgEl = document.getElementById('qr-config');
+  var cfg = window.POSTER || (cfgEl ? JSON.parse(cfgEl.textContent) : {});
   var B = window.GYM_BRAND;
   cfg.url = cfg.path != null ? B.url(cfg.path) : cfg.url;
   ['introP', 'sub'].forEach(function (k) { if (cfg[k]) cfg[k] = cfg[k].replace(/\{\{GYM\}\}/g, B.name); });
@@ -37,7 +39,7 @@
 
   document.body.innerHTML =
     '<div class="toolbar">' +
-      '<button class="primary" onclick="window.print()">🖨️ Print / Save PDF</button>' +
+      '<button class="primary" id="btnPrint">🖨️ Print / Save PDF</button>' +
       '<button id="settingsBtn">⚙️ QR link</button>' +
       '<button id="resetBtn">↺ Reset this poster</button>' +
       PAGES.map(function (p) { return '<a href="' + p.href + '"' + (p.id === cfg.id ? ' class="active"' : '') + '>' + p.name + '</a>'; }).join('') +
@@ -106,6 +108,7 @@
   var urlInput = document.getElementById('urlInput');
   var initUrl = function () { urlInput.value = page.url || cfg.url; };
   initUrl();
+  document.getElementById('btnPrint').onclick = function () { window.print(); };
   document.getElementById('settingsBtn').onclick = function () { document.getElementById('settings').classList.toggle('open'); };
   urlInput.oninput = function () { page.url = urlInput.value; delete page.img; save(); render(); };
 

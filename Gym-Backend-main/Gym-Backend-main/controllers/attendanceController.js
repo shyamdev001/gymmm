@@ -1,56 +1,34 @@
 const jwt = require('jsonwebtoken');
-const { istDaysLeft, istDateString, istTimeString, maskPhone } = require('../utils/formatters');
+const { istDaysLeft, istDateString, istTimeString, maskPhone, istStartOfDay } = require('../utils/formatters');
+const { normalizePhone } = require('../utils/contact');
 const Attendance = require('../models/Attendance');
 const User = require('../models/User');
 const { uploadToCloudinary, deleteFromCloudinary, extractCloudinaryPublicId } = require('../services/cloudinaryService');
+const guard = require('../services/checkinGuard');
 
-// In-memory set of SSE client response streams
-const sseClients = new Set();
+const liveStream = require('../services/liveStream');
+const { limitedTrainerId } = require('../utils/permissions');
 
 /**
- * Broadcast an event to all connected receptionist SSE streams
+ * Broadcast an event to all connected receptionist SSE streams (trainers limited to their
+ * assigned members only get events about those members: services/liveStream.js)
  */
-const broadcastToReception = (eventData) => {
-  const payload = `data: ${JSON.stringify(eventData)}\n\n`;
-  for (const client of sseClients) {
-    try {
-      client.write(payload);
-    } catch (err) {
-      console.error('Error writing to SSE client:', err);
-      sseClients.delete(client);
-    }
-  }
+const broadcastToReception = (eventData) => liveStream.broadcast(eventData);
+
+/** Ids of the members assigned to a trainer who may only see those (null: no limit). */
+const assignedMemberIds = async (req) => {
+  const trainerId = limitedTrainerId(req.user);
+  if (!trainerId) return null;
+  return User.find({ assignedTrainer: trainerId }).distinct('_id');
 };
 
 /**
- * SSE endpoint for Receptionist live feed (staff-only — see attendanceRoutes)
+ * SSE endpoint for Receptionist live feed (staff-only — see attendanceRoutes).
+ * Closed after 5 minutes (and at once when the staff session is revoked): the client
+ * reconnects with a fresh ticket.
  */
 exports.streamLiveAttendance = (req, res) => {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache, no-transform',
-    'Connection': 'keep-alive'
-  });
-
-  // Send an initial ping to establish connection
-  res.write(': connected\n\n');
-
-  sseClients.add(res);
-
-  // Send a heartbeat ping every 25 seconds to keep connection alive through proxies
-  const heartbeat = setInterval(() => {
-    try {
-      res.write(': keepalive\n\n');
-    } catch {
-      clearInterval(heartbeat);
-      sseClients.delete(res);
-    }
-  }, 25000);
-
-  req.on('close', () => {
-    clearInterval(heartbeat);
-    sseClients.delete(res);
-  });
+  liveStream.openStream(req, res, { trainerId: limitedTrainerId(req.user) });
 };
 
 const membershipStatus = (daysLeft) => (daysLeft < 0 ? 'expired' : daysLeft <= 7 ? 'expiring' : 'active');
@@ -108,12 +86,21 @@ const hasRealPhoto = (user) =>
 // Only what check-in reads (status checks, photo check, payload, punch record)
 const CHECKIN_FIELDS = '_id name phone photo plan endDate paymentStatus hasCustomPin isFrozen isDeleted';
 
-const findMemberByIdentifier = async (identifier) => {
+const findMemberByIdentifier = async (identifier, { staff = false } = {}) => {
   const cleanId = String(identifier).trim();
   if (!cleanId) return null;
 
-  // 1. Direct MongoDB ID
-  if (cleanId.match(/^[0-9a-fA-F]{24}$/)) {
+  // 0. The member's live pass QR (signed, valid 90 s) — what the kiosk camera reads
+  if (guard.looksLikeMemberPass(cleanId)) {
+    const memberId = guard.verifyMemberPass(cleanId);
+    if (!memberId) return { passExpired: true };
+    const user = await User.findById(memberId).select(CHECKIN_FIELDS).lean();
+    return user ? { user, matchedMethod: 'qr_pass' } : null;
+  }
+
+  // 1. Direct MongoDB ID — staff only. A bare id never expires and is easy to copy, so the
+  // public kiosk must not accept it (that was a screenshot-able "pass" before).
+  if (staff && cleanId.match(/^[0-9a-fA-F]{24}$/)) {
     const user = await User.findById(cleanId).select(CHECKIN_FIELDS).lean();
     if (user) return { user, matchedMethod: 'id' };
   }
@@ -121,11 +108,12 @@ const findMemberByIdentifier = async (identifier) => {
   // 2. Full phone or email — only when the input could be one. A 4–9 digit PIN can't be a
   // full stored phone/email, so skip this query for the common kiosk case (was a wasted
   // round trip before every PIN lookup). Both lookups use indexes (phone, email unique).
-  const looksLikeEmail = cleanId.includes('@');
+  const looksLikeEmail = staff && cleanId.includes('@');
   const looksLikeFullPhone = /^\+?[\d\s-]{10,}$/.test(cleanId);
   if (looksLikeEmail || looksLikeFullPhone) {
     const userByPhoneOrEmail = await User.findOne({
-      ...(looksLikeEmail ? { email: cleanId.toLowerCase() } : { phone: cleanId }),
+      // "98765 43210" or "+91 98765..." are stored as 10 digits
+      ...(looksLikeEmail ? { email: cleanId.toLowerCase() } : { phone: normalizePhone(cleanId) || cleanId }),
       isDeleted: { $ne: true }
     }).select(CHECKIN_FIELDS).lean();
     if (userByPhoneOrEmail) {
@@ -193,7 +181,20 @@ exports.publicCheckIn = async (req, res) => {
       return res.status(400).json({ status: 'error', message: '4-digit PIN or Phone number is required' });
     }
 
-    const lookupResult = await findMemberByIdentifier(identifier);
+    // Staff punching from the attendance screen (protected /check-in route) vs the paired kiosk
+    // (req.user is only set by protect + requireAccess on the staff route)
+    const isAdminRequest = Boolean(req.user);
+    if (typeof identifier !== 'string' || identifier.length > 2000) {
+      return res.status(400).json({ status: 'error', message: 'Enter your code or show your pass.' });
+    }
+    const lookupResult = await findMemberByIdentifier(identifier, { staff: isAdminRequest });
+    if (lookupResult?.passExpired) {
+      return res.status(401).json({
+        status: 'error',
+        code: 'PASS_EXPIRED',
+        message: 'That pass has expired. Open your pass in the member app and show it again.'
+      });
+    }
     if (!lookupResult) {
       return res.status(404).json({ status: 'error', message: 'Member not found. Please verify your PIN or Phone.' });
     }
@@ -220,16 +221,36 @@ exports.publicCheckIn = async (req, res) => {
     if (user.isDeleted) {
       return res.status(403).json({ status: 'error', message: 'Account is deleted. Please see reception.' });
     }
-    if (user.isFrozen) {
-      return res.status(403).json({ status: 'error', message: 'Membership is frozen. Please see reception.' });
+    // Staff: resume the membership first (the paused days are added back on resume). The
+    // kiosk handles a paused member below, so the desk is told about them too.
+    if (user.isFrozen && isAdminRequest) {
+      return res.status(403).json({ status: 'error', code: 'FROZEN', message: 'This membership is paused. Resume it first, then check them in.' });
+    }
+
+    // Self check-in rules: an ended plan or an unconfirmed join can't let itself in. Nothing is
+    // recorded; the front desk sees who tried. Staff can still punch them in by hand.
+    if (!isAdminRequest) {
+      const block = guard.selfServiceBlock(user);
+      if (block) {
+        broadcastToReception({
+          type: 'CHECK_IN_DENIED',
+          reason: block.code,
+          message: block.message,
+          user: { id: user._id, name: user.name, phone: user.phone, photo: user.photo, plan: user.plan, endDate: user.endDate },
+          at: new Date()
+        });
+        return res.status(403).json({
+          status: 'denied',
+          code: block.code,
+          message: block.message,
+          user: { name: user.name, photo: hasRealPhoto(user) ? user.photo : '', endDate: user.endDate }
+        });
+      }
     }
 
     // Check if member has a profile photo (required for visual reception verification on public kiosk)
     // If request comes from an authenticated receptionist/admin, don't block check-in on missing photo
-    const isAdminRequest = Boolean(req.user && (req.user.role === 'admin' || req.user.role === 'receptionist'));
-    // A member whose membership has ended hears that first; the desk can take a photo when they renew
-    const hasEnded = istDaysLeft(user.endDate) < 0;
-    if (!hasRealPhoto(user) && !isAdminRequest && !hasEnded) {
+    if (!hasRealPhoto(user) && !isAdminRequest) {
       return res.status(200).json({
         status: 'photo_required',
         photoToken: signPhotoToken(user._id),
@@ -267,7 +288,9 @@ exports.publicCheckIn = async (req, res) => {
       status,
       paymentStatus: user.paymentStatus || 'confirmed',
       // Admin-initiated punch from the dashboard is recorded as manual; public kiosk can't claim it
-      method: (req.user && req.body?.method === 'manual_punch') ? 'manual_punch' : (matchedMethod === 'phone_suffix' ? 'pin' : 'qr_scan')
+      method: matchedMethod === 'qr_pass' ? 'qr_scan'
+        : isAdminRequest ? (req.body?.method === 'qr_scan' && matchedMethod === 'id' ? 'qr_scan' : 'manual_punch')
+        : 'pin'
     });
     if (alreadyCheckedIn) return alreadyCheckedInResponse(punch);
 
@@ -394,7 +417,8 @@ exports.uploadCheckInPhoto = async (req, res) => {
 // were never shown and stayed pending forever.
 exports.listPendingPhotos = async (req, res) => {
   try {
-    const users = await User.find({ pendingPhoto: { $nin: [null, ''] }, isDeleted: { $ne: true } })
+    const onlyIds = await assignedMemberIds(req);
+    const users = await User.find({ pendingPhoto: { $nin: [null, ''] }, isDeleted: { $ne: true }, ...(onlyIds && { _id: { $in: onlyIds } }) })
       .select('name phone pendingPhoto')
       .sort({ updatedAt: -1 })
       .limit(100)
@@ -418,10 +442,16 @@ exports.approveCheckInPhoto = async (req, res) => {
     if (!user.pendingPhoto) {
       return res.status(400).json({ status: 'error', message: 'No pending photo to approve' });
     }
+    const oldPhoto = user.photo;
     user.photo = user.pendingPhoto;
     user.pendingPhoto = null;
     await user.save();
     require('./userController').invalidateUserCaches();
+    // The replaced photo is no longer used anywhere: remove it now that the new one is saved
+    if (oldPhoto && oldPhoto !== user.photo && oldPhoto.includes('cloudinary.com')) {
+      const oldId = extractCloudinaryPublicId(oldPhoto);
+      if (oldId) deleteFromCloudinary(oldId).catch(() => {});
+    }
     res.status(200).json({ status: 'success', message: `Photo approved for ${user.name}.`, photo: user.photo });
   } catch (error) {
     console.error('Error in approveCheckInPhoto:', error);
@@ -546,7 +576,8 @@ exports.getDateAttendance = async (req, res) => {
     }
     const isToday = dateStr === todayIst;
 
-    const checkIns = await Attendance.find({ date: dateStr })
+    const onlyIds = await assignedMemberIds(req);
+    const checkIns = await Attendance.find({ date: dateStr, ...(onlyIds && { userId: { $in: onlyIds } }) })
       .populate('userId', 'paymentStatus endDate plan photo')
       .sort({ checkInTime: -1 })
       .lean();
@@ -581,9 +612,37 @@ exports.getDateAttendance = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching attendance:', error);
-    res.status(500).json({ status: 'error', message: error.message });
+    res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
   }
 };
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const istDayNumber = (date) => Math.floor((new Date(date).getTime() + IST_OFFSET_MS) / DAY_MS);
+
+/**
+ * Absence counts from the LATEST of: last punch, the current plan's start, the last resume
+ * from a freeze (a member back from a 3-week freeze isn't "absent 3 weeks"). Falls back to
+ * the original join date. Exported for tests.
+ */
+const absenceReferenceDate = (u, lastPunch) => {
+  const times = [lastPunch, u.startDate, ...((u.freezeHistory || []).map((f) => f && f.resumedAt))]
+    .map((d) => (d ? new Date(d).getTime() : NaN))
+    .filter((t) => !Number.isNaN(t));
+  if (times.length) return new Date(Math.max(...times));
+  return u.originalJoinDate ? new Date(u.originalJoinDate) : null;
+};
+exports.absenceReferenceDate = absenceReferenceDate;
+
+/** Birthday match in IST; a 29 Feb birthday is celebrated on 28 Feb in non-leap years */
+const isLeapYear = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const birthdayMatchesToday = (dob, todayIst) => {
+  const [y, m, d] = todayIst.split('-').map(Number);
+  const [, bm, bd] = istDateString(new Date(dob)).split('-').map(Number);
+  if (bm === m && bd === d) return true;
+  return bm === 2 && bd === 29 && m === 2 && d === 28 && !isLeapYear(y);
+};
+exports.birthdayMatchesToday = birthdayMatchesToday;
 
 /**
  * Active, confirmed members who have not checked in for N+ days (default 7).
@@ -592,34 +651,48 @@ exports.getAbsentMembers = async (req, res) => {
   try {
     const days = Math.min(90, Math.max(1, parseInt(req.query.days, 10) || 7));
     const now = Date.now();
-    const cutoff = new Date(now - days * 86400000);
-
-    const lastPunches = await Attendance.aggregate([
-      { $group: { _id: '$userId', lastCheckIn: { $max: '$checkInTime' } } }
-    ]);
-    const lastMap = new Map(lastPunches.map((p) => [String(p._id), p.lastCheckIn]));
+    const today = istDayNumber(now);
 
     const userQuery = {
       isDeleted: { $ne: true },
       isFrozen: { $ne: true },
       paymentStatus: 'confirmed',
-      endDate: { $gte: new Date() },
+      // Whose plan ends today still counts (it runs to the end of the day)
+      endDate: { $gte: istStartOfDay(new Date()) },
     };
     if (req.user && req.user.staffRole === 'trainer') {
       userQuery.assignedTrainer = req.user.id;
     }
 
     const activeUsers = await User.find(userQuery)
-      .select('name phone plan endDate startDate originalJoinDate')
+      .select('name phone plan endDate startDate originalJoinDate freezeHistory.resumedAt')
       .lean();
 
+    // Who came in during the window is not absent: one indexed range read on `date`
+    // (YYYY-MM-DD, IST) instead of grouping the whole attendance collection
+    const windowStart = istDateString(new Date(now - (days - 1) * DAY_MS));
+    const ids = activeUsers.map((u) => u._id);
+    const recent = new Set((await Attendance.distinct('userId', { userId: { $in: ids }, date: { $gte: windowStart } })).map(String));
+    const candidates = activeUsers.filter((u) => !recent.has(String(u._id)));
+
+    // Last punch of the rest only, newest first per member (uses the userId+date index)
+    const lastPunches = candidates.length
+      ? await Attendance.aggregate([
+        { $match: { userId: { $in: candidates.map((u) => u._id) } } },
+        { $sort: { userId: 1, date: -1 } },
+        { $group: { _id: '$userId', lastCheckIn: { $first: '$checkInTime' } } },
+      ])
+      : [];
+    const lastMap = new Map(lastPunches.map((p) => [String(p._id), p.lastCheckIn]));
+
     const absent = [];
-    for (const u of activeUsers) {
+    for (const u of candidates) {
       const last = lastMap.get(String(u._id)) || null;
-      const refDate = last || u.startDate || u.originalJoinDate;
+      const refDate = absenceReferenceDate(u, last);
       if (!refDate) continue;
-      if (new Date(refDate) <= cutoff) {
-        const daysAbsent = Math.floor((now - new Date(refDate).getTime()) / 86400000);
+      // Whole India calendar days since, not 24-hour blocks
+      const daysAbsent = today - istDayNumber(refDate);
+      if (daysAbsent >= days) {
         absent.push({
           _id: u._id,
           name: u.name,
@@ -650,21 +723,40 @@ exports.getTodayMilestones = async (req, res) => {
     const targetMonth = Number(mStr);
     const targetDay = Number(dStr);
 
+    const onlyIds = await assignedMemberIds(req);
+    // Only today's birthdays come back from the database (month/day in IST), not every
+    // member with a date of birth. 28 Feb in a non-leap year also brings 29 Feb birthdays.
+    const targetYear = Number(todayIst.slice(0, 4));
+    const dayPairs = [[targetMonth, targetDay]];
+    if (targetMonth === 2 && targetDay === 28 && !isLeapYear(targetYear)) dayPairs.push([2, 29]);
+    const IST_TZ = 'Asia/Kolkata';
     const usersWithDob = await User.find({
       isDeleted: { $ne: true },
-      dob: { $ne: null },
+      dob: { $type: 'date' },
+      ...(onlyIds && { _id: { $in: onlyIds } }),
+      // ($cond: a legacy non-date dob must not make $month fail the whole query)
+      $expr: {
+        $cond: [
+          { $eq: [{ $type: '$dob' }, 'date'] },
+          {
+            $or: dayPairs.map(([m, d]) => ({
+              $and: [
+                { $eq: [{ $month: { date: '$dob', timezone: IST_TZ } }, m] },
+                { $eq: [{ $dayOfMonth: { date: '$dob', timezone: IST_TZ } }, d] },
+              ],
+            })),
+          },
+          false,
+        ],
+      },
     })
       .select('name phone dob')
       .lean();
 
-    const birthdaysToday = usersWithDob.filter((u) => {
-      const ist = istDateString(new Date(u.dob));
-      const [, m, d] = ist.split('-').map(Number);
-      return m === targetMonth && d === targetDay;
-    });
+    const birthdaysToday = usersWithDob.filter((u) => birthdayMatchesToday(u.dob, todayIst));
 
     const MILESTONES = new Set([25, 50, 100, 150, 200, 300, 500]);
-    const todayCheckIns = await Attendance.find({ date: todayIst }).select('userId').lean();
+    const todayCheckIns = await Attendance.find({ date: todayIst, ...(onlyIds && { userId: { $in: onlyIds } }) }).select('userId').lean();
     let workoutMilestones = [];
 
     if (todayCheckIns.length > 0) {
@@ -747,7 +839,7 @@ exports.getMemberAttendanceStats = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching member attendance stats:', error);
-    res.status(500).json({ status: 'error', message: error.message });
+    res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -783,7 +875,81 @@ exports.deletePunch = async (req, res) => {
     });
   } catch (error) {
     console.error('Error deleting punch record:', error);
-    res.status(500).json({ status: 'error', message: error.message });
+    res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
+  }
+};
+
+/* ------------------------------ kiosk pairing ------------------------------ */
+
+// Staff: a one-time 6-digit code (10 minutes) to type on the gym's tablet
+exports.createKioskPairCode = async (req, res) => {
+  try {
+    const { code, expiresAt } = await guard.createPairCode();
+    res.set('Cache-Control', 'no-store');
+    res.status(201).json({ status: 'success', data: { code, expiresAt } });
+  } catch (error) {
+    console.error('createKioskPairCode error:', error);
+    res.status(500).json({ status: 'error', message: 'Could not make a pairing code' });
+  }
+};
+
+exports.getKioskStatus = async (req, res) => {
+  try {
+    res.status(200).json({ status: 'success', data: await guard.getKioskStatus() });
+  } catch (error) {
+    console.error('getKioskStatus error:', error);
+    res.status(500).json({ status: 'error', message: 'Could not load kiosk status' });
+  }
+};
+
+// Staff: sign every kiosk out (lost tablet, staff change)
+exports.unpairAllKiosks = async (req, res) => {
+  try {
+    await guard.unpairAllKiosks();
+    res.status(200).json({ status: 'success', message: 'Every kiosk is signed out. Pair the gym’s tablet again.' });
+  } catch (error) {
+    console.error('unpairAllKiosks error:', error);
+    res.status(500).json({ status: 'error', message: 'Could not sign the kiosks out' });
+  }
+};
+
+// Tablet: trade the code for a kiosk key (kept on the tablet)
+exports.pairKiosk = async (req, res) => {
+  try {
+    const result = await guard.claimPairCode(req.body?.code, req.body?.label);
+    if (!result.ok) {
+      const message = result.reason === 'wrong'
+        ? (result.attemptsLeft > 0
+          ? `That code isn’t right. ${result.attemptsLeft} ${result.attemptsLeft === 1 ? 'try' : 'tries'} left.`
+          : 'That code isn’t right. Ask staff for a new one.')
+        : result.reason === 'format'
+          ? 'Enter the 6-digit code from the staff app.'
+          : 'That code has expired or was used. Ask staff for a new one.';
+      return res.status(result.reason === 'format' ? 400 : 401).json({ status: 'error', message });
+    }
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json({ status: 'success', kioskToken: result.token });
+  } catch (error) {
+    console.error('pairKiosk error:', error);
+    res.status(500).json({ status: 'error', message: 'Pairing failed. Please try again.' });
+  }
+};
+
+// Tablet: is this screen still paired?
+exports.kioskSession = (req, res) => {
+  res.status(200).json({ status: 'success', data: { paired: true, label: req.kiosk?.label || '' } });
+};
+
+// Tablet: the live entrance QR (changes every 30 s) that members scan from the app
+exports.kioskDoorCode = async (req, res) => {
+  try {
+    const door = guard.issueDoorCode(req.kiosk);
+    const qrDataUrl = await require('qrcode').toDataURL(door.code, { margin: 1, scale: 8, errorCorrectionLevel: 'M' });
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json({ status: 'success', data: { ...door, qrDataUrl } });
+  } catch (error) {
+    console.error('kioskDoorCode error:', error);
+    res.status(500).json({ status: 'error', message: 'Could not make the entrance code' });
   }
 };
 

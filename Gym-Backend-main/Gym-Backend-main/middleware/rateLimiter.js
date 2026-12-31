@@ -169,6 +169,15 @@ exports.checkInLimiter = rateLimit({
   message: 'Too many check-in requests. Please wait a moment and try again.'
 });
 
+// Pairing a kiosk: a 6-digit code that also locks after 5 wrong tries. This stops a
+// script from asking for new tries over and over from one address.
+exports.kioskPairLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  prefix: 'kiosk_pair',
+  message: 'Too many tries. Wait a few minutes, then ask staff for a new code.'
+});
+
 exports.aiCoachLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 30, // per signed-in member so shared gym Wi-Fi never blocks other members or multi-turn chat

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import {
   getPermissionsConfig,
   saveRolePermissions,
@@ -50,10 +49,9 @@ const NAV_LABEL: Record<string, string> = {
   store: 'Gym Store', 'store-revenue': 'Store Sales', settings: 'Settings',
 };
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
-const QUIET = 'min-h-11 text-[13.5px] text-slate-600 underline decoration-1 underline-offset-4 hover:text-slate-900 disabled:opacity-40';
+const QUIET = 'min-h-11 text-[13.5px] rounded-[8px] px-2 font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40';
 const INPUT = 'input-field h-11 w-full min-w-0 px-3 text-base sm:text-[14px] disabled:opacity-60';
-const BOX = 'mt-0.5 h-[18px] w-[18px] shrink-0 cursor-pointer accent-foil disabled:cursor-default';
+const BOX = 'mt-0.5 h-[18px] w-[18px] shrink-0 cursor-pointer accent-[rgb(var(--brand-600))] disabled:cursor-default';
 
 const roleOf = (p?: StaffMember): Role => (p?.role === 'trainer' ? 'trainer' : 'receptionist');
 const roleWord = (r: Role) => (r === 'trainer' ? 'trainers' : 'receptionists');
@@ -262,7 +260,7 @@ const PermissionsSection: React.FC = () => {
   const lockedNoteId = `${uid}-locked`;
 
   return (
-    <div className="pb-4 animate-tabFade">
+    <div className="enter pb-4">
       <header className="space-y-1">
         <h1 tabIndex={-1} className="text-[22px] font-semibold text-slate-900 outline-none">Staff access</h1>
         <p className="max-w-2xl text-[13.5px] text-slate-500">
@@ -270,7 +268,7 @@ const PermissionsSection: React.FC = () => {
         </p>
       </header>
 
-      <div className="no-scrollbar mt-5 flex gap-6 overflow-x-auto border-b border-slate-200" role="group" aria-label="Whose access">
+      <div className="desk-tabs mt-5" role="group" aria-label="Whose access">
         {([['receptionist', 'Receptionists'], ['trainer', 'Trainers'], ['staff', 'One staff member']] as const).map(([id, label]) => (
           <button
             key={id}
@@ -278,9 +276,7 @@ const PermissionsSection: React.FC = () => {
             aria-pressed={mode === id}
             disabled={saving && mode !== id}
             onClick={() => switchTo(id, staffId)}
-            className={`-mb-px inline-flex min-h-11 shrink-0 items-center border-b text-[14px] transition-colors focus-visible:-outline-offset-2 disabled:opacity-40 ${
-              mode === id ? 'border-foil font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
+            className="focus-visible:-outline-offset-2 disabled:opacity-40"
           >
             {label}
           </button>
@@ -293,22 +289,22 @@ const PermissionsSection: React.FC = () => {
           {[0, 1, 2, 3].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-11" />)}
         </div>
       ) : load === 'error' || !cfg ? (
-        <div className="py-14 text-center">
-          <p className="text-[15px] text-slate-700">Couldn't load staff access.</p>
+        <div className="desk-card empty mt-6">
+          <p className="text-[15px] font-semibold text-slate-900">Couldn't load staff access.</p>
           <p className="mx-auto mt-1 max-w-sm text-[13px] text-slate-500">Nothing was changed. Check the connection, then try again.</p>
-          <button type="button" onClick={fetchConfig} className={`mt-3 min-h-11 text-[13.5px] ${LINK}`}>Try again</button>
+          <button type="button" onClick={fetchConfig} className="btn-outline press mt-3 min-h-11 px-4 text-[14px]">Try again</button>
         </div>
       ) : mode === 'staff' && people.length === 0 ? (
-        <div className="py-14 text-center">
-          <p className="text-[15px] text-slate-700">No receptionist or trainer accounts yet.</p>
+        <div className="desk-card empty mt-6">
+          <p className="text-[15px] font-semibold text-slate-900">No receptionist or trainer accounts yet.</p>
           <p className="mx-auto mt-1 max-w-sm text-[13px] text-slate-500">Add one under Staff &amp; Roles, then give them their own access here.</p>
         </div>
       ) : !draft ? null : (
         <>
           {mode === 'staff' && person && (
-            <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:gap-8">
+            <div className="desk-card mt-5 flex flex-col gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-end sm:gap-8">
               <div className="sm:w-80">
-                <label htmlFor={`${uid}-person`} className="mb-1 block text-[13px] text-slate-600">Staff member</label>
+                <label htmlFor={`${uid}-person`} className="desk-label">Staff member</label>
                 <select id={`${uid}-person`} className={INPUT} value={staffId} disabled={saving} onChange={(e) => switchTo('staff', e.target.value)}>
                   {people.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -319,11 +315,11 @@ const PermissionsSection: React.FC = () => {
                 </select>
               </div>
               <fieldset disabled={saving}>
-                <legend className="mb-1 text-[13px] text-slate-600">Their access</legend>
-                <div className="inline-flex max-w-full overflow-hidden rounded-[3px] border border-slate-300">
+                <legend className="desk-label">Their access</legend>
+                <div className="segmented max-w-full">
                   {([false, true] as const).map((custom, i) => (
-                    <label key={String(custom)} className={`inline-flex min-h-11 cursor-pointer items-center px-4 text-[13.5px] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-foil ${i ? 'border-l border-slate-300' : ''} ${
-                      draft.useCustom === custom ? 'bg-slate-200 font-semibold text-slate-900' : 'text-slate-600 hover:bg-slate-100'
+                    <label key={String(custom)} className={`inline-flex min-h-10 cursor-pointer items-center rounded-[8px] px-4 text-[13.5px] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand-600 ${i ? '' : ''} ${
+                      draft.useCustom === custom ? 'bg-white font-semibold text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                     }`}>
                       <input type="radio" name={`${uid}-custom`} checked={draft.useCustom === custom} onChange={() => setCustom(custom)} className="sr-only" />
                       {custom ? `Custom for ${personName}` : `Same as ${roleWord(roleOf(person))}`}
@@ -334,21 +330,21 @@ const PermissionsSection: React.FC = () => {
             </div>
           )}
 
-          <div className="mt-6 grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
-            <div className="min-w-0 space-y-8">
+          <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+            <div className="min-w-0 space-y-5">
               {locked && person && (
-                <p id={lockedNoteId} className="text-[13.5px] text-slate-600">
+                <p id={lockedNoteId} className="desk-note text-[13.5px]">
                   {personName} has the same access as all {roleWord(roleOf(person))}, shown below.
                   Choose <span className="text-slate-900">Custom for {personName}</span> to change it for them only.
                 </p>
               )}
 
-              <fieldset disabled={locked || saving} aria-describedby={locked ? lockedNoteId : undefined} className="min-w-0">
-                <legend className="text-[16px] font-semibold text-slate-900">Pages they can open</legend>
-                <div className="mt-3 space-y-5 border-t border-foil/50 pt-4">
+              <fieldset disabled={locked || saving} aria-describedby={locked ? lockedNoteId : undefined} className="desk-card min-w-0 p-5">
+                <legend className="float-left w-full text-[15px] font-semibold text-slate-900">Pages they can open</legend>
+                <div className="clear-both space-y-5 pt-4">
                   {GROUPS.map((grp, gi) => (
                     <div key={grp} role="group" aria-labelledby={`${uid}-g${gi}`}>
-                      <p id={`${uid}-g${gi}`} className="mb-1 text-[13px] text-slate-500">{grp}</p>
+                      <p id={`${uid}-g${gi}`} className="mb-1 text-[13px] font-semibold text-slate-500">{grp}</p>
                       <ul className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
                         {SECTION_PERMISSION_ITEMS.filter((s) => s.group === grp).map((sec) => {
                           const on = sections.includes(sec.id);
@@ -375,9 +371,9 @@ const PermissionsSection: React.FC = () => {
                 )}
               </fieldset>
 
-              <fieldset disabled={locked || saving} aria-describedby={locked ? lockedNoteId : undefined} className="min-w-0">
-                <legend className="text-[16px] font-semibold text-slate-900">Sensitive things they can do</legend>
-                <ul className="mt-3 divide-y divide-slate-200 border-t border-foil/50">
+              <fieldset disabled={locked || saving} aria-describedby={locked ? lockedNoteId : undefined} className="desk-card min-w-0 p-5">
+                <legend className="float-left w-full text-[15px] font-semibold text-slate-900">Sensitive things they can do</legend>
+                <ul className="clear-both mt-2 divide-y divide-slate-100">
                   {ACTION_PERMISSION_ITEMS.map((act) => {
                     const on = Boolean(draft.perms.actions[act.key]);
                     const need = NEEDS[act.key];
@@ -390,7 +386,7 @@ const PermissionsSection: React.FC = () => {
                             <span className={`block text-[14px] ${on ? 'text-slate-900' : 'text-slate-600'}`}>{act.label}</span>
                             <span className="mt-0.5 block text-[13px] text-slate-500">
                               {act.hint}
-                              {blocked && <span className="block text-amber-500">{act.label} needs {sectionLabel(need!)}, which is off.</span>}
+                              {blocked && <span className="block text-amber-700">{act.label} needs {sectionLabel(need!)}, which is off.</span>}
                             </span>
                           </span>
                         </label>
@@ -402,17 +398,17 @@ const PermissionsSection: React.FC = () => {
             </div>
 
             {/* The effect of every tick: their sidebar, live */}
-            <aside aria-labelledby={`${uid}-menu`} className="lg:sticky lg:top-6 lg:self-start">
-              <h2 id={`${uid}-menu`} className="text-[16px] font-semibold text-slate-900">Their menu</h2>
+            <aside aria-labelledby={`${uid}-menu`} className="desk-card p-5 lg:sticky lg:top-6 lg:self-start">
+              <h2 id={`${uid}-menu`} className="text-[15px] font-semibold text-slate-900">Their menu</h2>
               <p className="mt-0.5 text-[13px] text-slate-500">
                 What {who} will see: <span className="font-mono text-slate-700">{menu.length}</span> of <span className="font-mono">{SECTION_PERMISSION_ITEMS.length}</span> pages
               </p>
               {menu.length === 0 ? (
-                <p className="mt-3 border-l border-oxblood pl-3 text-[13.5px] text-oxblood">No pages ticked. Pick at least one before saving.</p>
+                <p className="desk-note is-bad mt-3 text-[13.5px]">No pages ticked. Pick at least one before saving.</p>
               ) : (
-                <ol aria-label="Their menu" className="mt-3 border-l border-foil/60">
+                <ol aria-label="Their menu" className="mt-3 space-y-0.5">
                   {menu.map((s) => (
-                    <li key={s.id} className="py-1.5 pl-3 text-[14px] text-slate-800">{navLabel(s.id)}</li>
+                    <li key={s.id} className="flex items-center gap-2 rounded-[8px] px-2 py-1.5 text-[14px] text-slate-800"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand-500" />{navLabel(s.id)}</li>
                   ))}
                 </ol>
               )}
@@ -422,12 +418,12 @@ const PermissionsSection: React.FC = () => {
                   : <>Also allowed: <span className="text-slate-700">{allowed.map((a) => a.label.toLowerCase()).join(', ')}</span>.</>}
               </p>
               {moneyPages.length > 0 && (
-                <p className="mt-2 text-[13px] text-amber-500">
+                <p className="mt-2 text-[13px] text-amber-700">
                   {moneyPages.map(navLabel).join(', ').replace(/, ([^,]*)$/, ' and $1')} {moneyPages.length === 1 ? 'shows' : 'show'} membership payments, even without View Revenue.
                 </p>
               )}
               {missing.length > 0 && (
-                <p className="mt-2 text-[13px] text-amber-500">
+                <p className="mt-2 text-[13px] text-amber-700">
                   {missing.length === 1 ? '1 allowed action has' : `${missing.length} allowed actions have`} no page to use it on.
                 </p>
               )}
@@ -435,15 +431,16 @@ const PermissionsSection: React.FC = () => {
           </div>
 
           {/* Save bar: stays in view while there's something to save */}
-          <div className={`sticky bottom-0 z-10 mt-8 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t bg-white pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${dirty ? 'border-foil/50' : 'border-slate-200'}`}>
+          <div className={`desk-savebar flex-wrap ${dirty || error ? '' : '!shadow-none'}`}>
+            {(dirty || error) && <span className="desk-savebar-dot" aria-hidden="true" />}
             {error ? (
-              <p role="alert" className="mr-auto text-[13px] text-oxblood">{error}</p>
+              <p role="alert" className="mr-auto text-[13px] text-rose-600">{error}</p>
             ) : (
               <p className="mr-auto text-[13px]" aria-live="polite">
                 {dirty
-                  ? <span className="text-slate-600"><span className="font-mono text-slate-900">{changes}</span> {changes === 1 ? 'change' : 'changes'} not saved</span>
+                  ? <span className="text-slate-600"><b className="font-semibold text-slate-900">{changes}</b> {changes === 1 ? 'change' : 'changes'} not saved</span>
                   : justSaved
-                    ? <span className="text-emerald-500">Saved. {mode === 'staff' ? personName : roleWord(mode).replace(/^./, (c) => c.toUpperCase())} get it the next time a page loads.</span>
+                    ? <span className="text-emerald-600">Saved. {mode === 'staff' ? personName : roleWord(mode).replace(/^./, (c) => c.toUpperCase())} get it the next time a page loads.</span>
                     : <span className="text-slate-500">All saved</span>}
               </p>
             )}
@@ -451,8 +448,8 @@ const PermissionsSection: React.FC = () => {
               <button type="button" onClick={resetToBuiltIn} disabled={saving} className={QUIET}>Reset to built-in defaults</button>
             )}
             {dirty && <button type="button" onClick={undo} disabled={saving} className={QUIET}>Undo changes</button>}
-            <button ref={saveRef} type="button" onClick={save} aria-disabled={saving || !dirty} className="btn-primary !min-h-11 px-5 aria-disabled:opacity-50">
-              {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            <button ref={saveRef} type="button" onClick={save} aria-disabled={saving || !dirty} className="btn-primary inline-flex !min-h-10 items-center gap-2 px-4 aria-disabled:opacity-50">
+              {saving && <span className="btn-spinner" aria-hidden="true" />}
               {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>

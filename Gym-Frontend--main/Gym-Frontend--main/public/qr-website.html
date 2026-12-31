@@ -13,8 +13,8 @@
 </head>
 <body>
 <script src="qr/brand.js"></script>
-<script>
-window.POSTER = {
+<!-- This page's text, read by qr/poster.js (data, not a script: the site forbids inline scripts) -->
+<script type="application/json" id="qr-config">{
   "id": "website",
   "path": "/",
   "icon": "globe",
@@ -28,8 +28,7 @@ window.POSTER = {
     "Browse plans, photos &amp; facilities",
     "Tap “Join” to register online"
   ]
-};
-</script>
+}</script>
 <script src="qr/poster.js"></script>
 </body>
 </html>

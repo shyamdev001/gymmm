@@ -13,7 +13,8 @@ const MAX_ROWS = 2000;
 const { DEFAULT_MEMBER_PHOTO: DEFAULT_PHOTO } = require('../config/urls');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const str = (v) => (v == null ? '' : String(v).trim());
+// Cells are text or numbers; an object/array cell counts as empty (not "[object Object]")
+const str = (v) => (v == null || typeof v === 'object' ? '' : String(v).trim());
 
 // Accepts 2026-03-15, 15/03/2026, 15-03-2026, 15.03.2026 (day first, Indian style).
 const parseDate = (v) => {
@@ -65,7 +66,7 @@ exports.bulkImportMembers = async (req, res) => {
   try {
     const { rows, dryRun = false } = req.body || {};
     // Large files are sent in parts; the offset keeps row numbers matching the whole file
-    const rowOffset = Math.max(0, Number.parseInt(req.body && req.body.rowOffset, 10) || 0);
+    const rowOffset = Math.min(1000000, Math.max(0, Number.parseInt(req.body && req.body.rowOffset, 10) || 0));
     if (!Array.isArray(rows) || rows.length === 0) {
       return res.status(400).json({ status: 'error', message: 'No rows to import.' });
     }
@@ -117,6 +118,9 @@ exports.bulkImportMembers = async (req, res) => {
       const amountIn = str(r.amount).replace(/[₹,\s]/g, '');
 
       if (!name) errors.push('Name is missing');
+      else if (name.length > 80) errors.push('Name is longer than 80 characters');
+      if (str(r.address).length > 300) errors.push('Address is longer than 300 characters');
+      if (email.length > 254) errors.push('Email is not valid');
       if (!email && !phone) errors.push('Email or phone is missing');
       else if (email && !EMAIL_RE.test(email)) errors.push('Email is not valid');
       const resolvedEmail = email || (phone ? `walkin.${phone}@noemail.local` : '');
@@ -129,6 +133,7 @@ exports.bulkImportMembers = async (req, res) => {
       if (!['cash', 'online', 'upi'].includes(payMethod)) errors.push('Payment method must be cash or online');
       if (!['confirmed', 'pending', 'paid'].includes(payStatus)) errors.push('Payment status must be confirmed or pending');
       if (amountIn && !(Number(amountIn) >= 0)) errors.push('Amount is not a number');
+      else if (amountIn && Number(amountIn) > 1000000) errors.push('Amount is more than 1000000');
 
       if (resolvedEmail && takenEmails.has(resolvedEmail)) errors.push('Email already exists');
       if (phone && takenPhones.has(phone)) errors.push('Phone already exists');

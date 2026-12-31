@@ -149,7 +149,7 @@ interface Result {
 interface Summary { total: number; valid: number; failed: number; created: number }
 interface Props { open: boolean; onClose: () => void; onImported: () => void }
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
+const LINK = 'font-semibold text-brand-700 underline decoration-brand-500/30 decoration-1 underline-offset-4 hover:decoration-brand-500';
 
 const ImportMembersModal: React.FC<Props> = ({ open, onClose, onImported }) => {
   const uid = useId();
@@ -190,7 +190,8 @@ const ImportMembersModal: React.FC<Props> = ({ open, onClose, onImported }) => {
   const onFile = async (file?: File) => {
     if (!file) return;
     setFileError('');
-    if (file.size > MAX_BYTES) { setFileError('That file is larger than 5 MB. Split it into smaller files.'); return; }
+    if (!/\.(csv|xlsx|xls)$/i.test(file.name)) { setFileError('Pick a CSV, .xlsx or .xls file.'); if (fileInput.current) fileInput.current.value = ''; return; }
+    if (file.size > MAX_BYTES) { setFileError('That file is larger than 5 MB. Split it into smaller files.'); if (fileInput.current) fileInput.current.value = ''; return; }
     setBusy('read');
     const mine = ++gen.current;
     try {
@@ -297,16 +298,16 @@ const ImportMembersModal: React.FC<Props> = ({ open, onClose, onImported }) => {
   };
 
   const footer = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       <button type="button" onClick={requestClose} aria-disabled={busy === 'import'} className="btn-outline min-h-11 px-4 aria-disabled:opacity-60">{done ? 'Close' : 'Cancel'}</button>
       {fileName && !done && (summary && summary.valid > 0 ? (
-        <button type="button" onClick={runImport} aria-disabled={Boolean(busy)} className="btn-primary min-h-11 px-5 aria-disabled:opacity-60">
-          {busy === 'import' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+        <button type="button" onClick={runImport} aria-disabled={Boolean(busy)} className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 px-5 aria-disabled:opacity-60">
+          {busy === 'import' && <span className="btn-spinner" aria-hidden="true" />}
           Import {plural(summary.valid, 'member', 'members')}
         </button>
       ) : (
-        <button ref={checkBtn} type="button" onClick={check} aria-disabled={Boolean(busy) || missing.length > 0} className="btn-primary min-h-11 px-5 aria-disabled:opacity-60">
-          {busy === 'check' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+        <button ref={checkBtn} type="button" onClick={check} aria-disabled={Boolean(busy) || missing.length > 0} className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 px-5 aria-disabled:opacity-60">
+          {busy === 'check' && <span className="btn-spinner" aria-hidden="true" />}
           Check the rows
         </button>
       ))}
@@ -324,19 +325,26 @@ const ImportMembersModal: React.FC<Props> = ({ open, onClose, onImported }) => {
       <div className="space-y-5 text-[14px]">
         {!fileName && (
           <>
+            <ol className="grid gap-2 sm:grid-cols-3" aria-label="How it works">
+              {['Choose your file', 'Match its columns', 'Check, then import'].map((t, i) => (
+                <li key={t} className="flex items-center gap-2.5 rounded-[12px] border border-slate-200 bg-white px-3 py-2.5 text-[13.5px] font-medium text-slate-800">
+                  <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-100 text-[12px] font-semibold text-slate-600">{i + 1}</span>{t}
+                </li>
+              ))}
+            </ol>
             <p className="max-w-xl text-slate-700">
               Each row is one member. They need a name, a plan, and a phone or email. Dates can be written day first, like 15/03/2026;
               with no start date, today is used, and with no end date it’s worked out from the plan. Nothing is saved until you’ve checked the rows.
             </p>
-            <label className="flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-[3px] border border-dashed border-slate-400 p-6 text-center transition-colors hover:border-foil has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foil">
-              {busy === 'read' ? <Loader2 className="h-6 w-6 animate-spin text-foil" aria-hidden="true" /> : <Upload className="h-6 w-6 text-foil" aria-hidden="true" />}
+            <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-center transition-colors hover:border-brand-500 hover:bg-brand-500/5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600">
+              <span aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-full bg-white text-brand-700 shadow-sm ring-1 ring-slate-200">{busy === 'read' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}</span>
               <span className="font-semibold text-slate-900">{busy === 'read' ? 'Reading the file…' : 'Choose a file'}</span>
               <span className="text-[13px] text-slate-500">CSV, .xlsx or .xls, up to {MAX_ROWS} members</span>
               <input ref={fileInput} type="file" className="sr-only"
                 accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                 onChange={(e) => onFile(e.target.files?.[0])} />
             </label>
-            {fileError && <p role="alert" className="border-l-2 border-oxblood pl-3 text-oxblood">{fileError}</p>}
+            {fileError && <p role="alert" className="desk-note is-bad text-slate-800">{fileError}</p>}
             <button type="button" onClick={() => saveCsv('members-template.csv', TEMPLATE)} className={`inline-flex min-h-11 items-center gap-1.5 text-[13.5px] ${LINK}`}>
               <Download size={14} aria-hidden="true" /> Download a sample file
             </button>
@@ -349,26 +357,26 @@ const ImportMembersModal: React.FC<Props> = ({ open, onClose, onImported }) => {
               <h3 id={`${uid}-map`} ref={mapHeading} tabIndex={-1} className="text-[16px] font-semibold text-slate-900 outline-none">Match your columns</h3>
               <button type="button" onClick={reset} className={`inline-flex min-h-11 items-center text-[13.5px] ${LINK}`}>Choose another file</button>
             </div>
-            <div className="overflow-x-auto">
-              <table aria-labelledby={`${uid}-map`} className="w-full text-left">
+            <div className="overflow-x-auto rounded-[12px] border border-slate-200">
+              <table aria-labelledby={`${uid}-map`} className="desk-table">
                 <thead>
-                  <tr className="border-b border-slate-200 text-[12.5px] text-slate-500">
-                    <th scope="col" className="py-2 pr-3 font-normal">Your column</th>
-                    <th scope="col" className="hidden py-2 pr-3 font-normal sm:table-cell">First row</th>
-                    <th scope="col" className="py-2 font-normal">Use as</th>
+                  <tr>
+                    <th scope="col">Your column</th>
+                    <th scope="col" className="hidden sm:table-cell">First row</th>
+                    <th scope="col">Use as</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody>
                   {headers.map((h, i) => {
                     const head = h.trim() || `Column ${i + 1}`;
                     return (
                       <tr key={i}>
-                        <th scope="row" className="max-w-[10rem] truncate py-1.5 pr-3 font-semibold text-slate-900" title={head}>
+                        <th scope="row" className="max-w-[10rem] truncate px-4 py-2 text-left font-semibold text-slate-900" title={head}>
                           {head}
-                          <span className="block truncate font-mono text-[12px] font-normal text-slate-500 sm:hidden">{data[0]?.[i] || '—'}</span>
+                          <span className="block truncate text-[12px] font-normal text-slate-500 sm:hidden">{data[0]?.[i] || '—'}</span>
                         </th>
-                        <td className="hidden max-w-[12rem] truncate py-1.5 pr-3 font-mono text-[13px] text-slate-600 sm:table-cell">{data[0]?.[i] || '—'}</td>
-                        <td className="py-1.5">
+                        <td className="hidden max-w-[12rem] truncate text-[13px] text-slate-600 sm:table-cell">{data[0]?.[i] || '—'}</td>
+                        <td className="!py-1.5">
                           <select value={mapping[i] || ''} aria-label={`Use column “${head}” as`} onChange={(e) => setColumn(i, e.target.value)}
                             className="input-field h-11 w-full min-w-[9rem] px-2.5 text-base sm:text-[14px]">
                             <option value="">Don’t import</option>
@@ -381,15 +389,15 @@ const ImportMembersModal: React.FC<Props> = ({ open, onClose, onImported }) => {
                 </tbody>
               </table>
             </div>
-            {missing.length > 0 && <p className="text-amber-500">Set a column for: {missing.join(', ')}.</p>}
+            {missing.length > 0 && <p className="desk-note is-warn text-slate-800">Set a column for: {missing.join(', ')}.</p>}
           </section>
         )}
 
-        {error && <p role="alert" className="border-l-2 border-oxblood pl-3 text-oxblood">{error}</p>}
+        {error && <p role="alert" className="desk-note is-bad text-slate-800">{error}</p>}
 
         {summary && (
-          <section className="space-y-3 border-t border-foil/50 pt-4">
-            <h3 ref={resultHeading} tabIndex={-1} className="text-[16px] font-semibold text-slate-900 outline-none">
+          <section className="space-y-3">
+            <h3 ref={resultHeading} tabIndex={-1} className={`desk-note ${done ? 'is-ok' : summary.failed ? 'is-warn' : 'is-ok'} text-[15px] font-semibold text-slate-900 outline-none`}>
               {done
                 ? `Imported ${plural(summary.created, 'member', 'members')}.${summary.failed ? ` ${plural(summary.failed, 'row was', 'rows were')} skipped.` : ''}`
                 : `${plural(summary.valid, 'member is', 'members are')} ready to import.${summary.failed ? ` ${plural(summary.failed, 'row has', 'rows have')} problems and will be skipped.` : ''}`}
@@ -401,27 +409,27 @@ const ImportMembersModal: React.FC<Props> = ({ open, onClose, onImported }) => {
                   {rupees(received)} will be counted as received, on each member’s start date.
                   {guessed > 0 && ` ${plural(guessed, 'row has', 'rows have')} no amount in the file, so the plan price is used.`}
                 </p>
-                <div className="max-h-72 overflow-auto border-t border-slate-200">
-                  <table className="w-full text-left text-[13.5px]">
+                <div className="max-h-72 overflow-auto rounded-[12px] border border-slate-200">
+                  <table className="desk-table text-[13.5px]">
                     <caption className="sr-only">Members to import</caption>
                     <thead>
-                      <tr className="text-[12.5px] text-slate-500">
-                        <th scope="col" className="py-2 pr-3 font-normal">Member</th>
-                        <th scope="col" className="hidden py-2 pr-3 font-normal sm:table-cell">Plan</th>
-                        <th scope="col" className="py-2 pr-3 font-normal">Dates</th>
-                        <th scope="col" className="py-2 text-right font-normal">Paid</th>
+                      <tr>
+                        <th scope="col">Member</th>
+                        <th scope="col" className="hidden sm:table-cell">Plan</th>
+                        <th scope="col">Dates</th>
+                        <th scope="col" className="num">Paid</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody>
                       {ready.slice(0, 200).map((r) => (
                         <tr key={r.row}>
-                          <td className="py-2 pr-3 text-slate-900">{r.name}<span className="block text-[12px] text-slate-500 sm:hidden">{r.plan ? getPlanLabel(r.plan) : ''}</span></td>
-                          <td className="hidden py-2 pr-3 text-slate-600 sm:table-cell">{r.plan ? getPlanLabel(r.plan) : ''}</td>
-                          <td className="py-2 pr-3 text-slate-600">{day(r.startDate)}<span className="block">to {day(r.endDate)}</span></td>
-                          <td className="py-2 text-right">
+                          <td className="font-semibold text-slate-900">{r.name}<span className="block text-[12px] text-slate-500 sm:hidden">{r.plan ? getPlanLabel(r.plan) : ''}</span></td>
+                          <td className="hidden text-slate-600 sm:table-cell">{r.plan ? getPlanLabel(r.plan) : ''}</td>
+                          <td className="tabular-nums text-slate-600">{day(r.startDate)}<span className="block">to {day(r.endDate)}</span></td>
+                          <td className="num">
                             {r.paymentStatus === 'confirmed'
-                              ? <><span className="font-mono text-slate-900">{rupees(r.amount || 0)}</span>{r.amountFromPlan && <span className="block text-[12px] text-slate-500">plan price</span>}</>
-                              : <span className="text-amber-500">Not paid</span>}
+                              ? <><span className="font-semibold text-slate-900">{rupees(r.amount || 0)}</span>{r.amountFromPlan && <span className="block text-[12px] text-slate-500">plan price</span>}</>
+                              : <span className="chip chip-warn">Not paid</span>}
                           </td>
                         </tr>
                       ))}
@@ -435,7 +443,7 @@ const ImportMembersModal: React.FC<Props> = ({ open, onClose, onImported }) => {
             {problems.length > 0 && (
               <div className="space-y-1">
                 <p className="font-semibold text-slate-900">{done ? 'Skipped' : 'Will be skipped'}</p>
-                <ul className="max-h-48 space-y-1 overflow-y-auto text-slate-700">
+                <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-[12px] border border-rose-200 bg-rose-50/40 text-slate-700 [&>li]:px-4 [&>li]:py-2">
                   {problems.slice(0, 100).map((r) => (
                     <li key={r.row}>
                       <span className="font-semibold text-slate-900">Row {lineOf(r.row)}</span>{r.name ? ` (${r.name})` : ''}: {(r.errors || []).join(', ')}

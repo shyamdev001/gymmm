@@ -15,6 +15,8 @@ import {
 } from '../../utils/helpers';
 import { memberEditSchema } from '../../schemas/memberSchemas';
 import { apiClient } from '../../utils/apiClient';
+import { useCanDo, useHasAction } from '../../store/useAuthStore';
+import { LIMITS, addDaysYmd, dateError } from '../../utils/validate';
 
 interface EditUserModalProps {
   user: User | null;
@@ -37,10 +39,10 @@ const toInputDate = (value: string | Date | undefined | null): string => {
   return Number.isNaN(d.getTime()) ? '' : toISTDateString(d);
 };
 
-const INPUT = 'input-field h-10 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-oxblood';
-const LABEL = 'mb-1 block text-[13px] text-slate-600';
+const INPUT = 'input-field h-10 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-rose-500';
+const LABEL = 'desk-label';
 const TOOL =
-  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[3px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
 
 /** The payload the PATCH sends, also used to tell whether anything was changed. */
 const payloadOf = (u: User) => ({
@@ -56,6 +58,11 @@ const payloadOf = (u: User) => ({
   startDate: toInputDate(u.startDate),
   endDate: toInputDate(u.endDate),
 });
+const differs = (a: User, b: User) => {
+  const pa = payloadOf(a);
+  const pb = payloadOf(b);
+  return (Object.keys(pa) as Array<keyof typeof pa>).some((k) => pa[k] !== pb[k]);
+};
 
 const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, startOnRenew = false }) => {
   const uid = useId();
@@ -68,6 +75,14 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
   const [editedUser, setEditedUser] = useState<User | null>(user);
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  // The server refuses what this staff member can't change (403): lock those fields up front
+  const canEdit = useCanDo('editMember');
+  const canRenew = useCanDo('renewMember');
+  // Plan, dates and payment need money rights (middleware/auth.js guardMembershipEdits)
+  const canEditMoney = useHasAction('viewRevenue');
 
   const daysLeftNow = user ? getDaysLeft(user.endDate) : 0;
   const [showRenewSection, setShowRenewSection] = useState((startOnRenew || daysLeftNow <= 7) && !(user && hasPendingRenewal(user)));
@@ -76,6 +91,7 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
   const [renewManualStartDate, setRenewManualStartDate] = useState<string>('');
   const [useManualStartDate, setUseManualStartDate] = useState(false);
   const [isRenewing, setIsRenewing] = useState(false);
+  const [renewStartError, setRenewStartError] = useState('');
   const [planKeys, setPlanKeys] = useState<string[]>(FALLBACK_PLANS);
   const [pricingLoaded, setPricingLoaded] = useState(false);
 
@@ -131,10 +147,42 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
 
   const busy = isSaving || isRenewing;
   const renewalWaiting = user ? hasPendingRenewal(user) : false;
+  const isDirty = Boolean(user && editedUser && differs(user, editedUser));
   const busyRef = useRef(busy);
-  useEffect(() => { busyRef.current = busy; }, [busy]);
+  const dirtyRef = useRef(isDirty);
+  const discardRef = useRef(confirmDiscard);
+  useEffect(() => { busyRef.current = busy; dirtyRef.current = isDirty; discardRef.current = confirmDiscard; });
 
-  // Escape closes (not mid-request); Tab stays in the dialog
+  /** Close, or first ask when something was changed. */
+  const requestClose = () => {
+    if (busyRef.current) return;
+    if (dirtyRef.current) {
+      if (!discardRef.current) {
+        returnFocusRef.current = document.activeElement as HTMLElement | null;
+        setConfirmDiscard(true);
+      }
+      return;
+    }
+    onClose();
+  };
+  const requestCloseRef = useRef(requestClose);
+  useEffect(() => { requestCloseRef.current = requestClose; });
+
+  useEffect(() => { if (confirmDiscard) keepEditingRef.current?.focus(); }, [confirmDiscard]);
+
+  /** Back to the form, focus where it was before the question. */
+  const keepEditing = () => {
+    setConfirmDiscard(false);
+    const back = returnFocusRef.current;
+    requestAnimationFrame(() => {
+      if (back && back.isConnected && dialogRef.current?.contains(back)) back.focus();
+      else firstFieldRef.current?.focus();
+    });
+  };
+  const keepEditingRefFn = useRef(keepEditing);
+  useEffect(() => { keepEditingRefFn.current = keepEditing; });
+
+  // Escape closes (asks first when something was changed; not mid-request); Tab stays in the dialog
   useEffect(() => {
     if (!user) return;
     const onKey = (e: KeyboardEvent) => {
@@ -143,7 +191,8 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
       const active = document.activeElement;
       if (active && active !== document.body && !box.contains(active)) return; // another layer owns the keys
       if (e.key === 'Escape') {
-        if (!busyRef.current) onClose();
+        if (discardRef.current) { keepEditingRefFn.current(); return; }
+        requestCloseRef.current();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -157,7 +206,7 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [user, onClose]);
+  }, [user]);
 
   if (!editedUser || !user) return null;
 
@@ -166,6 +215,7 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
   const set = <K extends keyof User>(key: K, value: User[K]) => {
     setEditedUser((prev) => (prev ? ({ ...prev, [key]: value } as User) : prev));
     setErrors((prev) => (prev[key as FieldKey] ? { ...prev, [key]: undefined } : prev));
+    setConfirmDiscard(false);
   };
 
   // Start date or plan changes move the end date with them. Back to the stored plan and start,
@@ -188,17 +238,20 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
 
   const original = payloadOf(user);
   const current = payloadOf(editedUser);
-  const isDirty = (Object.keys(original) as Array<keyof typeof original>).some((k) => original[k] !== current[k]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const updatePayload = current;
+    const updatePayload = { ...current, name: current.name.trim(), email: current.email.trim(), address: current.address.trim() };
 
     const parsed = memberEditSchema.safeParse(updatePayload);
-    if (!parsed.success) {
-      const next: Partial<Record<FieldKey, string>> = {};
-      for (const issue of parsed.error.issues) {
+    const tooLong: Partial<Record<FieldKey, string>> = {};
+    if (updatePayload.name.length > LIMITS.memberName) tooLong.name = `Keep the name under ${LIMITS.memberName} characters.`;
+    if (updatePayload.email.length > LIMITS.email) tooLong.email = `Keep the email under ${LIMITS.email} characters.`;
+    if (updatePayload.address.length > LIMITS.address) tooLong.address = `Keep the address under ${LIMITS.address} characters.`;
+    if (!parsed.success || Object.keys(tooLong).length) {
+      const next: Partial<Record<FieldKey, string>> = { ...tooLong };
+      for (const issue of parsed.success ? [] : parsed.error.issues) {
         const key = issue.path[0] as FieldKey | undefined;
         if (key && !next[key]) next[key] = issue.message;
       }
@@ -207,6 +260,7 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
       if (firstBad) document.getElementById(id(firstBad))?.focus();
       return;
     }
+    if (!parsed.success) return;
     const datesChanged = current.startDate !== original.startDate || current.endDate !== original.endDate;
     const dateErrors: Partial<Record<FieldKey, string>> = {};
     if (!current.startDate && current.startDate !== original.startDate) dateErrors.startDate = 'Choose the start date.';
@@ -239,8 +293,16 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
         })
       });
       const data = await response.json().catch(() => ({}));
-      // Surface the server's reason (duplicate phone/email, invalid plan, ...)
-      if (!response.ok) throw new Error(data.message || 'Could not save the changes');
+      // Surface the server's reason (duplicate phone/email, invalid plan, ...) next to its field
+      if (!response.ok) {
+        const field = String(data.field || '') as FieldKey;
+        if (VISUAL_ORDER.includes(field)) {
+          setErrors({ [field]: String(data.message || 'Please check this.') });
+          document.getElementById(id(field))?.focus();
+          return;
+        }
+        throw new Error(data.message || 'Could not save the changes');
+      }
       onSave(data.status === 'success' && data.data?.user ? data.data.user : editedUser);
       toast.success(`Saved ${editedUser.name}`);
       onClose();
@@ -252,11 +314,30 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
   };
 
   const renewPlanSold = !pricingLoaded || planKeys.includes(renewPlan);
+  // Front desk without money rights (server adminRenewMembership): from 30 days back up to a
+  // week after the current plan ends. A paused member gets their paused days back first, so
+  // the server's end is later than ours: leave the upper bound to the server then.
+  const todayYmd = toISTDateString(new Date());
+  const planEndYmd = toInputDate(user.endDate);
+  const renewWindow = canEditMoney ? null : {
+    min: addDaysYmd(todayYmd, -30),
+    max: user.isFrozen ? undefined : addDaysYmd(planEndYmd && planEndYmd > todayYmd ? planEndYmd : todayYmd, 7),
+  };
   const handleAdminRenew = async () => {
     if (busy || renewalWaiting || !renewPlanSold) return;
-    if (useManualStartDate && !renewManualStartDate) {
-      toast.error('Choose the start date, or untick “Start on a date I choose”.');
-      return;
+    if (useManualStartDate) {
+      const bad = !renewManualStartDate
+        ? 'Choose the start date, or untick “Start on a date I choose”.'
+        : dateError(renewManualStartDate, {
+          min: renewWindow?.min,
+          max: renewWindow?.max,
+          outside: 'Only the owner can start a renewal more than a week after the current plan ends, or over 30 days back.',
+        });
+      if (bad) {
+        setRenewStartError(bad);
+        document.getElementById(id('renewStart'))?.focus();
+        return;
+      }
     }
     setIsRenewing(true);
     try {
@@ -269,13 +350,17 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
         })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || 'Could not renew the membership');
-      if (data.status === 'success' && data.data?.user) {
-        onSave(data.data.user);
-        toast.success(`${editedUser.name} renewed: ${getPlanLabel(renewPlan)}`);
-        if (data.warning) toast(data.warning, { icon: '⚠️', duration: 6000 });
-        onClose();
+      if (!response.ok && data.field === 'manualStartDate' && useManualStartDate) {
+        setRenewStartError(String(data.message || 'Check the start date.'));
+        document.getElementById(id('renewStart'))?.focus();
+        return;
       }
+      if (!response.ok) throw new Error(data.message || 'Could not renew the membership');
+      // Any 2xx is a renewal: refresh from the server even when the reply leaves the member out
+      onSave(data.data?.user || user);
+      toast.success(`${editedUser.name} renewed: ${getPlanLabel(renewPlan)}`);
+      if (data.warning) toast(data.warning, { icon: '⚠️', duration: 6000 });
+      onClose();
     } catch (error) {
       toast.error((error as Error).message || 'Could not renew the membership');
     } finally {
@@ -289,7 +374,7 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
     ? renewManualStartDate
     : autoStartFromEnd ? toInputDate(user.endDate) : toISTDateString(new Date());
   const renewEnd = renewStart ? calculateEndDate(renewStart, renewPlan) : '';
-  const renewState = daysLeftNow < 0 ? { text: daysLeftNow === -1 ? 'Lapsed yesterday' : `Lapsed ${-daysLeftNow} days ago`, cls: 'text-oxblood' }
+  const renewState = daysLeftNow < 0 ? { text: daysLeftNow === -1 ? 'Lapsed yesterday' : `Lapsed ${-daysLeftNow} days ago`, cls: 'text-rose-600' }
     : daysLeftNow <= 7 ? { text: daysLeftNow === 0 ? 'Ends today' : `Ends in ${daysLeftNow} ${daysLeftNow === 1 ? 'day' : 'days'}`, cls: 'text-amber-500' }
       : { text: `${daysLeftNow} days left`, cls: 'text-slate-500' };
 
@@ -299,46 +384,51 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
     'aria-describedby': errors[k] ? id(`${k}-err`) : undefined,
   });
   const fieldError = (k: FieldKey) =>
-    errors[k] ? <p id={id(`${k}-err`)} className="mt-1 text-[12.5px] text-oxblood">{errors[k]}</p> : null;
+    errors[k] ? <p id={id(`${k}-err`)} className="mt-1 text-[12.5px] text-rose-600">{errors[k]}</p> : null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 animate-fadeIn sm:items-center sm:p-4"
+      className="desk-backdrop fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       onPointerDown={(e) => { backdropDownRef.current = e.target === e.currentTarget; }}
-      onClick={(e) => { if (e.target === e.currentTarget && backdropDownRef.current && !busy) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && backdropDownRef.current) requestClose(); }}
     >
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id('title')}
-        className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[6px] border border-slate-300 bg-white shadow-2xl animate-slideUp sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-[3px]"
+        className="flex max-h-[94dvh] w-full flex-col overflow-hidden desk-modal sm:max-h-[90dvh] sm:max-w-2xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-foil/50 px-5 pb-3 pt-4 sm:px-6">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 pb-3 pt-4 sm:px-6">
           <div className="min-w-0">
             <h2 id={id('title')} className="break-words text-[20px] font-semibold text-slate-900">Edit {user.name}</h2>
             <p className="mt-0.5 text-[13px] text-slate-500">
               {user.renewalCount ? <><span className="font-mono">{user.renewalCount}</span> {user.renewalCount === 1 ? 'renewal' : 'renewals'} so far</> : 'No renewals yet'}
             </p>
           </div>
-          <button type="button" onClick={onClose} disabled={busy} className={`${TOOL} -mr-2 disabled:opacity-40`} aria-label="Close without saving">
+          <button type="button" onClick={requestClose} disabled={busy} className={`${TOOL} -mr-2 disabled:opacity-40`} aria-label="Close">
             <X size={18} aria-hidden="true" />
           </button>
         </div>
 
         <form id={id('form')} onSubmit={handleSubmit} noValidate className="flex-1 space-y-7 overflow-y-auto px-5 py-5 sm:px-6">
           {renewalWaiting && (
-            <p className="border-l-2 border-amber-500 pl-3 text-[13.5px] text-slate-700">
+            <p className="desk-note is-warn text-[13.5px] text-slate-700">
               {user.name.split(' ')[0]} has a renewal request waiting. Approve or reject it on the Renewals screen first;
               until then the payment can’t be marked paid here and Renew is paused.
             </p>
           )}
-          <fieldset className="space-y-4">
+          {!canEdit && (
+            <p className="desk-note is-warn text-[13.5px] text-slate-700">
+              You can renew here. Other changes need the owner or reception.
+            </p>
+          )}
+          <fieldset disabled={!canEdit} className="space-y-4">
             <legend className="mb-3 w-full border-b border-slate-300 pb-1.5 text-[15px] font-semibold text-slate-900">Contact</legend>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="min-w-0">
                 <label htmlFor={id('name')} className={LABEL}>Name</label>
-                <input ref={firstFieldRef} type="text" autoComplete="off" value={editedUser.name}
+                <input ref={firstFieldRef} type="text" autoComplete="off" maxLength={LIMITS.memberName} value={editedUser.name}
                   onChange={(e) => set('name', e.target.value)} className={INPUT} {...fieldProps('name')} />
                 {fieldError('name')}
               </div>
@@ -362,30 +452,32 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
               </div>
               <div className="min-w-0">
                 <label htmlFor={id('email')} className={LABEL}>Email</label>
-                <input type="email" autoComplete="off" value={editedUser.email}
+                <input type="email" inputMode="email" autoComplete="off" maxLength={LIMITS.email} value={editedUser.email}
                   onChange={(e) => set('email', e.target.value)} className={INPUT} {...fieldProps('email')} />
                 {fieldError('email')}
               </div>
               <div className="min-w-0">
                 <label htmlFor={id('dob')} className={LABEL}>Date of birth <span className="text-slate-500">(optional)</span></label>
-                <input type="date" max={toISTDateString(new Date())} value={toInputDate(editedUser.dob)}
+                <input type="date" min="1920-01-01" max={toISTDateString(new Date())} value={toInputDate(editedUser.dob)}
                   onChange={(e) => set('dob', e.target.value)} className={INPUT} {...fieldProps('dob')} />
                 {fieldError('dob')}
               </div>
               <div className="min-w-0 sm:col-span-2">
                 <label htmlFor={id('address')} className={LABEL}>Address</label>
-                <textarea rows={2} value={editedUser.address || ''}
+                <textarea rows={2} maxLength={LIMITS.address} value={editedUser.address || ''}
                   onChange={(e) => set('address', e.target.value)}
-                  className="input-field w-full min-w-0 px-3 py-2 text-base sm:text-[14px] aria-[invalid=true]:border-oxblood" {...fieldProps('address')} />
+                  className="input-field w-full min-w-0 px-3 py-2 text-base sm:text-[14px] aria-[invalid=true]:border-rose-500" {...fieldProps('address')} />
                 {fieldError('address')}
               </div>
             </div>
           </fieldset>
 
-          <fieldset className="space-y-4">
+          <fieldset disabled={!canEdit || !canEditMoney} aria-describedby={id('moneyHint')} className="space-y-4">
             <legend className="mb-3 w-full border-b border-slate-300 pb-1.5 text-[15px] font-semibold text-slate-900">Membership</legend>
-            <p className="-mt-1 text-[12.5px] text-slate-500">
-              For corrections. To extend a membership, use Renew below so it’s counted and receipted.
+            <p id={id('moneyHint')} className="-mt-1 text-[12.5px] text-slate-500">
+              {canEditMoney
+                ? 'For corrections. To extend a membership, use Renew below so it’s counted and receipted.'
+                : 'Only the owner can change plan, dates or payment. Use Renew below.'}
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="min-w-0">
@@ -418,7 +510,7 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
               </div>
               <div className="min-w-0">
                 <label htmlFor={id('endDate')} className={LABEL}>Ends</label>
-                <input type="date" value={toInputDate(editedUser.endDate)} onChange={(e) => set('endDate', e.target.value)} className={`${INPUT} font-mono`} {...fieldProps('endDate')} />
+                <input type="date" min={toInputDate(editedUser.startDate) || undefined} value={toInputDate(editedUser.endDate)} onChange={(e) => set('endDate', e.target.value)} className={`${INPUT} font-mono`} {...fieldProps('endDate')} />
                 {fieldError('endDate')}
               </div>
               <p className="self-end pb-2.5 text-[12.5px] text-slate-500">The end date follows the plan and start date. Change it last if you need to.</p>
@@ -426,6 +518,7 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
           </fieldset>
 
           {/* Renew */}
+          {canRenew && (
           <section aria-labelledby={id('renewH')}>
             <h3 id={id('renewH')} className="border-b border-slate-300">
               <button
@@ -469,16 +562,18 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
                     <input
                       type="checkbox"
                       checked={useManualStartDate}
-                      onChange={(e) => { setUseManualStartDate(e.target.checked); if (!e.target.checked) setRenewManualStartDate(''); }}
-                      className="h-4 w-4 accent-[rgb(var(--foil))]"
+                      onChange={(e) => { setUseManualStartDate(e.target.checked); setRenewStartError(''); if (!e.target.checked) setRenewManualStartDate(''); }}
+                      className="h-4 w-4 accent-[rgb(var(--brand-600))]"
                     />
                     Start on a date I choose
                   </label>
                   {useManualStartDate ? (
                     <div className="mt-1 max-w-xs">
                       <label htmlFor={id('renewStart')} className={LABEL}>Starts</label>
-                      <input id={id('renewStart')} type="date" value={renewManualStartDate}
-                        onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => setRenewManualStartDate(e.target.value)} className={`${INPUT} font-mono`} />
+                      <input id={id('renewStart')} type="date" value={renewManualStartDate} min={renewWindow?.min} max={renewWindow?.max}
+                        aria-invalid={renewStartError ? true : undefined} aria-describedby={renewStartError ? id('renewStart-err') : undefined}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => { setRenewManualStartDate(e.target.value); setRenewStartError(''); }} className={`${INPUT} font-mono`} />
+                      {renewStartError && <p id={id('renewStart-err')} className="mt-1 text-[12.5px] text-rose-600">{renewStartError}</p>}
                       <p className="mt-1 text-[12.5px] text-slate-500">A date inside the current plan shortens what’s left of it.</p>
                     </div>
                   ) : (
@@ -507,7 +602,7 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
                 </dl>
 
                 {isDirty && (
-                  <p className="border-l-2 border-amber-500 pl-3 text-[13px] text-slate-700">
+                  <p className="desk-note is-warn text-[13px] text-slate-700">
                     Renewing doesn’t save the changes above. Save them first, or they’ll be lost.
                   </p>
                 )}
@@ -518,16 +613,29 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
               </div>
             )}
           </section>
+          )}
         </form>
 
-        <div className="flex flex-col-reverse gap-2 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-end sm:px-6">
-          {isDirty && <p className="text-[12.5px] text-slate-500 sm:mr-auto" aria-live="polite">Unsaved changes</p>}
-          <button type="button" onClick={onClose} disabled={busy} className="btn-outline !min-h-11 justify-center px-4">Cancel</button>
-          <button type="submit" form={id('form')} disabled={busy || !isDirty} className="btn-primary !min-h-11 justify-center px-5 disabled:opacity-50">
-            {isSaving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {isSaving ? 'Saving…' : 'Save changes'}
-          </button>
-        </div>
+        {confirmDiscard ? (
+          <div className="flex flex-col gap-2 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-end sm:px-6" role="alertdialog" aria-labelledby={id('discard')}>
+            <p id={id('discard')} className="text-[13.5px] text-slate-700 sm:mr-auto">Discard your changes to {user.name}?</p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <button ref={keepEditingRef} type="button" onClick={keepEditing} className="btn-outline !min-h-11 justify-center px-4">Keep editing</button>
+              <button type="button" onClick={onClose} className="btn-danger !min-h-11 justify-center px-4">Discard</button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-end sm:px-6">
+            {isDirty && <p className="text-[12.5px] text-slate-500 sm:mr-auto" aria-live="polite">Unsaved changes</p>}
+            <button type="button" onClick={requestClose} disabled={busy} className="btn-outline !min-h-11 justify-center px-4">Cancel</button>
+            {canEdit && (
+              <button type="submit" form={id('form')} disabled={busy || !isDirty} className="btn-primary !min-h-11 justify-center px-5 disabled:opacity-50">
+                {isSaving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {isSaving ? 'Saving…' : 'Save changes'}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

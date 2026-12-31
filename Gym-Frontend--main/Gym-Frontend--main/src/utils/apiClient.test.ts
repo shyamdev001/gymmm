@@ -73,3 +73,44 @@ describe('apiClient', () => {
     await expect(apiClient('/api/settings/gym-info', { requireAuth: false })).rejects.toThrow(/internet|reach the server/i);
   });
 });
+
+describe('changing your own password', () => {
+  beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.history.pushState({}, '', '/admin'); });
+
+  test('the new token the server sends replaces the old one, so this tab stays signed in', async () => {
+    vi.resetModules();
+    const { useAuthStore } = await import('../store/useAuthStore');
+    const { updateStaff, apiClient } = await import('./apiClient');
+    useAuthStore.getState().login('old-jwt', null);
+    const epoch = useAuthStore.getState().sessionEpoch;
+    mockFetch(json({ status: 'success', data: { id: 'me' }, token: 'new-jwt' }));
+    await updateStaff('me', { password: 'N3wPassword!long' });
+    expect(useAuthStore.getState().token).toBe('new-jwt');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(useAuthStore.getState().sessionEpoch).toBe(epoch); // same session, nothing in flight dropped
+    const calls = mockFetch(json({ ok: 1 }));
+    await apiClient('/api/users');
+    expect(headerOf(calls[0], 'Authorization')).toBe('Bearer new-jwt');
+  });
+
+  test('other staff edits (no token in the answer) leave the session alone', async () => {
+    vi.resetModules();
+    const { useAuthStore } = await import('../store/useAuthStore');
+    const { updateStaff } = await import('./apiClient');
+    useAuthStore.getState().login('old-jwt', null);
+    mockFetch(json({ status: 'success', data: { id: 'x' } }));
+    await updateStaff('x', { name: 'Renamed' });
+    expect(useAuthStore.getState().token).toBe('old-jwt');
+  });
+
+  test('a 429 reads as "too many requests, wait a moment" (JSON from our server or a host page)', async () => {
+    const { apiClient } = await load();
+    mockFetch(json({ status: 'error', message: 'Too many requests. Please wait a moment and try again.' }, 429));
+    expect((await (await apiClient('/api/users')).json()).message).toMatch(/too many requests.*wait a moment/i);
+    mockFetch(html('<h1>Too Many Requests</h1>', 429));
+    const res = await apiClient('/api/users');
+    expect(res.status).toBe(429);
+    expect((await res.json()).message).toMatch(/too many requests.*wait a moment/i);
+  });
+});
+

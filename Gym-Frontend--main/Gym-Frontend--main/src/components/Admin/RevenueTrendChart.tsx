@@ -2,6 +2,8 @@ import React from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { revenueDate, toISTDateString } from '../../utils/helpers';
 import type { MembershipEntry } from '../../utils/apiClient';
+import { compactINR, niceTicks } from '../../utils/compactInr';
+import { useBrandColour } from './DashboardCharts';
 
 interface RevenueTrendChartProps {
   membershipEntries: MembershipEntry[];
@@ -52,6 +54,7 @@ const RevenueTrendChart: React.FC<RevenueTrendChartProps> = ({ membershipEntries
   const currentYear = istMonth(new Date()).y;
   const [selectedYear, setSelectedYear] = React.useState<number>(currentYear);
   const [timeRange, setTimeRange] = React.useState<TimeRange>('calendar_year');
+  const brand = useBrandColour();
 
   // One pass over all confirmed payments -> per IST month totals, bucketed by the
   // date the money was COLLECTED (paidAt), not the plan start date.
@@ -99,6 +102,7 @@ const RevenueTrendChart: React.FC<RevenueTrendChartProps> = ({ membershipEntries
   [buckets, timeRange, selectedYear]);
 
   const totalRevenue = monthlyData.reduce((acc, curr) => acc + curr.revenue, 0);
+  const revenueTicks = React.useMemo(() => niceTicks(Math.max(0, ...monthlyData.map((d) => d.revenue))), [monthlyData]);
   // null when there is no previous-period revenue to compare against
   const growthPct = previousTotal > 0 ? ((totalRevenue - previousTotal) / previousTotal) * 100 : null;
   const comparisonLabel =
@@ -118,90 +122,79 @@ const RevenueTrendChart: React.FC<RevenueTrendChartProps> = ({ membershipEntries
     { id: 'financial_year', label: 'Apr–Mar', title: 'Financial year, April to March' },
     { id: 'last_12m', label: 'Last 12 months', title: 'Rolling twelve months' },
   ];
-
   return (
     <section aria-labelledby="revenueH">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 border-b border-foil/50 pb-2.5">
-        <h2 id="revenueH" className="text-[17px] font-semibold text-slate-900">Takings by month</h2>
-        <p className="text-[13px] text-slate-500">Confirmed membership payments, by the month they were collected</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 id="revenueH" className="st-card-title">Takings by month</h2>
+        <p className="st-card-note">Confirmed membership payments, by the month they were collected</p>
+        <div role="group" aria-label="Period" className="segmented st-seg ml-auto">
+          {ranges.map((r) => (
+            <button key={r.id} type="button" aria-pressed={timeRange === r.id} title={r.title}
+              onClick={() => setTimeRange(r.id)}>
+              {r.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="mt-5 grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <div className="flex flex-col gap-5">
+      <div className="mt-4 grid gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
+        <div className="flex flex-col gap-4">
           <div>
-            <p className="text-sm font-semibold text-slate-600">{rangeLabel}</p>
-            <p className="mt-1.5 font-numeral text-[44px] font-medium leading-none text-slate-900">
-              <sup className="mr-0.5 align-[16px] text-[20px]">₹</sup>{totalRevenue.toLocaleString('en-IN')}
-            </p>
-            <p className="mt-2 text-[13px] text-slate-500">
+            <p className="text-[13px] font-medium text-[rgb(var(--surface-500))]">{rangeLabel}</p>
+            <p className="st-kpi-value !text-[30px]">₹{totalRevenue.toLocaleString('en-IN')}</p>
+            <p className="mt-2 text-[13px] text-[rgb(var(--surface-500))]">
               {growthPct === null ? (
                 'Nothing recorded for the period before.'
               ) : (
                 <>
-                  <b className={`font-mono font-semibold ${growthPct >= 0 ? 'text-emerald-500' : 'text-oxblood'}`}>
+                  <b className={`chip ${growthPct >= 0 ? 'chip-ok' : 'chip-bad'} st-num`}>
                     {Math.abs(growthPct).toFixed(1)}%
                   </b>{' '}
                   {growthPct >= 0 ? 'more' : 'less'} {comparisonLabel}
-                  <span className="block text-slate-500">Before: <span className="font-mono">₹{previousTotal.toLocaleString('en-IN')}</span></span>
+                  <span className="mt-1 block">Before: <span className="st-num text-[rgb(var(--ink))]">₹{previousTotal.toLocaleString('en-IN')}</span></span>
                 </>
               )}
             </p>
           </div>
 
-          <div className="flex flex-col gap-3">
-            <div role="group" aria-label="Period" className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-              {ranges.map((r) => (
-                <button key={r.id} type="button" aria-pressed={timeRange === r.id} title={r.title}
-                  onClick={() => setTimeRange(r.id)}
-                  className={`inline-flex min-h-11 items-center underline-offset-[6px] transition-colors ${timeRange === r.id ? 'font-semibold text-slate-900 underline decoration-foil decoration-1' : 'text-slate-500 hover:text-slate-800'}`}>
-                  {r.label}
-                </button>
-              ))}
-            </div>
-            {(timeRange === 'calendar_year' || timeRange === 'financial_year') && (
-              <label className="flex items-center gap-2 text-[13px] text-slate-500">
-                Year
-                <select value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))}
-                  className="min-h-11 rounded-[3px] border border-slate-300 bg-transparent px-2 py-1 font-mono text-[13px] text-slate-900 outline-none focus-visible:border-foil">
-                  {availableYears.map((yr) => (
-                    <option key={yr} value={yr}>
-                      {timeRange === 'financial_year' ? `FY ${yr}-${(yr + 1).toString().slice(-2)}` : yr}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
+          {(timeRange === 'calendar_year' || timeRange === 'financial_year') && (
+            <label className="flex items-center gap-2 text-[13px] text-[rgb(var(--surface-500))]">
+              Year
+              <select value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))}
+                className="st-select st-num">
+                {availableYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {timeRange === 'financial_year' ? `FY ${yr}-${(yr + 1).toString().slice(-2)}` : yr}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
-        <div className="min-h-[260px] w-full" role="img" aria-label={`${rangeLabel}: ₹${totalRevenue.toLocaleString('en-IN')}, shown month by month.`}>
-          <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={monthlyData} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
-              <defs>
-                <pattern id="revHatch" width="4" height="4" patternUnits="userSpaceOnUse">
-                  <rect width="4" height="4" fill="#265CAA" opacity="0.25" />
-                </pattern>
-              </defs>
+        <div className="min-h-[240px] w-full" role="img" aria-label={`${rangeLabel}: ₹${totalRevenue.toLocaleString('en-IN')}, shown month by month.`}>
+          <ResponsiveContainer width="100%" height={240}>
+            <AreaChart data={monthlyData} margin={{ top: 10, right: 14, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="rgb(var(--surface-200))" />
-              <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'rgb(var(--surface-500))', fontFamily: 'var(--font-ledger)' }} tickLine={false} axisLine={false} />
-              <YAxis width={52} tick={{ fontSize: 11, fill: 'rgb(var(--surface-500))', fontFamily: 'var(--font-ledger)' }} tickLine={false} axisLine={false}
-                tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`} />
+              <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'rgb(var(--surface-500))' }} tickLine={false} axisLine={{ stroke: 'rgb(var(--surface-300))' }} />
+              <YAxis width={52} tick={{ fontSize: 11, fill: 'rgb(var(--surface-500))' }} tickLine={false} axisLine={false}
+                tickFormatter={compactINR} ticks={revenueTicks} domain={[0, revenueTicks[revenueTicks.length - 1] || 1]} interval={0} />
               <Tooltip
-                cursor={{ stroke: 'rgb(var(--foil))', strokeWidth: 1, strokeDasharray: '2 3' }}
+                cursor={{ stroke: 'rgb(var(--surface-400))', strokeWidth: 1, strokeDasharray: '3 3' }}
                 content={({ active, payload }) => {
                   if (!active || !payload || !payload.length) return null;
                   const data = payload[0].payload as MonthPoint;
                   return (
-                    <div className="chart-tip text-xs">
-                      <p className="text-slate-500">{data.month}</p>
-                      <p className="mt-0.5 font-mono text-[15px] font-semibold text-slate-900">₹{data.revenue.toLocaleString('en-IN')}</p>
-                      <p className="mt-0.5 text-slate-500"><span className="font-mono">{data.membersCount}</span> {data.membersCount === 1 ? 'member' : 'members'} paid</p>
+                    <div className="st-tip">
+                      <p className="st-tip-sub">{data.month}</p>
+                      <p className="st-num text-[15px] font-semibold">₹{data.revenue.toLocaleString('en-IN')}</p>
+                      <p className="st-tip-sub"><span className="st-num">{data.membersCount}</span> {data.membersCount === 1 ? 'member' : 'members'} paid</p>
                     </div>
                   );
                 }}
               />
-              <Area type="monotone" dataKey="revenue" stroke="#265CAA" strokeWidth={2} fill="url(#revHatch)" fillOpacity={1}
-                activeDot={{ r: 4, fill: '#265CAA', stroke: 'rgb(var(--paper-hi, 255 255 255))', strokeWidth: 2 }} />
+              <Area type="monotone" dataKey="revenue" stroke={brand} strokeWidth={2} fill={brand} fillOpacity={0.1}
+                activeDot={{ r: 4, fill: brand, stroke: 'rgb(var(--paper-hi, 255 255 255))', strokeWidth: 2 }} />
             </AreaChart>
           </ResponsiveContainer>
         </div>

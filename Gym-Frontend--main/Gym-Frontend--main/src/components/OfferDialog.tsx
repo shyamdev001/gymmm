@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Gift, ArrowRight } from 'lucide-react';
 import { useJoinPath } from '../hooks/useFeatures';
 import { Link } from 'react-router-dom';
@@ -30,11 +30,20 @@ const OfferDialog: React.FC = () => {
     const setDismissedOfferKey = useUIStore((state) => state.setDismissedOfferKey);
     const offerOpenRequest = useUIStore((state) => state.offerOpenRequest);
     const { fetchOffers } = useGymInfoStore();
+    const closeBtnRef = useRef<HTMLButtonElement>(null);
+    const returnFocusRef = useRef<HTMLElement | null>(null);
 
     const open = () => {
+        // Remember where focus was so closing puts it back
+        returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setIsOpen(true);
         setTimeout(() => setIsVisible(true), 10);
     };
+
+    // Move focus into the dialog once it's on screen
+    useEffect(() => {
+        if (isOpen) closeBtnRef.current?.focus();
+    }, [isOpen]);
 
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -86,8 +95,20 @@ const OfferDialog: React.FC = () => {
             // Remember this offer was dismissed, and show the Gift button to reopen it
             if (offer) setDismissedOfferKey(offerKey(offer));
             setHasSeenOffer(true);
+            const back = returnFocusRef.current;
+            returnFocusRef.current = null;
+            if (back && back.isConnected && back !== document.body) back.focus();
         }, 300);
     };
+
+    // Escape closes it
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleClose(); };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen, offer]);
 
     const [timeLeft, setTimeLeft] = useState<{
         days: number;
@@ -97,7 +118,9 @@ const OfferDialog: React.FC = () => {
     } | null>(null);
 
     useEffect(() => {
-        if (isVisible) {
+        const reduceMotion = typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (isVisible && !reduceMotion) {
             // Dynamically import confetti only when modal is actually shown
             import('canvas-confetti').then(({ default: confetti }) => {
                 const count = 200;
@@ -172,89 +195,78 @@ const OfferDialog: React.FC = () => {
     if (!offer || !isOpen) return null;
 
     const discountDisplay = offer.discountType === 'percentage'
-        ? `${offer.discountValue}% OFF`
-        : `₹${offer.discountValue} OFF`;
+        ? `${offer.discountValue}% off`
+        : `₹${offer.discountValue} off`;
 
     return (
         <div className={`fixed inset-0 z-[110] flex items-center justify-center p-4 transition-opacity duration-300 ${isVisible ? 'opacity-100' : 'opacity-0'}`}>
             {/* Backdrop */}
             <div
-                className="absolute inset-0 bg-ink/80 backdrop-blur-sm"
+                aria-hidden="true"
+                className="modal-backdrop absolute inset-0"
                 onClick={handleClose}
             />
 
             {/* Dialog Card */}
             <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="offer-dialog-title"
                 className={`
-                    relative w-full max-w-md bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden text-slate-900
-                    transform transition-all duration-500 ease-out
-                    ${isVisible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-6 scale-95 opacity-0'}
+                    modal-card w-full max-w-md overflow-hidden text-slate-900 transition-all duration-300 ease-out motion-reduce:transition-none
+                    ${isVisible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'}
                 `}
             >
-                <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-brand-400">
-                        <Gift className="w-4 h-4" />
-                        <span className="text-[11px] font-semibold">Club Offer</span>
+                <div className="flex items-center justify-between border-b border-slate-200 py-2 pl-6 pr-2">
+                    <div className="flex items-center gap-2 text-slate-600">
+                        <Gift className="h-4 w-4" aria-hidden="true" />
+                        <span className="text-[13px] font-semibold">Offer</span>
                     </div>
                     <button
+                        ref={closeBtnRef}
                         type="button"
                         onClick={handleClose}
                         aria-label="Close offer dialog"
-                        className="p-1.5 bg-slate-100 hover:bg-slate-100 text-slate-700 hover:text-slate-900 rounded-lg transition-colors"
+                        className="grid h-11 w-11 place-items-center rounded-[10px] text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     >
-                        <X size={16} />
+                        <X size={18} aria-hidden="true" />
                     </button>
                 </div>
 
                 {/* Content */}
-                <div className="p-6 sm:p-7 text-center">
-                    {timeLeft && (
-                        <div className="mb-5 flex justify-center gap-2">
-                            <div className="flex flex-col items-center bg-white border border-slate-200 rounded-lg px-3 py-2 min-w-[58px]">
-                                <span className="font-display text-2xl font-medium text-slate-900 leading-none tabular-nums ">{timeLeft.days}</span>
-                                <span className="text-[10px] text-slate-500 mt-1">Days</span>
-                            </div>
-                            <div className="flex flex-col items-center bg-white border border-slate-200 rounded-lg px-3 py-2 min-w-[58px]">
-                                <span className="font-display text-2xl font-medium text-slate-900 leading-none tabular-nums ">{timeLeft.hours}</span>
-                                <span className="text-[10px] text-slate-500 mt-1">Hrs</span>
-                            </div>
-                            <div className="flex flex-col items-center bg-white border border-slate-200 rounded-lg px-3 py-2 min-w-[58px]">
-                                <span className="font-display text-2xl font-medium text-slate-900 leading-none tabular-nums ">{timeLeft.minutes}</span>
-                                <span className="text-[10px] text-slate-500 mt-1">Mins</span>
-                            </div>
-                            <div className="flex flex-col items-center bg-white border border-brand-500/30 rounded-lg px-3 py-2 min-w-[58px]">
-                                <span className="font-display text-2xl font-medium text-brand-400 leading-none tabular-nums ">{timeLeft.seconds}</span>
-                                <span className="text-[10px] text-slate-500 mt-1">Secs</span>
-                            </div>
-                        </div>
-                    )}
-
-                    <h3 className="font-display text-3xl font-medium tracking-[-0.03em] text-slate-900 ">
+                <div className="p-6 sm:p-7">
+                    <h3 id="offer-dialog-title" className="text-[24px] font-bold tracking-[-0.02em]">
                         {offer.name}
                     </h3>
 
-                    <div className="bg-white py-4 px-4 rounded-xl my-4 border border-brand-500/30">
-                        <span className="font-display text-4xl font-medium text-brand-500 ">
+                    <div className="my-4 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-slate-200 bg-slate-50 px-4 py-3.5">
+                        <span className="font-numeral text-[30px] text-brand-700">
                             {discountDisplay}
                         </span>
-                        <p className="text-xs text-slate-600 font-medium mt-1">
+                        <p className="text-[13px] text-slate-600">
                             Applicable on {(offer.applicablePlans?.length ?? 0) > 0 ? 'selected' : 'all'} membership tiers
                         </p>
                     </div>
 
-                    <p className="text-sm text-slate-600 mb-5 leading-relaxed">
-                        {offer.description || 'Limited-time savings available directly on online enrollment.'}
+                    {timeLeft && (
+                        <p className="mb-5 text-[13.5px] tabular-nums text-slate-600">
+                            Ends in <span className="font-semibold text-slate-900">{timeLeft.days}d {timeLeft.hours}h {timeLeft.minutes}m {timeLeft.seconds}s</span>
+                        </p>
+                    )}
+
+                    <p className="mb-5 text-[15px] leading-relaxed text-slate-600">
+                        {offer.description || 'The discount is applied to the plan price when you join.'}
                     </p>
 
                     {(offer.applicablePlans?.length ?? 0) > 0 && (
-                        <div className="flex flex-wrap justify-center gap-1.5 mb-6">
+                        <div className="mb-6 flex flex-wrap gap-1.5">
                             {offer.applicablePlans.slice(0, 3).map(plan => (
-                                <span key={plan} className="text-[11px] bg-white text-slate-700 px-2.5 py-1 rounded-md border border-slate-200 font-semibold">
+                                <span key={plan} className="chip chip-mute">
                                     {getPlanLabel(plan)}
                                 </span>
                             ))}
                             {offer.applicablePlans.length > 3 && (
-                                <span className="text-[11px] bg-white text-slate-600 px-2.5 py-1 rounded-md border border-slate-200">
+                                <span className="chip chip-mute">
                                     +{offer.applicablePlans.length - 3} more
                                 </span>
                             )}
@@ -264,19 +276,19 @@ const OfferDialog: React.FC = () => {
                     <div className="space-y-2.5">
                         <Link
                             to={joinPath}
-                            className="w-full bg-brand-500 hover:bg-brand-hover text-brand-contrast py-3.5 px-6 rounded-lg font-bold text-sm transition-colors flex items-center justify-center gap-2"
+                            className="site-btn site-btn-primary w-full"
                             onClick={handleClose}
                         >
-                            <span>{joinPath === '/join' ? 'Claim Membership Offer' : 'Visit Us to Claim It'}</span>
-                            <ArrowRight className="w-4 h-4" />
+                            <span>{joinPath === '/join' ? 'Join with this offer' : 'Visit us to claim it'}</span>
+                            <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </Link>
 
                         <button
                             type="button"
                             onClick={handleClose}
-                            className="text-xs text-slate-600 hover:text-slate-900 transition-colors py-1"
+                            className="site-btn site-btn-line w-full"
                         >
-                            Dismiss
+                            Not now
                         </button>
                     </div>
                 </div>

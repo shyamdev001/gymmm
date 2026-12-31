@@ -1,9 +1,11 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { Dumbbell, Gift, Menu, X, ArrowUpRight } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
+import { Gift, Menu, X, Phone, MapPin, ChevronRight } from 'lucide-react';
 import { useUIStore } from '../store/useUIStore';
 import { useBrand } from '../hooks/useBrand';
 import { useFeatures } from '../hooks/useFeatures';
+import { useSiteHours } from './website/useSiteHours';
+import { initialsOf, mapsHref, phoneLabel, telHref } from './website/siteData';
 
 const prefetchedRoutes = new Set<string>();
 
@@ -32,35 +34,25 @@ const prefetchRouteChunk = (path: string) => {
     }
 };
 
+/** Pages where phones get the sticky Call / Join bar (not on forms, payment or the store's own cart) */
+const CTA_PAGES = new Set(['/', '/about', '/gallery', '/contact']);
+
 export default function WebsiteNavbar() {
     const [isOpen, setIsOpen] = useState(false);
-    const [isScrolled, setIsScrolled] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
-    const isStorePage = location.pathname === '/store';
-
-    const navContainerRef = useRef<HTMLDivElement>(null);
-    const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
-    const [indicator, setIndicator] = useState({ left: 0, width: 0, visible: false });
 
     const hasSeenOffer = useUIStore((state) => state.hasSeenOffer);
     const setHasSeenOffer = useUIStore((state) => state.setHasSeenOffer);
     const requestOfferOpen = useUIStore((state) => state.requestOfferOpen);
 
-    useEffect(() => {
-        let ticking = false;
-        const handleScroll = () => {
-            if (!ticking) {
-                requestAnimationFrame(() => {
-                    setIsScrolled(window.scrollY > 20);
-                    ticking = false;
-                });
-                ticking = true;
-            }
-        };
-        window.addEventListener('scroll', handleScroll, { passive: true });
-        return () => window.removeEventListener('scroll', handleScroll);
-    }, []);
+    const brand = useBrand();
+    const features = useFeatures();
+    const hours = useSiteHours();
+    const joinPath = features.onlineJoin ? '/join' : '/contact';
+    const joinLabel = features.onlineJoin ? 'Join now' : 'Visit us';
+    const tel = telHref(brand.phone);
+    const showCta = CTA_PAGES.has(location.pathname);
 
     // Warm primary public route chunks after initial mount so transitions run immediately
     useEffect(() => {
@@ -70,31 +62,20 @@ export default function WebsiteNavbar() {
         return () => window.clearTimeout(timer);
     }, []);
 
-    useLayoutEffect(() => {
-        const updateIndicator = () => {
-            const container = navContainerRef.current;
-            const activeEl = linkRefs.current[location.pathname];
-            if (!container || !activeEl) {
-                setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
-                return;
-            }
-            const cRect = container.getBoundingClientRect();
-            const lRect = activeEl.getBoundingClientRect();
-            setIndicator({
-                left: lRect.left - cRect.left,
-                width: lRect.width,
-                visible: true,
-            });
-        };
+    // The menu closes when the page changes, and with Escape
+    useEffect(() => { setIsOpen(false); }, [location.pathname]);
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsOpen(false); };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [isOpen]);
 
-        updateIndicator();
-        window.addEventListener('resize', updateIndicator);
-        return () => window.removeEventListener('resize', updateIndicator);
-    }, [location.pathname]);
-
-    const brand = useBrand();
-    const features = useFeatures();
-    const joinPath = features.onlineJoin ? '/join' : '/contact';
+    // Room at the bottom of the page for the phone's sticky bar
+    useEffect(() => {
+        document.body.classList.toggle('has-site-cta', showCta);
+        return () => document.body.classList.remove('has-site-cta');
+    }, [showCta]);
 
     const navLinks = [
         { name: 'Home', path: '/' },
@@ -104,147 +85,165 @@ export default function WebsiteNavbar() {
         { name: 'Contact', path: '/contact' },
     ];
 
+    const place = brand.address ? brand.address.split('\n')[0] : brand.city;
+    const maps = mapsHref(brand.name, brand.address);
+    const showTopbar = Boolean(place || hours.status || hours.summary || brand.phone);
+
     return (
         <>
-            <nav
-                className={`fixed top-0 w-full z-50 bg-white transition-[padding] duration-300 ${isScrolled || isOpen || isStorePage ? 'py-3' : 'py-4'}`}
-            >
-                <div className="container mx-auto px-4 sm:px-6 max-w-7xl">
-                    <div className="flex justify-between items-center gap-6">
-                        {/* Condensed Wordmark */}
-                        <button
-                            type="button"
-                            onClick={() => navigate('/')}
-                            onMouseEnter={() => prefetchRouteChunk('/')}
-                            className="flex items-center gap-2.5 group cursor-pointer select-none text-left focus:outline-none"
-                            aria-label={`${brand.fullName} home`}
-                            title={brand.fullName}
-                        >
-                            {brand.logoUrl ? (
-                                <img src={brand.logoUrl} alt="" className="h-8 w-8 rounded-md object-contain shrink-0" />
-                            ) : (
-                                <span className="woven-tab is-dye !h-9 !w-9 !min-h-0 !justify-center !p-0 shrink-0">
-                                    <Dumbbell size={17} aria-hidden="true" />
-                                </span>
+            {showTopbar && (
+                <div className="site-topbar">
+                    <div className="site-wrap flex h-9 items-center justify-between gap-4">
+                        <span className="hidden min-w-0 items-center gap-1.5 sm:inline-flex">
+                            {place && (
+                                maps
+                                    ? <a href={maps} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1.5"><MapPin size={13} aria-hidden="true" className="shrink-0" /><span className="truncate">{place}</span></a>
+                                    : <><MapPin size={13} aria-hidden="true" className="shrink-0" /><span className="truncate">{place}</span></>
                             )}
-                            <span className="text-[21px] font-[820] tracking-[-0.025em] [font-stretch:78%] text-slate-900 leading-none">
-                                {brand.name}
-                            </span>
-                        </button>
+                        </span>
+                        <span className="flex min-w-0 items-center gap-2 tabular-nums">
+                            {hours.status ? (
+                                <span className="truncate">
+                                    <span className={hours.status.open ? 'site-open' : 'site-closed'}>
+                                        <span aria-hidden="true">● </span>{hours.status.label}
+                                    </span>
+                                    {hours.status.detail && <> · {hours.status.detail}</>}
+                                </span>
+                            ) : hours.summary ? (
+                                <span className="truncate">{hours.summary}</span>
+                            ) : null}
+                            {tel && (
+                                <a href={tel} className={`inline-flex shrink-0 items-center gap-1.5 ${hours.status || hours.summary ? 'border-l border-white/15 pl-2' : ''}`}>
+                                    <Phone size={12} aria-hidden="true" />{phoneLabel(brand.phone)}
+                                </a>
+                            )}
+                        </span>
+                    </div>
+                </div>
+            )}
 
-                        {/* Minimal Centered Navigation with Gliding Underline */}
-                        <div ref={navContainerRef} className="hidden md:flex items-center gap-7 relative">
-                            {navLinks.map((link) => (
-                                <NavLink
-                                    key={link.name}
-                                    to={link.path}
-                                    ref={(el) => {
-                                        linkRefs.current[link.path] = el;
-                                    }}
-                                    onMouseEnter={() => prefetchRouteChunk(link.path)}
-                                    onFocus={() => prefetchRouteChunk(link.path)}
-                                    className={({ isActive }) =>
-                                        `relative py-1.5 text-[14px] font-semibold transition-colors ${isActive ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
-                                        }`
-                                    }
-                                >
-                                    {link.name}
-                                </NavLink>
-                            ))}
-                            <span
-                                aria-hidden="true"
-                                className="pointer-events-none absolute -bottom-0.5 h-[2px] bg-brand-500 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                                style={{
-                                    left: indicator.left,
-                                    width: indicator.width,
-                                    opacity: indicator.visible ? 1 : 0,
-                                }}
-                            />
-                        </div>
+            <header className="site-nav">
+                <div className="site-wrap flex h-16 items-center gap-6 md:h-[68px]">
+                    <Link
+                        to="/"
+                        onMouseEnter={() => prefetchRouteChunk('/')}
+                        className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg text-[18px] font-bold tracking-[-0.01em] text-slate-900"
+                        aria-label={`${brand.fullName} home`}
+                        title={brand.fullName}
+                    >
+                        {brand.logoUrl ? (
+                            <img src={brand.logoUrl} alt="" width={36} height={36} className="h-9 w-9 shrink-0 rounded-[9px] object-contain" />
+                        ) : (
+                            <span aria-hidden="true" className="site-logo-mark">{initialsOf(brand.name)}</span>
+                        )}
+                        <span className="truncate">{brand.name}</span>
+                    </Link>
 
-                        {/* Right Action Button */}
-                        <div className="hidden md:flex items-center">
+                    <nav aria-label="Main" className="ml-auto hidden items-center gap-6 md:flex">
+                        {navLinks.map((link) => (
+                            <NavLink
+                                key={link.name}
+                                to={link.path}
+                                end={link.path === '/'}
+                                onMouseEnter={() => prefetchRouteChunk(link.path)}
+                                onFocus={() => prefetchRouteChunk(link.path)}
+                                className="site-navlink"
+                            >
+                                {link.name}
+                            </NavLink>
+                        ))}
+                    </nav>
+
+                    <div className="ml-auto flex shrink-0 items-center gap-3 md:ml-0">
+                        <span className="hidden lg:inline-flex"><Link to="/member" className="site-navlink">Member login</Link></span>
+                        <span className="hidden md:inline-flex">
                             <button
                                 type="button"
                                 onClick={() => navigate(joinPath)}
                                 onMouseEnter={() => prefetchRouteChunk(joinPath)}
                                 onFocus={() => prefetchRouteChunk(joinPath)}
-                                className="press-effect bg-brand-500 hover:bg-brand-hover text-brand-contrast px-5 min-h-10 rounded-[6px] font-bold text-[14px] shadow-[inset_0_-2px_0_rgb(0_0_0/.2)] transition-colors inline-flex items-center gap-1.5"
+                                className="site-btn site-btn-primary site-btn-sm"
                             >
-                                <span>{features.onlineJoin ? 'Join now' : 'Visit us'}</span>
-                                <ArrowUpRight size={14} />
+                                {joinLabel}
                             </button>
-                        </div>
-
-                        {/* Mobile Menu Toggle */}
+                        </span>
                         <button
                             type="button"
-                            className="md:hidden p-2 text-slate-700 hover:text-slate-900 transition-colors"
+                            className="-mr-2 grid h-11 w-11 place-items-center rounded-[10px] text-slate-800 hover:bg-slate-100 md:hidden"
                             onClick={() => setIsOpen(!isOpen)}
-                            aria-label="Toggle Menu"
+                            aria-label={isOpen ? 'Close menu' : 'Open menu'}
+                            aria-expanded={isOpen}
+                            aria-controls="mobile-nav-menu"
                         >
-                            {isOpen ? <X size={22} /> : <Menu size={22} />}
+                            {isOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
                         </button>
                     </div>
                 </div>
 
-                <span aria-hidden="true" className="reflective thin reflect-in absolute inset-x-0 -bottom-[6px]" />
-
-                {/* Mobile Drawer */}
+                {/* Phone menu: invisible when closed so its links leave the tab order and the screen reader */}
                 <div
-                    className={`md:hidden absolute inset-x-0 bg-white/[0.98] backdrop-blur-xl border-b border-slate-200 overflow-hidden transition-all duration-300 ${isOpen ? 'max-h-[540px] opacity-100' : 'max-h-0 opacity-0 pointer-events-none'
-                        }`}
+                    id="mobile-nav-menu"
+                    className={`absolute inset-x-0 top-full border-b border-slate-200 bg-white shadow-[var(--sh-lg)] md:hidden ${isOpen ? 'visible' : 'pointer-events-none invisible'}`}
                 >
-                    <div className="flex flex-col px-6 py-5 divide-y divide-slate-200">
+                    <nav aria-label="Menu" className={`site-wrap pb-5 pt-1 ${isOpen ? 'enter' : ''}`}>
                         {navLinks.map((link) => (
                             <NavLink
                                 key={link.name}
                                 to={link.path}
+                                end={link.path === '/'}
                                 onTouchStart={() => prefetchRouteChunk(link.path)}
                                 onClick={() => setIsOpen(false)}
-                                className={({ isActive }) =>
-                                    `flex items-center justify-between py-3.5 text-[24px] font-[760] [font-stretch:78%] tracking-[-0.02em] transition-colors ${isActive ? 'text-brand-500' : 'text-slate-700 hover:text-slate-900'
-                                    }`
-                                }
+                                className="site-drawer-link"
                             >
                                 <span>{link.name}</span>
-                                <ArrowUpRight size={16} className="opacity-60" />
+                                <ChevronRight size={18} aria-hidden="true" className="text-slate-400" />
                             </NavLink>
                         ))}
-                        <div className="pt-4">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    navigate(joinPath);
-                                    setIsOpen(false);
-                                }}
-                                onTouchStart={() => prefetchRouteChunk(joinPath)}
-                                className="w-full bg-brand-500 hover:bg-brand-hover text-brand-contrast py-3.5 rounded-[6px] font-bold text-[15px] text-center shadow-[inset_0_-2px_0_rgb(0_0_0/.2)] transition-colors"
-                            >
-                                {features.onlineJoin ? 'Apply for Membership' : 'Visit Us'}
-                            </button>
-                        </div>
-                    </div>
+                        <NavLink to="/member" onClick={() => setIsOpen(false)} className="site-drawer-link">
+                            <span>Member login</span>
+                            <ChevronRight size={18} aria-hidden="true" className="text-slate-400" />
+                        </NavLink>
+                        <button
+                            type="button"
+                            onClick={() => { navigate(joinPath); setIsOpen(false); }}
+                            onTouchStart={() => prefetchRouteChunk(joinPath)}
+                            className="site-btn site-btn-primary mt-5 w-full"
+                        >
+                            {joinLabel}
+                        </button>
+                    </nav>
                 </div>
-            </nav>
+            </header>
 
-            {/* Reopen Special Offers Control */}
-            {hasSeenOffer && (
-                <div className="fixed bottom-6 left-6 z-[100] group">
+            {/* Phones: Call / Join always within thumb reach on the main pages */}
+            {showCta && (
+                <div className="site-sticky-cta" role="region" aria-label="Quick actions">
+                    {tel ? (
+                        <a href={tel} className="site-btn site-btn-line"><Phone size={16} aria-hidden="true" />Call</a>
+                    ) : (
+                        <Link to="/contact" className="site-btn site-btn-line">Contact</Link>
+                    )}
+                    <Link to={joinPath} className="site-btn site-btn-primary">{joinLabel}</Link>
+                </div>
+            )}
+
+            {/* Reopen Special Offers Control: home page only, so it never covers checkout,
+                payment or a photo viewer; kept under the navbar and dialogs */}
+            {hasSeenOffer && location.pathname === '/' && (
+                <div className="group fixed bottom-[84px] left-4 z-40 md:bottom-6 md:left-6">
                     <button
                         type="button"
                         onClick={() => {
                             setHasSeenOffer(false);
                             requestOfferOpen();
-                            if (location.pathname !== '/') navigate('/');
                         }}
                         aria-label="View Special Offers"
-                        className="bg-white border border-brand-500/60 hover:bg-brand-500 text-brand-400 hover:text-brand-contrast p-3.5 rounded-full shadow-xl transition-colors flex items-center justify-center"
+                        className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-600 shadow-[var(--sh-lg)] transition-colors hover:border-brand-500"
                     >
-                        <Gift size={20} />
+                        <Gift size={20} aria-hidden="true" />
                     </button>
-                    <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-900 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-lg">
-                        View Special Offers
+                    <div className="pointer-events-none absolute left-full top-1/2 ml-3 -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
+                        View offers
                     </div>
                 </div>
             )}

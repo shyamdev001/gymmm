@@ -33,6 +33,7 @@ const RenewalForm = lazy(() => import('./components/RenewalForm'));
 const PaymentDetails = lazy(() => import('./components/PaymentDetails'));
 const CheckInPage = lazy(() => import('./components/CheckInPage'));
 const MemberPortal = lazy(() => import('./components/MemberPortal'));
+const NotFound = lazy(() => import('./components/NotFound'));
 
 /**
  * Inner app component that has access to the router context.
@@ -111,6 +112,12 @@ const AdminSkeleton = () => {
       </div>
     </div>
   );
+};
+
+/** Redirect to `to`, keeping the query string (e.g. ?section=members) */
+const KeepQueryRedirect = ({ to }: { to: string }) => {
+  const { search } = useLocation();
+  return <Navigate to={`${to}${search}`} replace />;
 };
 
 // Navbar/footer stay mounted across navigations; only the page body re-animates.
@@ -224,6 +231,8 @@ function AnimatedRoutes({ setIsAdminLoggedIn }: { setIsAdminLoggedIn: (v: boolea
             path="/admin/reset-password/:token"
             element={<ResetPassword />}
           />
+          {/* Old or guessed admin links (e.g. /admin/dashboard) open the panel */}
+          <Route path="/admin/*" element={<KeepQueryRedirect to="/admin" />} />
 
           {/* Dedicated Check-In Kiosk Route — standalone, no public navbar or footer */}
           <Route
@@ -235,6 +244,7 @@ function AnimatedRoutes({ setIsAdminLoggedIn }: { setIsAdminLoggedIn: (v: boolea
             path="/member"
             element={<MemberPortal />}
           />
+          <Route path="/member/*" element={<KeepQueryRedirect to="/member" />} />
 
           {/* Public routes — with navbar & footer via PublicLayout */}
           <Route element={<PublicLayout />}>
@@ -306,7 +316,7 @@ function AnimatedRoutes({ setIsAdminLoggedIn }: { setIsAdminLoggedIn: (v: boolea
                 </FeatureGate>
               }
             />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
       </ErrorBoundary>

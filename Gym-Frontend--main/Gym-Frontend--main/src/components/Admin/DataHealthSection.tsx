@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { apiClient } from '../../utils/apiClient';
 import { getPlanLabel } from '../../utils/helpers';
 import { uiConfirm } from '../../store/useDialogStore';
@@ -58,10 +58,10 @@ const REASON_TEXT: Record<string, string> = {
 const KIND_TEXT: Record<string, string> = { join: 'Joining', renewal: 'Renewal', store: 'Shop order', pt: 'Personal training' };
 const REVIEW_PAGE = 100; // the server returns at most this many
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
-const NAME_BTN = 'inline-flex min-h-11 items-center text-left font-semibold text-slate-900 underline decoration-slate-400 decoration-1 underline-offset-4 hover:decoration-foil';
-const INPUT = 'input-field h-11 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-oxblood';
-const H3 = 'text-[17px] font-semibold text-slate-900 outline-none';
+const LINK = 'font-semibold text-brand-700 underline decoration-brand-500/30 decoration-1 underline-offset-4 hover:decoration-brand-500';
+const NAME_BTN = 'inline-flex min-h-11 items-center text-left font-semibold text-slate-900 underline decoration-slate-300 decoration-1 underline-offset-4 hover:decoration-brand-500';
+const INPUT = 'input-field h-11 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-rose-500';
+const H3 = 'text-[15px] font-semibold text-slate-900 outline-none';
 
 const rupees = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const paidWhen = (iso?: string) => {
@@ -113,7 +113,7 @@ function useSlot<T>(url: string) {
 }
 
 const Retry: React.FC<{ text: string; onRetry: () => void }> = ({ text, onRetry }) => (
-  <div className="border-l-2 border-amber-500 pl-4">
+  <div className="desk-note is-warn">
     <p className="text-[14px] text-slate-900">{text}</p>
     <button type="button" onClick={onRetry} className={`inline-flex min-h-11 items-center gap-1.5 text-[13.5px] ${LINK}`}>
       <RefreshCw size={14} aria-hidden="true" /> Try again
@@ -127,7 +127,7 @@ const Loading: React.FC<{ text: string }> = ({ text }) => (
   </div>
 );
 const Stale: React.FC<{ onRetry: () => void }> = ({ onRetry }) => (
-  <p className="text-[13px] text-amber-500">
+  <p className="text-[13px] text-amber-700">
     Couldn't refresh this part; it may be out of date.{' '}
     <button type="button" onClick={onRetry} className={`inline-flex min-h-11 items-center align-middle ${LINK}`}>Try again</button>
   </p>
@@ -179,15 +179,15 @@ const PaymentRow: React.FC<{ p: ReviewPayment; onOpenMember?: (id: string) => vo
           {p.member && onOpenMember
             ? <button id={`${uid}-who`} type="button" onClick={() => onOpenMember(p.member!.id)} className={`${NAME_BTN} -my-2.5 text-[15px]`}>{who}</button>
             : <span id={`${uid}-who`} className="text-[15px] font-semibold text-slate-900">{who}</span>}
-          {p.member?.phone && <span className="ml-2 font-mono text-[12.5px] text-slate-500">{p.member.phone}</span>}
+          {p.member?.phone && <span className="ml-2 text-[12.5px] tabular-nums text-slate-500">{p.member.phone}</span>}
         </div>
-        <span className="font-mono text-[17px] text-slate-900">{rupees(p.amount)}</span>
+        <span className="font-numeral text-[17px] font-semibold tabular-nums text-slate-900">{rupees(p.amount)}</span>
       </div>
       <p className="text-[13px] text-slate-500">
         {meta}
         {p.transactionRef && <> · UTR <span className="font-mono">{p.transactionRef}</span></>}
       </p>
-      <p className="border-l-2 border-amber-500 pl-3 text-[14px] text-slate-800">
+      <p className="desk-note is-warn text-[14px] text-slate-800">
         {REASON_TEXT[p.reason] || 'It couldn’t be matched to a membership by itself.'}
       </p>
       <form onSubmit={submit} noValidate className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-start">
@@ -200,15 +200,15 @@ const PaymentRow: React.FC<{ p: ReviewPayment; onOpenMember?: (id: string) => vo
             onChange={(e) => { setNote(e.target.value); setInvalid(false); setError(''); }}
             className={INPUT} />
           {invalid
-            ? <p id={`${uid}-need`} className="mt-1 text-[13px] text-oxblood">Write what you did first.</p>
+            ? <p id={`${uid}-need`} className="desk-error">Write what you did first.</p>
             : <p id={`${uid}-hint`} className="mt-1 text-[12.5px] text-slate-500">This only closes the item. It doesn’t move money or change the membership.</p>}
         </div>
         <button type="submit" aria-disabled={busy} aria-describedby={`${uid}-who`} className="btn-outline min-h-11 shrink-0 px-4 aria-disabled:opacity-60">
-          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {busy && <span className="btn-spinner" aria-hidden="true" />}
           Mark as handled
         </button>
       </form>
-      {error && <p role="alert" className="text-[13.5px] text-oxblood">{error}</p>}
+      {error && <p role="alert" className="text-[13.5px] text-rose-600">{error}</p>}
     </li>
   );
 };
@@ -344,7 +344,7 @@ const DataHealthSection: React.FC<Props> = ({ onOpenMember, onRecordsChanged }) 
       <div className="space-y-3">
         {health.refreshFailed && <Stale onRetry={loadHealth} />}
         {repairNote && <p className="text-[14px] text-emerald-500">{repairNote}</p>}
-        {repairError && <p role="alert" className="text-[14px] text-oxblood">{repairError}</p>}
+        {repairError && <p role="alert" className="text-[14px] text-rose-600">{repairError}</p>}
         {clean ? (
           <p className="text-[14px] text-slate-600">Every member’s record matches their payment history.</p>
         ) : (
@@ -358,7 +358,7 @@ const DataHealthSection: React.FC<Props> = ({ onOpenMember, onRecordsChanged }) 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
               {fixable > 0 && (
                 <button type="button" onClick={() => repair(fixable)} aria-disabled={repairing} className="btn-primary min-h-11 px-4 aria-disabled:opacity-60">
-                  {repairing && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {repairing && <span className="btn-spinner" aria-hidden="true" />}
                   Fix {fixable} automatically
                 </button>
               )}
@@ -373,15 +373,15 @@ const DataHealthSection: React.FC<Props> = ({ onOpenMember, onRecordsChanged }) 
             {showMembers && (
               <div id={`${uid}-members`} className="space-y-3">
                 {r.membership.members.length > 0 && (
-                  <ul className="divide-y divide-slate-200 border-t border-slate-200">
+                  <ul className="divide-y divide-slate-100 overflow-hidden rounded-[12px] border border-slate-200 [&>li]:px-4">
                     {r.membership.members.map((m) => (
                       <li key={m.userId} className="py-2">
                         {onOpenMember
                           ? <button type="button" onClick={() => onOpenMember(m.userId)} className={`${NAME_BTN} text-[14px]`}>{m.name}</button>
                           : <span className="text-[14px] font-semibold text-slate-900">{m.name}</span>}
-                        {m.phone && <span className="ml-2 font-mono text-[12.5px] text-slate-500">{m.phone}</span>}
+                        {m.phone && <span className="ml-2 text-[12.5px] tabular-nums text-slate-500">{m.phone}</span>}
                         {m.issues.map((i) => (
-                          <p key={i.code} className={`text-[13px] ${i.autoFix ? 'text-slate-500' : 'text-amber-500'}`}>
+                          <p key={i.code} className={`text-[13px] ${i.autoFix ? 'text-slate-500' : 'text-amber-700'}`}>
                             {i.autoFix ? 'Can be fixed for you: ' : 'Needs you: '}{i.message}
                           </p>
                         ))}
@@ -417,48 +417,59 @@ const DataHealthSection: React.FC<Props> = ({ onOpenMember, onRecordsChanged }) 
   const showJoin = wantJoin || (joinShown && status.slot.state === 'loading');
 
   return (
-    <section aria-labelledby={`${uid}-title`} className="space-y-6 border-t border-foil/50 pt-6">
+    <section aria-labelledby={`${uid}-title`} className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h2 id={`${uid}-title`} className="text-[19px] font-semibold text-slate-900">Records check</h2>
+          <h2 id={`${uid}-title`} className="text-[17px] font-semibold text-slate-900">Records check</h2>
           <p className="max-w-2xl text-[13.5px] text-slate-500">Where payments and member records disagree. Nothing here changes on its own.</p>
         </div>
-        <button type="button" onClick={checkAgain} className={`inline-flex min-h-11 items-center gap-1.5 text-[13.5px] ${LINK}`}>
+        <button type="button" onClick={checkAgain} className="btn-outline press inline-flex !min-h-10 items-center gap-1.5 px-3.5 text-[13.5px]">
           <RefreshCw size={14} aria-hidden="true" /> Check again
         </button>
       </div>
       <p className="sr-only" aria-live="polite">{announce}</p>
 
-      <section aria-labelledby={`${uid}-pay`} className="space-y-2">
+      <section aria-labelledby={`${uid}-pay`} className="desk-card overflow-hidden">
+        <div className="desk-card-head">
         <h3 id={`${uid}-pay`} ref={payHeading} tabIndex={-1} className={H3}>Online payments to look at</h3>
         <p className="text-[13px] text-slate-500">Money that arrived but couldn’t be applied to a membership by itself.</p>
+        </div>
+        <div className="space-y-2 px-5 py-3">
         {pay.refreshFailed && <Stale onRetry={loadPay} />}
         {pay.slot.state === 'loading' && <Loading text="Loading payments…" />}
         {pay.slot.state === 'error' && <Retry text="Couldn't load online payments." onRetry={() => retry(payHeading, loadPay)} />}
         {pay.slot.state === 'ready' && (pay.slot.data.length === 0
-          ? <p className="text-[14px] text-slate-600">No online payments waiting.</p>
+          ? <p className="flex items-center gap-2 py-3 text-[14px] text-slate-600"><span className="chip chip-ok">All clear</span> No online payments waiting.</p>
           : (
             <>
-              <ul className="divide-y divide-slate-200 border-t border-slate-200">
+              <ul className="-mx-5 divide-y divide-slate-100 [&>li]:px-5">
                 {pay.slot.data.map((p) => <PaymentRow key={p.id} p={p} onOpenMember={onOpenMember} onDone={handled} />)}
               </ul>
               {pay.slot.data.length >= REVIEW_PAGE && <p className="text-[13px] text-slate-500">Showing the latest {REVIEW_PAGE}. Older ones appear as these are handled.</p>}
             </>
           ))}
+        </div>
       </section>
 
-      <section aria-labelledby={`${uid}-rec`} className="space-y-2">
-        <h3 id={`${uid}-rec`} ref={recHeading} tabIndex={-1} className={H3}>Member records</h3>
-        {renderHealth()}
+      <section aria-labelledby={`${uid}-rec`} className="desk-card overflow-hidden">
+        <div className="desk-card-head">
+          <h3 id={`${uid}-rec`} ref={recHeading} tabIndex={-1} className={H3}>Member records</h3>
+          <p className="text-[13px] text-slate-500">Plans, dates and history that don’t add up.</p>
+        </div>
+        <div className="space-y-2 px-5 py-4">{renderHealth()}</div>
       </section>
 
       {showJoin && (
-        <section aria-labelledby={`${uid}-join`} className="space-y-3">
-          <h3 id={`${uid}-join`} ref={joinHeading} tabIndex={-1} className={H3}>Paid members with no join record</h3>
+        <section aria-labelledby={`${uid}-join`} className="desk-card overflow-hidden">
+          <div className="desk-card-head">
+            <h3 id={`${uid}-join`} ref={joinHeading} tabIndex={-1} className={H3}>Paid members with no join record</h3>
+            <p className="text-[13px] text-slate-500">Members whose joining payment is missing from revenue.</p>
+          </div>
+          <div className="space-y-3 px-5 py-4">
           {status.slot.state === 'loading' && <Loading text="Checking join records…" />}
           {status.slot.state === 'error' && <Retry text="Couldn't check for missing join records." onRetry={() => retry(joinHeading, loadStatus)} />}
-          {joinNote && <p className="text-[14px] text-emerald-500">{joinNote}</p>}
-          {joinError && <p role="alert" className="text-[14px] text-oxblood">{joinError}</p>}
+          {joinNote && <p className="desk-note is-ok text-[14px] text-slate-800">{joinNote}</p>}
+          {joinError && <p role="alert" className="desk-note is-bad text-[14px] text-slate-800">{joinError}</p>}
 
           {missing > 0 && !preview && (
             <>
@@ -466,8 +477,8 @@ const DataHealthSection: React.FC<Props> = ({ onOpenMember, onRecordsChanged }) 
                 {plural(missing, 'paid member has', 'paid members have')} no payment on record at all, so revenue reports leave out what they paid.
                 You can add a joining payment for each, at this gym’s price for their plan on the day they joined. You’ll see every amount before anything is saved.
               </p>
-              <button type="button" onClick={runPreview} aria-disabled={Boolean(joinBusy)} className="btn-outline min-h-11 px-4 aria-disabled:opacity-60">
-                {joinBusy === 'preview' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              <button type="button" onClick={runPreview} aria-disabled={Boolean(joinBusy)} className="btn-outline press inline-flex min-h-11 items-center gap-2 px-4 aria-disabled:opacity-60">
+                {joinBusy === 'preview' && <span className="btn-spinner" aria-hidden="true" />}
                 Check the amounts
               </button>
             </>
@@ -480,50 +491,50 @@ const DataHealthSection: React.FC<Props> = ({ onOpenMember, onRecordsChanged }) 
                   <p className="max-w-2xl text-[14px] text-slate-800">
                     These amounts come from your plan prices and price history. If someone paid a different amount, correct it on their page after adding.
                   </p>
-                  <div className="max-h-80 overflow-y-auto border-t border-slate-200">
-                    <table className="w-full text-[14px]">
+                  <div className="max-h-80 overflow-y-auto rounded-[12px] border border-slate-200">
+                    <table className="desk-table">
                       <caption className="sr-only">Join records to add</caption>
                       <thead>
-                        <tr className="text-left text-[12.5px] text-slate-500">
-                          <th scope="col" className="py-2 pr-3 font-normal">Member</th>
-                          <th scope="col" className="hidden py-2 pr-3 font-normal sm:table-cell">Plan</th>
-                          <th scope="col" className="py-2 pr-3 font-normal">Joined</th>
-                          <th scope="col" className="py-2 text-right font-normal">Amount</th>
+                        <tr>
+                          <th scope="col">Member</th>
+                          <th scope="col" className="hidden sm:table-cell">Plan</th>
+                          <th scope="col">Joined</th>
+                          <th scope="col" className="num">Amount</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200">
+                      <tbody>
                         {preview.rows.map((row) => (
                           <tr key={row.userId}>
-                            <td className="py-2 pr-3 text-slate-900">{row.name}<span className="block text-[12.5px] text-slate-500 sm:hidden">{getPlanLabel(row.plan)}</span></td>
-                            <td className="hidden py-2 pr-3 text-slate-600 sm:table-cell">{getPlanLabel(row.plan)}</td>
-                            <td className="py-2 pr-3 text-slate-600">{dayOf(row.joinedOn)}</td>
-                            <td className="py-2 text-right font-mono text-slate-900">{rupees(row.amount)}</td>
+                            <td className="font-semibold text-slate-900">{row.name}<span className="block text-[12.5px] text-slate-500 sm:hidden">{getPlanLabel(row.plan)}</span></td>
+                            <td className="hidden text-slate-600 sm:table-cell">{getPlanLabel(row.plan)}</td>
+                            <td className="tabular-nums text-slate-600">{dayOf(row.joinedOn)}</td>
+                            <td className="num font-semibold text-slate-900">{rupees(row.amount)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                  <p className="text-[14px] text-slate-800">Total <span className="font-mono">{rupees(preview.total)}</span>, counted in revenue on each member’s join day.</p>
+                  <p className="text-[14px] text-slate-800">Total <span className="font-numeral font-semibold tabular-nums">{rupees(preview.total)}</span>, counted in revenue on each member’s join day.</p>
                 </>
               ) : (
                 <p className="text-[14px] text-slate-600">There is nothing that can be added automatically.</p>
               )}
               {preview.noPrice.length > 0 && (
                 <div>
-                  <p className="text-[13.5px] text-amber-500">No price in Plan pricing for these plans, so they’ll be skipped:</p>
+                  <p className="text-[13.5px] text-amber-700">No price in Plan pricing for these plans, so they’ll be skipped:</p>
                   <NameList onOpenMember={onOpenMember} items={preview.noPrice} />
                 </div>
               )}
               {preview.noLength.length > 0 && (
                 <div>
-                  <p className="text-[13.5px] text-amber-500">Their plan has no known length, so they’ll be skipped:</p>
+                  <p className="text-[13.5px] text-amber-700">Their plan has no known length, so they’ll be skipped:</p>
                   <NameList onOpenMember={onOpenMember} items={preview.noLength} />
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
                 {preview.rows.length > 0 && (
-                  <button type="button" onClick={applyJoin} aria-disabled={Boolean(joinBusy)} className="btn-primary min-h-11 px-4 aria-disabled:opacity-60">
-                    {joinBusy === 'apply' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  <button type="button" onClick={applyJoin} aria-disabled={Boolean(joinBusy)} className="btn-primary press inline-flex min-h-11 items-center gap-2 px-4 aria-disabled:opacity-60">
+                    {joinBusy === 'apply' && <span className="btn-spinner" aria-hidden="true" />}
                     Add these {plural(preview.rows.length, 'join record', 'join records')}
                   </button>
                 )}
@@ -542,6 +553,7 @@ const DataHealthSection: React.FC<Props> = ({ onOpenMember, onRecordsChanged }) 
               <NameList onOpenMember={onOpenMember} items={renewed.members.slice(0, 12)} />
             </div>
           )}
+          </div>
         </section>
       )}
     </section>

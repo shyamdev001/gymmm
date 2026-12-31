@@ -250,7 +250,15 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
       });
       if (res.status === 401) return onUnauthorized();
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || json.status !== 'success') throw new Error(json.message || 'Failed to save');
+      if (!res.ok || json.status !== 'success') {
+        // the server names the field it turned down: point at it
+        const field = json.field === 'heightCm' ? 'height' : json.field === 'age' ? 'age' : null;
+        if (field) {
+          setStatsErrorField(field);
+          (field === 'height' ? heightInputRef : ageInputRef).current?.focus();
+        }
+        throw new Error(json.message || 'Failed to save');
+      }
       onProfileUpdated({ heightCm: hVal, age: aVal, fitnessGoal: goalInput });
       setEditingStats(false);
       toast.success('Saved');
@@ -357,27 +365,27 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
   const hasBasics = !!(heightCm && age);
 
   const rows: Array<[string, React.ReactNode, string?]> = [];
-  if (analytics.idealWeightRangeKg) rows.push(['Healthy weight for your height', <span className="font-mono">{analytics.idealWeightRangeKg[0]}–{analytics.idealWeightRangeKg[1]} kg</span>]);
-  rows.push(['Food per day', analytics.targetCalories ? <span className="font-mono">{analytics.targetCalories} kcal</span> : '—',
+  if (analytics.idealWeightRangeKg) rows.push(['Healthy weight for your height', <span className="tabular-nums">{analytics.idealWeightRangeKg[0]}–{analytics.idealWeightRangeKg[1]} kg</span>]);
+  rows.push(['Food per day', analytics.targetCalories ? <span className="tabular-nums">{analytics.targetCalories} kcal</span> : '—',
     analytics.bmr ? `About ${analytics.bmr} kcal at rest, ${analytics.tdee} with your training` : analytics.activityLabel]);
-  rows.push(['Protein per day', <span className="font-mono">{analytics.proteinGrams} g</span>]);
-  rows.push(['Water per day', <span className="font-mono">{analytics.waterGlasses} glasses</span>]);
-  if (analytics.whtr !== null) rows.push(['Waist to height', <span className="font-mono">{analytics.whtr}</span>, analytics.whtrStatus || undefined]);
-  if (analytics.estimatedBodyFatPct !== null) rows.push(['Body fat', <span className="font-mono">{analytics.estimatedBodyFatPct}%</span>,
+  rows.push(['Protein per day', <span className="tabular-nums">{analytics.proteinGrams} g</span>]);
+  rows.push(['Water per day', <span className="tabular-nums">{analytics.waterGlasses} glasses</span>]);
+  if (analytics.whtr !== null) rows.push(['Waist to height', <span className="tabular-nums">{analytics.whtr}</span>, analytics.whtrStatus || undefined]);
+  if (analytics.estimatedBodyFatPct !== null) rows.push(['Body fat', <span className="tabular-nums">{analytics.estimatedBodyFatPct}%</span>,
     [analytics.bodyFatSource === 'navy' ? 'estimated from your waist and neck' : null, analytics.leanMassKg ? `about ${analytics.leanMassKg} kg lean mass` : null].filter(Boolean).join(', ') || undefined]);
 
   return (
-    <div className="space-y-8">
-      <section aria-labelledby="numbers-h" className="space-y-4">
-        <div className="flex items-center justify-between gap-3 border-b border-foil/50 pb-2">
-          <h2 id="numbers-h" className="text-[16px] font-semibold text-slate-900">Your numbers</h2>
-          <button ref={editButtonRef} type="button" onClick={() => { setStatsError(null); setStatsErrorField(null); setEditingStats(true); }} className="btn-outline min-h-11 shrink-0 px-4">
+    <div className="space-y-4">
+      <section aria-labelledby="numbers-h" className="m-card space-y-4">
+        <div className="m-head">
+          <h2 id="numbers-h">Your numbers</h2>
+          <button ref={editButtonRef} type="button" onClick={() => { setStatsError(null); setStatsErrorField(null); setEditingStats(true); }} className="btn-outline press -my-1 min-h-11 shrink-0 px-4">
             <span aria-hidden="true">Edit</span><span className="sr-only">Edit height, age and goal</span>
           </button>
         </div>
 
         {!hasBasics && (
-          <p className="border-l-2 border-foil pl-4 text-[14px] text-slate-700">Add your height and age, then log your weight under Progress, to see your body mass index and daily targets.</p>
+          <p className="m-quiet text-[14px] text-slate-700">Add your height and age, then log your weight under Progress, to see your body mass index and daily targets.</p>
         )}
 
         {analytics.bmi !== null && bmiWords ? (
@@ -386,31 +394,31 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
               <dt className="text-[13px] text-slate-500">Body mass index</dt>
               <dd className="flex items-baseline gap-3">
                 <span className="font-numeral text-[44px] leading-none text-slate-900">{analytics.bmi}</span>
-                <span className={`text-[14px] ${analytics.bmiCategory?.tier === 'healthy' ? 'text-slate-700' : 'text-amber-500'}`}>{bmiWords}</span>
+                <span className={`chip ${analytics.bmiCategory?.tier === 'healthy' ? 'chip-ok' : 'chip-warn'}`}>{bmiWords}</span>
               </dd>
             </dl>
             <div aria-hidden="true" className="relative mt-3 h-6">
-              <div className="absolute inset-x-0 top-2.5 h-px bg-slate-300" />
+              <div className="absolute inset-x-0 top-2 h-1.5 rounded-full bg-[rgb(var(--surface-100))]" />
               {[18.5, 23, 25].map((cut) => (
                 <span key={cut} className="absolute top-1 h-3 w-px bg-slate-400" style={{ left: `${scalePct(cut)}%` }}>
-                  <span className="absolute left-1/2 top-3.5 -translate-x-1/2 font-mono text-[10.5px] text-slate-500">{cut}</span>
+                  <span className="absolute left-1/2 top-3.5 -translate-x-1/2 tabular-nums text-[10.5px] text-slate-500">{cut}</span>
                 </span>
               ))}
-              <span className="absolute top-0.5 h-4 w-[3px] -translate-x-1/2 rounded-[1px] bg-foil" style={{ left: `${scalePct(analytics.bmi)}%` }} />
+              <span className="absolute top-0 h-[18px] w-[18px] -translate-x-1/2 rounded-full border-[3px] border-white bg-brand-500 shadow-[var(--sh-md)]" style={{ left: `${scalePct(analytics.bmi)}%` }} />
             </div>
             <p className="mt-4 text-[12px] text-slate-500">Uses the Indian cut-offs: 18.5 to 23 is healthy.</p>
           </div>
         ) : null}
 
-        <dl className="divide-y divide-slate-200 border-y border-slate-200">
+        <dl className="m-rows -mx-4 border-y border-[rgb(var(--surface-200))]">
           {rows.map(([k, v, note]) => (
-            <div key={k} className="flex items-start justify-between gap-4 py-3">
+            <div key={k} className="flex items-start justify-between gap-4 px-4 py-3">
               <dt className="text-[14px] text-slate-600">{k}{note && <span className="block text-[12.5px] text-slate-500">{note}</span>}</dt>
-              <dd className="shrink-0 text-right text-[15px] text-slate-900">{v}</dd>
+              <dd className="shrink-0 text-right text-[15px] font-semibold text-slate-900">{v}</dd>
             </div>
           ))}
         </dl>
-        <p className="text-[12px] text-slate-500">Your protein and water targets also set the goals under Today on your pass.</p>
+        <p className="text-[12px] text-slate-500">Your protein and water targets also set the goals under Today on Home.</p>
       </section>
 
       {editingStats && (
@@ -420,7 +428,7 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
           onRequestClose={closeStats}
           initialFocusRef={heightInputRef}
           footer={
-            <button type="submit" form="body-stats-form" aria-disabled={savingStats} className="btn-primary min-h-12 w-full aria-disabled:opacity-60">
+            <button type="submit" form="body-stats-form" aria-disabled={savingStats} className="btn-primary press min-h-12 w-full aria-disabled:opacity-70">
               {savingStats && <Loader2 size={16} className="animate-spin" aria-hidden="true" />} {savingStats ? 'Saving…' : 'Save'}
             </button>
           }
@@ -429,22 +437,22 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="body-height" className="mb-1.5 block text-[13.5px] font-semibold text-slate-800">Height (cm)</label>
-                <input id="body-height" ref={heightInputRef} type="number" inputMode="numeric" min={80} max={260} value={hInput}
-                  onChange={(e) => setHInput(e.target.value)} readOnly={savingStats} aria-invalid={statsErrorField === 'height' || undefined}
-                  aria-describedby={statsErrorField === 'height' ? 'body-stats-error' : undefined} className="input-field min-h-11 font-mono" />
+                <input id="body-height" ref={heightInputRef} type="number" inputMode="numeric" min={80} max={260} step={1} placeholder="80–260" value={hInput}
+                  onChange={(e) => { setHInput(e.target.value); if (statsErrorField === 'height') { setStatsError(null); setStatsErrorField(null); } }} readOnly={savingStats} aria-invalid={statsErrorField === 'height' || undefined}
+                  aria-describedby={statsErrorField === 'height' ? 'body-stats-error' : undefined} className="input-field min-h-12 tabular-nums" />
               </div>
               <div>
                 <label htmlFor="body-age" className="mb-1.5 block text-[13.5px] font-semibold text-slate-800">Age</label>
                 <input id="body-age" ref={ageInputRef} aria-invalid={statsErrorField === 'age' || undefined}
-                  aria-describedby={statsErrorField === 'age' ? 'body-stats-error' : undefined} type="number" inputMode="numeric" min={10} max={110} value={aInput}
-                  onChange={(e) => setAInput(e.target.value)} readOnly={savingStats} className="input-field min-h-11 font-mono" />
+                  aria-describedby={statsErrorField === 'age' ? 'body-stats-error' : undefined} type="number" inputMode="numeric" min={10} max={110} step={1} placeholder="10–110" value={aInput}
+                  onChange={(e) => { setAInput(e.target.value); if (statsErrorField === 'age') { setStatsError(null); setStatsErrorField(null); } }} readOnly={savingStats} className="input-field min-h-12 tabular-nums" />
               </div>
             </div>
             <fieldset>
               <legend className="mb-1.5 text-[13.5px] font-semibold text-slate-800">Your goal</legend>
-              <div className="divide-y divide-slate-200 border-y border-slate-200">
+              <div className="space-y-2">
                 {GOAL_OPTIONS.map((g) => (
-                  <label key={g.id} className="flex min-h-12 cursor-pointer items-center gap-3">
+                  <label key={g.id} className={`m-choice !justify-start gap-3 px-3.5 ${goalInput === g.id ? 'is-on' : ''}`}>
                     <input type="radio" name="body-goal" value={g.id} checked={goalInput === g.id} onChange={() => setGoalInput(g.id)} disabled={savingStats}
                       className="h-[18px] w-[18px] shrink-0 accent-[rgb(var(--brand-500))]" />
                     <span className="text-[14.5px] text-slate-900">{g.label}</span>
@@ -457,14 +465,14 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
         </SheetDialog>
       )}
 
-      {showCoach && <section aria-labelledby="coach-h" className="space-y-4">
-        <div className="flex items-center justify-between gap-3 border-b border-foil/50 pb-2">
-          <h2 id="coach-h" className="text-[16px] font-semibold text-slate-900">Ask the coach</h2>
+      {showCoach && <section aria-labelledby="coach-h" className="m-card space-y-4">
+        <div className="m-head">
+          <h2 id="coach-h">Ask the coach</h2>
           <div className="flex shrink-0 gap-2">
             {messages.length > 0 && (
-              <button type="button" onClick={() => { if (!loadingAi) { setMessages([]); questionRef.current?.focus(); } }} aria-disabled={loadingAi} className="btn-outline min-h-11 px-3 aria-disabled:opacity-60">Start over</button>
+              <button type="button" onClick={() => { if (!loadingAi) { setMessages([]); questionRef.current?.focus(); } }} aria-disabled={loadingAi} className="btn-outline press -my-1 min-h-11 px-3 aria-disabled:opacity-60">Start over</button>
             )}
-            <button type="button" onClick={() => askAiCoach('', true)} aria-disabled={loadingAi} className="btn-outline min-h-11 px-3 aria-disabled:opacity-60">Make my plan</button>
+            <button type="button" onClick={() => askAiCoach('', true)} aria-disabled={loadingAi} className="btn-outline press -my-1 min-h-11 px-3 aria-disabled:opacity-60">Make my plan</button>
           </div>
         </div>
 
@@ -472,11 +480,11 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
           tabIndex={messages.length > 0 ? 0 : -1} className="max-h-[440px] space-y-5 overflow-y-auto overscroll-contain">
           {messages.length === 0 && !loadingAi ? (
             <div className="space-y-3">
-              <p className="text-[14px] text-slate-600">Ask about a workout, a split or what to eat. Or start with one of these:</p>
-              <ul className="divide-y divide-slate-200 border-y border-slate-200">
+              <p className="text-[14px] text-slate-500">Ask about a workout, a split or what to eat. Or start with one of these:</p>
+              <ul className="flex flex-wrap gap-2">
                 {STARTER_PROMPTS.map((chip) => (
                   <li key={chip}>
-                    <button type="button" onClick={() => { questionRef.current?.focus(); askAiCoach(chip); }} className="flex min-h-12 w-full items-center text-left text-[14.5px] text-slate-800 hover:text-slate-900">
+                    <button type="button" onClick={() => { questionRef.current?.focus(); askAiCoach(chip); }} className="press inline-flex min-h-11 items-center rounded-full border border-[rgb(var(--surface-300))] bg-white px-3.5 text-left text-[13.5px] font-medium text-slate-800 hover:border-[rgb(var(--surface-400))]">
                       {chip}
                     </button>
                   </li>
@@ -487,16 +495,16 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
             <>
               {messages.map((msg) =>
                 msg.role === 'user' ? (
-                  <div key={msg.id} className="ml-8 text-right">
-                    <p className="text-[12px] text-slate-500">You · <span className="font-mono">{msg.timeLabel}</span></p>
-                    <p className="text-[14.5px] text-slate-900">{msg.text}</p>
+                  <div key={msg.id} className="ml-10 flex flex-col items-end">
+                    <p className="text-[12px] text-slate-500">You · <span className="tabular-nums">{msg.timeLabel}</span></p>
+                    <p className="mt-1 rounded-[14px] rounded-br-[4px] bg-brand-500 px-3.5 py-2 text-[14.5px] text-brand-contrast">{msg.text}</p>
                   </div>
                 ) : (
-                  <article key={msg.id} className={`space-y-2 border-l-2 pl-4 ${msg.isError ? 'border-oxblood' : 'border-foil'}`}>
+                  <article key={msg.id} className={`space-y-2 rounded-[14px] rounded-bl-[4px] border px-3.5 py-3 ${msg.isError ? 'border-[rgb(var(--c-rose-100))] bg-[rgb(var(--c-rose-50))]' : 'border-[rgb(var(--surface-200))] bg-[rgb(var(--surface-50))]'}`}>
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[12px] text-slate-500">Coach · <span className="font-mono">{msg.timeLabel}</span></p>
+                      <p className="text-[12px] text-slate-500">Coach · <span className="tabular-nums">{msg.timeLabel}</span></p>
                       {!msg.isError && (
-                        <button type="button" onClick={() => handleCopyMessage(msg)} className="inline-flex min-h-11 items-center gap-1.5 px-1 text-[13px] text-slate-500 hover:text-slate-900">
+                        <button type="button" onClick={() => handleCopyMessage(msg)} className="-my-2 inline-flex min-h-11 items-center gap-1.5 px-1 text-[13px] text-slate-500 hover:text-slate-900">
                           {copiedMsgId === msg.id ? <><Check size={14} aria-hidden="true" /> Copied</> : <><Copy size={14} aria-hidden="true" /> Copy</>}
                         </button>
                       )}
@@ -523,7 +531,7 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
                           <ol className="space-y-1">
                             {msg.insight.actionSteps.map((step, idx) => (
                               <li key={idx} className="flex gap-2 text-[14px] text-slate-800">
-                                <span className="min-w-[18px] shrink-0 font-mono text-slate-500">{idx + 1}.</span><span>{step}</span>
+                                <span className="min-w-[18px] shrink-0 tabular-nums text-slate-500">{idx + 1}.</span><span>{step}</span>
                               </li>
                             ))}
                           </ol>
@@ -534,7 +542,7 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
                 ),
               )}
               {loadingAi && (
-                <p role="status" className="flex items-center gap-2 border-l-2 border-slate-300 pl-4 text-[14px] text-slate-500">
+                <p role="status" className="flex items-center gap-2 text-[14px] text-slate-500">
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" /> The coach is writing…
                 </p>
               )}
@@ -546,10 +554,10 @@ const MemberBodyAnalyzerCard: React.FC<Props> = ({
           <div className="min-w-0 flex-1">
             <label htmlFor="coach-question" className="sr-only">Ask your coach</label>
             <input id="coach-question" ref={questionRef} type="text" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={240} readOnly={loadingAi}
-              placeholder="Ask about workouts or food" className="input-field min-h-11" />
+              placeholder="Ask about workouts or food" className="input-field min-h-12 text-[16px]" />
           </div>
           <button type="submit" aria-disabled={loadingAi || !question.trim()} aria-label="Send to the coach"
-            className="btn-primary inline-flex h-11 w-11 shrink-0 items-center justify-center p-0 aria-disabled:opacity-50">
+            className="btn-primary press inline-flex h-12 w-12 shrink-0 items-center justify-center p-0 aria-disabled:opacity-50">
             {loadingAi ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Send size={16} aria-hidden="true" />}
           </button>
         </form>

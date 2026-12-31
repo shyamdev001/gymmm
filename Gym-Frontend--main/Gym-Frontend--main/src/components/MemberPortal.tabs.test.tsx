@@ -97,9 +97,9 @@ describe('member app: me', () => {
     await openTab('me');
     await userEvent.click(await screen.findByRole('button', { name: /edit details/i }));
     const dialog = await screen.findByRole('dialog', { name: /edit your details/i });
-    expect(within(dialog).getByLabelText(/^name$/i)).toHaveValue('Ravi Kumar');
-    expect(within(dialog).getByLabelText(/^email$/i)).toHaveValue('ravi@example.test');
-    expect(within(dialog).getByLabelText(/^address$/i)).toHaveValue('MG Road, Pune');
+    expect(within(dialog).getByLabelText(/^name( \*)?$/i)).toHaveValue('Ravi Kumar');
+    expect(within(dialog).getByLabelText(/^email( \*)?$/i)).toHaveValue('ravi@example.test');
+    expect(within(dialog).getByLabelText(/^address( \*)?$/i)).toHaveValue('MG Road, Pune');
     expect(within(dialog).getByRole('radio', { name: 'Male' })).toBeChecked();
   });
 });

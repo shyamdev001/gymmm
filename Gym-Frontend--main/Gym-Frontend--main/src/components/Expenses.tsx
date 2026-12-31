@@ -8,8 +8,10 @@ import { Expense, addExpense, deleteExpense } from '../utils/apiClient';
 import { numberCodec, useSessionState } from '../hooks/useSessionState';
 import { adminKeys, useExpensesMonth, useAdminInvalidate, useStoreSalesYear } from '../hooks/useAdminData';
 import { saleReceipts } from '../utils/storeApi';
+import { ptTotalForMonth, usePtSalesYear } from '../utils/ptSales';
 import { istParts, todayIST } from '../utils/helpers';
 import { uiConfirm } from '../store/useDialogStore';
+import { FieldError } from '../utils/validate';
 
 /**
  * What the gym spent in a month, against what came in (memberships + store), and what's
@@ -24,7 +26,7 @@ interface ExpensesProps {
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const CATEGORIES: Expense['category'][] = ['Rent', 'Utilities', 'Salaries', 'Maintenance', 'Equipment', 'Marketing', 'Other'];
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
+const LINK = 'st-link';
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const rupees = (n: number) => `₹${Math.abs(round2(n)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const shortDay = (iso: string) => {
@@ -39,6 +41,7 @@ const defaultDate = (month: number, year: number) => {
 };
 
 const MIN_DATE = '2015-01-01';
+const MAX_AMOUNT = 10000000; // the server's cap (expenseController)
 const maxDate = () => todayIST();
 
 type Draft = { title: string; amount: string; category: Expense['category']; date: string; paymentMethod: Expense['paymentMethod']; description: string };
@@ -62,6 +65,7 @@ const AddExpenseDialog: React.FC<{ month: number; year: number; onClose: () => v
     if (!raw) next.amount = 'Enter the amount.';
     else if (!/^\d+(\.\d{1,2})?$/.test(raw)) next.amount = 'Enter the amount in numbers only, like 2400 or 2400.50.';
     else if (amount <= 0) next.amount = 'Enter an amount above ₹0.';
+    else if (amount > MAX_AMOUNT) next.amount = 'That’s more than ₹1,00,00,000. Check the number.';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date) || d.date < MIN_DATE || d.date > maxDate()) next.date = 'Pick the date it was paid (not in the future).';
     setErrors(next);
     if (Object.keys(next).length) {
@@ -73,7 +77,13 @@ const AddExpenseDialog: React.FC<{ month: number; year: number; onClose: () => v
       await addExpense({ title: d.title.trim(), amount, category: d.category, date: d.date, paymentMethod: d.paymentMethod, description: d.description.trim() });
       onAdded(d.date);
     } catch (err) {
-      toast.error(err instanceof Error && err.message ? err.message : 'Couldn’t save the expense. Try again.');
+      const field = err instanceof FieldError ? err.field : undefined;
+      if (field === 'title' || field === 'amount' || field === 'date') {
+        setErrors({ [field]: err instanceof Error ? err.message : 'Please check this.' });
+        document.getElementById(`${id}-${field}`)?.focus();
+      } else {
+        toast.error(err instanceof Error && err.message ? err.message : 'Couldn’t save the expense. Try again.');
+      }
       setSaving(false);
     }
   };
@@ -83,8 +93,8 @@ const AddExpenseDialog: React.FC<{ month: number; year: number; onClose: () => v
     'aria-invalid': errors[k] ? true : undefined,
     'aria-describedby': errors[k] ? `${id}-${k}-err` : undefined,
   });
-  const err = (k: keyof Errors) => errors[k] && <p id={`${id}-${k}-err`} className="mt-1 text-[13px] text-oxblood">{errors[k]}</p>;
-  const label = 'mb-1.5 block text-[13.5px] font-semibold text-slate-800';
+  const err = (k: keyof Errors) => errors[k] && <p id={`${id}-${k}-err`} className="mt-1 text-[13px] text-[rgb(var(--c-red-600))]">{errors[k]}</p>;
+  const label = 'mb-1.5 block text-[13.5px] font-semibold text-[rgb(var(--ink))]';
 
   return (
     <SheetDialog
@@ -109,7 +119,7 @@ const AddExpenseDialog: React.FC<{ month: number; year: number; onClose: () => v
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor={`${id}-amount`} className={label}>Amount (₹)</label>
-            <input {...field('amount')} inputMode="decimal" value={d.amount} onChange={(e) => set('amount', e.target.value)} className="input-field min-h-11 font-mono" />
+            <input {...field('amount')} inputMode="decimal" value={d.amount} onChange={(e) => set('amount', e.target.value)} className="input-field min-h-11 st-num" />
             {err('amount')}
           </div>
           <div>
@@ -132,7 +142,7 @@ const AddExpenseDialog: React.FC<{ month: number; year: number; onClose: () => v
           </div>
         </div>
         <div>
-          <label htmlFor={`${id}-notes`} className={label}>Notes <span className="font-normal text-slate-500">(optional)</span></label>
+          <label htmlFor={`${id}-notes`} className={label}>Notes <span className="font-normal text-[rgb(var(--surface-500))]">(optional)</span></label>
           <textarea id={`${id}-notes`} rows={2} value={d.description} onChange={(e) => set('description', e.target.value)} className="input-field resize-none" maxLength={500} />
         </div>
       </form>
@@ -157,10 +167,15 @@ const Expenses: React.FC<ExpensesProps> = ({ getRevenue, revenueState = 'loaded'
     .flatMap(saleReceipts)
     .filter((r) => { const p = istParts(r.date); return p.year === year && p.month === month; })
     .reduce((sum, r) => sum + r.amount, 0), [storeSalesQ.data, month, year]);
+  // PT packages sold this month (cancelled ones excluded), dated by the day sold (IST)
+  const ptSalesQ = usePtSalesYear(year);
+  const ptRevenue = useMemo(() => ptTotalForMonth(ptSalesQ.data, year, month), [ptSalesQ.data, month, year]);
   // (rounded below, with the other totals)
-  const incomeLoading = revenueState === 'idle' || revenueState === 'loading' || storeSalesQ.isPending || storeSalesQ.isPlaceholderData;
-  const incomeFailed = revenueState === 'error' || (storeSalesQ.isError && storeSalesQ.data === undefined);
-  const income = round2(membershipRevenue + storeRevenue);
+  const incomeLoading = revenueState === 'idle' || revenueState === 'loading' || storeSalesQ.isPending || storeSalesQ.isPlaceholderData
+    || ptSalesQ.isPending || ptSalesQ.isPlaceholderData;
+  const incomeFailed = revenueState === 'error' || (storeSalesQ.isError && storeSalesQ.data === undefined)
+    || (ptSalesQ.isError && ptSalesQ.data === undefined);
+  const income = round2(membershipRevenue + storeRevenue + ptRevenue);
 
   const expensesQ = useExpensesMonth(month, year);
   const invalidate = useAdminInvalidate();
@@ -217,11 +232,11 @@ const Expenses: React.FC<ExpensesProps> = ({ getRevenue, revenueState = 'loaded'
     invalidate.expenses();
   };
 
-  const pending = <span className="text-[15px] font-normal text-slate-500">Working it out…</span>;
-  const select = 'input-field min-h-11 w-auto py-0 pr-8';
+  const pending = <span className="text-[15px] font-normal text-[rgb(var(--surface-500))]">Working it out…</span>;
+  const select = 'st-select !h-10 !text-[14px]';
 
   return (
-    <div className="animate-fadeIn space-y-8 pb-12">
+    <div className="space-y-5 pb-12">
       <AdminPageHeader
         title="Expenses"
         subtitle="What the gym spends, and what’s left each month after expenses."
@@ -235,103 +250,103 @@ const Expenses: React.FC<ExpensesProps> = ({ getRevenue, revenueState = 'loaded'
             <select id={`${uid}-y`} value={year} onChange={(e) => setYear(Number(e.target.value))} className={select}>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
-            <button type="button" onClick={() => setAdding(true)} className="btn-primary min-h-11 px-4">Add an expense</button>
+            <button type="button" onClick={() => setAdding(true)} className="btn-primary st-btn-sm press">Add an expense</button>
           </>
         }
       />
 
       <section aria-labelledby={`${uid}-sum`} className="space-y-3">
-        <h2 id={`${uid}-sum`} className="text-[19px] font-semibold text-slate-900">{period}</h2>
-        <dl className="grid grid-cols-1 border-y border-foil/50 sm:grid-cols-3 sm:divide-x sm:divide-slate-200">
-          <div className="py-4 sm:pr-6">
-            <dt className="text-[13.5px] text-slate-500">Came in</dt>
-            <dd className="mt-1 font-mono text-[26px] text-slate-900">{incomeLoading ? pending : incomeFailed ? '—' : rupees(income)}</dd>
+        <h2 id={`${uid}-sum`} className="st-card-title">{period}</h2>
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="st-card st-kpi">
+            <dt className="st-kpi-label">Came in</dt>
+            <dd className="st-kpi-value text-[rgb(var(--ink))]">{incomeLoading ? pending : incomeFailed ? '—' : rupees(income)}</dd>
             {!incomeLoading && !incomeFailed && (
-              <dd className="text-[13px] text-slate-500">Memberships {rupees(membershipRevenue)} · Store {rupees(storeRevenue)}</dd>
+              <dd className="st-kpi-note">Memberships {rupees(membershipRevenue)} · Store {rupees(storeRevenue)}{ptRevenue > 0 && <> · PT {rupees(ptRevenue)}</>}</dd>
             )}
           </div>
-          <div className="border-t border-slate-200 py-4 sm:border-t-0 sm:px-6">
-            <dt className="text-[13.5px] text-slate-500">Spent</dt>
-            <dd className="mt-1 font-mono text-[26px] text-slate-900">{expensesKnown ? rupees(spent) : expensesQ.isError ? '—' : pending}</dd>
-            {expensesKnown && <dd className="text-[13px] text-slate-500">{expenses.length} {expenses.length === 1 ? 'expense' : 'expenses'}</dd>}
+          <div className="st-card st-kpi">
+            <dt className="st-kpi-label">Spent</dt>
+            <dd className="st-kpi-value text-[rgb(var(--ink))]">{expensesKnown ? rupees(spent) : expensesQ.isError ? '—' : pending}</dd>
+            {expensesKnown && <dd className="st-kpi-note">{expenses.length} {expenses.length === 1 ? 'expense' : 'expenses'}</dd>}
           </div>
-          <div className="border-t border-slate-200 py-4 sm:border-t-0 sm:pl-6">
-            <dt className="text-[13.5px] text-slate-500">{leftKnown && left < 0 ? 'Short by' : 'Left over'}</dt>
-            <dd className={`mt-1 font-mono text-[26px] ${!leftKnown ? 'text-slate-900' : left < 0 ? 'text-oxblood' : 'text-emerald-500'}`}>
+          <div className="st-card st-kpi">
+            <dt className="st-kpi-label">{leftKnown && left < 0 ? 'Short by' : 'Left over'}</dt>
+            <dd className={`st-kpi-value ${!leftKnown ? 'text-[rgb(var(--ink))]' : left < 0 ? 'text-[rgb(var(--c-red-600))]' : 'text-[rgb(var(--c-emerald-600))]'}`}>
               {leftKnown ? rupees(left) : incomeFailed || (expensesQ.isError && !expensesKnown) ? '—' : pending}
             </dd>
-            {leftKnown && left < 0 && <dd className="text-[13px] text-slate-500">More went out than came in.</dd>}
+            {leftKnown && left < 0 && <dd className="st-kpi-note">More went out than came in.</dd>}
           </div>
         </dl>
         <p role="status" className="sr-only">
           {leftKnown ? `${period}: ${rupees(income)} came in, ${rupees(spent)} spent, ${rupees(left)} ${left < 0 ? 'short' : 'left over'}.` : ''}
         </p>
         {incomeFailed && (
-          <p className="text-[13.5px] text-slate-700">
+          <p className="text-[13.5px] text-[rgb(var(--surface-700))]">
             Some income didn’t load, so the totals aren’t complete.{' '}
-            <button type="button" className={`min-h-11 ${LINK}`} onClick={() => { onRetryRevenue?.(); if (storeSalesQ.isError) storeSalesQ.refetch(); }}>Try again</button>
+            <button type="button" className={`min-h-11 ${LINK}`} onClick={() => { onRetryRevenue?.(); if (storeSalesQ.isError) storeSalesQ.refetch(); if (ptSalesQ.isError) ptSalesQ.refetch(); }}>Try again</button>
           </p>
         )}
       </section>
 
       {byCategory.length > 0 && spent > 0 && (
-        <section aria-labelledby={`${uid}-cat`} className="space-y-3">
-          <h2 id={`${uid}-cat`} className="text-[19px] font-semibold text-slate-900">Where it went</h2>
+        <section aria-labelledby={`${uid}-cat`} className="st-card space-y-3 p-4 sm:p-5">
+          <h2 id={`${uid}-cat`} className="st-card-title">Where it went</h2>
           <dl className="max-w-2xl space-y-2">
             {byCategory.map(([cat, amt]) => (
               <div key={cat} className="grid grid-cols-[8rem_minmax(0,1fr)_6.5rem] items-center gap-3 text-[14px]">
-                <dt className="text-slate-700">{cat}</dt>
-                <dd aria-hidden="true" className="h-1.5 bg-slate-200">
-                  <div className="h-full bg-foil" style={{ width: `${Math.max(2, Math.round((amt / spent) * 100))}%` }} />
+                <dt className="text-[rgb(var(--surface-700))]">{cat}</dt>
+                <dd aria-hidden="true" className="st-bar-track">
+                  <div className="st-bar-fill" style={{ width: `${Math.max(2, Math.round((amt / spent) * 100))}%` }} />
                 </dd>
-                <dd className="text-right font-mono text-slate-900">{rupees(amt)}</dd>
+                <dd className="text-right st-num text-[rgb(var(--ink))]">{rupees(amt)}</dd>
               </div>
             ))}
           </dl>
         </section>
       )}
 
-      <section aria-labelledby={`${uid}-list`} className="space-y-3">
-        <h2 id={`${uid}-list`} ref={listHeading} tabIndex={-1} className="text-[19px] font-semibold text-slate-900 !outline-none">
+      <section aria-labelledby={`${uid}-list`} className="st-card overflow-hidden">
+        <h2 id={`${uid}-list`} ref={listHeading} tabIndex={-1} className="st-card-title st-card-head is-ruled !outline-none">
           Expenses in {period}
         </h2>
 
         {expensesQ.isError && !expensesKnown ? (
-          <div role="alert" className="space-y-3 border-l-2 border-oxblood pl-4">
-            <p className="text-[14px] text-slate-800">Couldn’t load this month’s expenses. Check your connection, then try again.</p>
-            <button type="button" onClick={() => expensesQ.refetch()} className="btn-outline min-h-11 px-4">Try again</button>
+          <div role="alert" className="st-note is-bad m-4 flex-col items-start gap-2">
+            <p className="text-[14px] text-[rgb(var(--ink))]">Couldn’t load this month’s expenses. Check your connection, then try again.</p>
+            <button type="button" onClick={() => expensesQ.refetch()} className="st-act">Try again</button>
           </div>
         ) : !expensesKnown ? (
-          <div role="status" className="space-y-2">
+          <div role="status" className="space-y-2 p-4">
             <span className="sr-only">Loading expenses…</span>
             {[0, 1, 2].map((i) => <div key={i} className="skeleton h-14 w-full" aria-hidden="true" />)}
           </div>
         ) : expenses.length === 0 ? (
-          <p className="text-[14px] text-slate-700">
+          <p className="px-4 py-8 text-center text-[14px] text-[rgb(var(--surface-700))]">
             Nothing recorded for {period}.{' '}
             <button type="button" onClick={() => setAdding(true)} className={`min-h-11 ${LINK}`}>Add an expense</button>
           </p>
         ) : (
           <>
-            <ul className="divide-y divide-slate-200 border-y border-slate-200">
+            <ul className="st-rows">
               {pages.pageItems.map((x) => (
-                <li key={x._id} className="grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_8rem_auto]">
-                  <span className="font-mono text-[13.5px] text-slate-500">{shortDay(x.date)}</span>
+                <li key={x._id} className="grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-[rgb(var(--surface-50))] sm:grid-cols-[4.5rem_minmax(0,1fr)_8rem_auto]">
+                  <span className="st-num text-[13.5px] text-[rgb(var(--surface-500))]">{shortDay(x.date)}</span>
                   <div className="min-w-0">
-                    <p className="truncate text-[14.5px] font-semibold text-slate-900">{x.title}</p>
-                    <p className="truncate text-[13px] text-slate-500">
+                    <p className="truncate text-[14.5px] font-semibold text-[rgb(var(--ink))]">{x.title}</p>
+                    <p className="truncate text-[13px] text-[rgb(var(--surface-500))]">
                       {x.category} · {x.paymentMethod}{x.description ? ` · ${x.description}` : ''}
                     </p>
                   </div>
-                  <span className="text-right font-mono text-[15px] text-slate-900 max-sm:col-start-3 max-sm:row-start-1">{rupees(x.amount)}</span>
+                  <span className="text-right st-num text-[15px] font-semibold text-[rgb(var(--ink))] max-sm:col-start-3 max-sm:row-start-1">{rupees(x.amount)}</span>
                   <button type="button" onClick={() => remove(x)} aria-label={`Delete ${x.title}, ${shortDay(x.date)}`}
-                    className="min-h-11 justify-self-end px-2 text-[13.5px] font-semibold text-slate-500 underline-offset-4 hover:text-oxblood hover:underline max-sm:col-start-3">
+                    className="st-act is-danger justify-self-end max-sm:col-start-3">
                     Delete
                   </button>
                 </li>
               ))}
             </ul>
-            <Pager {...pages} />
+            <Pager {...pages} noun="expenses" />
           </>
         )}
       </section>

@@ -1,17 +1,18 @@
 const express = require('express');
 const { requireFeature } = require('../utils/features');
 const router = express.Router();
+require('../middleware/validId').guardIds(router);
 const multer = require('multer');
 const path = require('path');
 const { protect, requireAccess } = require('../middleware/auth');
-const { handleUploadError } = require('../middleware/upload');
+const { handleUploadError, withImageCheck } = require('../middleware/upload');
 const { cacheResponse } = require('../middleware/cache');
 const { rateLimit } = require('../middleware/rateLimiter');
 
 // Multer Config
 const storage = multer.memoryStorage();
 const { sanitizeMultipart } = require('../middleware/sanitize');
-const upload = sanitizeMultipart(multer({
+const upload = withImageCheck(sanitizeMultipart(multer({
     storage,
     limits: { fileSize: 5 * 1024 * 1024, files: 1 }, // 5MB limit
     // Product images only
@@ -21,7 +22,7 @@ const upload = sanitizeMultipart(multer({
         if (okMime && okExt) return cb(null, true);
         cb(new Error('Only .jpg, .jpeg, .png and .webp images are allowed'));
     }
-}));
+})));
 const {
     createCategory,
     getCategories,
@@ -47,6 +48,9 @@ router.post('/sales', requireFeature('store'), checkoutLimiter, createSale);
 // --- ADMIN ROUTES ---
 // Protected routes for managing the store
 router.use(protect); // Apply auth middleware to all routes below
+
+// Staff list: hidden (inactive) products too, never cached with the public list
+router.get('/products/all', requireAccess({ section: 'store' }), (req, res, next) => { req.staffList = true; next(); }, getProducts);
 
 // handleUploadError turns a rejected/oversized file into a 400 instead of a 500
 router.post('/products', requireFeature('store'), requireAccess({ action: 'manageStoreProducts' }), upload.single('image'), handleUploadError, createProduct);

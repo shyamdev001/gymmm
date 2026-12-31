@@ -1,14 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Loader2, QrCode, Smartphone, CheckCircle2, Clock, XCircle, Tag } from 'lucide-react';
+import { QrCode, Smartphone, CheckCircle2, Clock, XCircle, Tag } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../config/urls';
 import { addMonths } from 'date-fns';
 import { getPlanPricing, getActiveOffers } from '../utils/apiClient';
 import { findLiveOfferForPlan, applyOfferDiscount } from '../utils/offers';
-import PageLoader from './PageLoader';
 import { toISTDateString, getPlanDays, getPlanMonths, getPlanLabel, comparePlanKeys, planEndDateString } from '../utils/helpers';
 import { apiFetch } from '../utils/apiFetch';
+import { useSEO } from '../hooks/useSEO';
+import { useBrand } from '../hooks/useBrand';
 
 interface RenewalFormData {
   plan: string;
@@ -36,6 +37,15 @@ const RenewalForm: React.FC = () => {
   const [plans, setPlans] = useState<PlanOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingPricing, setIsLoadingPricing] = useState(false);
+  const [pricingError, setPricingError] = useState(false);
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const brand = useBrand();
+  useSEO({ canonicalPath: '/renew-membership', title: `Renew membership | ${brand.name}`, description: 'Renew your gym membership.', noindex: true });
+
+  // Don't navigate after the page has gone
+  useEffect(() => () => {
+    if (successTimerRef.current) clearTimeout(successTimerRef.current);
+  }, []);
   const [formData, setFormData] = useState<RenewalFormData>({
     plan: '1month',
     startDate: toISTDateString(new Date()),
@@ -94,10 +104,10 @@ const RenewalForm: React.FC = () => {
   }, []);
 
   // Fetch live plan pricing directly from Settings
-  useEffect(() => {
-    const fetchPricing = async () => {
+  const fetchPricing = useCallback(async () => {
       try {
         setIsLoadingPricing(true);
+        setPricingError(false);
         // Offers are optional: a failure there must not hide the plans
         const [pricing, offers] = await Promise.all([
           getPlanPricing(),
@@ -136,17 +146,22 @@ const RenewalForm: React.FC = () => {
               endDate: planEndDateString(prev.startDate, firstPlan.id) || prev.endDate
             }));
           }
+        } else {
+          setPricingError(true);
         }
       } catch (error: any) {
         console.error('Error fetching plan pricing:', error);
-        toast.error('Failed to load live plan pricing.');
+        setPricingError(true);
       } finally {
         setIsLoadingPricing(false);
       }
-    };
-
-    fetchPricing();
+    // restoredPending is read once on mount and never changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    fetchPricing();
+  }, [fetchPricing]);
 
   useEffect(() => {
     // A restored pending payment means the nonce is already used: verifying would 401
@@ -167,11 +182,11 @@ const RenewalForm: React.FC = () => {
         });
 
         if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.message || 'Invalid or expired renewal token');
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(errorData.message || 'This renewal link is invalid or has expired.');
         }
 
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         if (!data.user) {
           throw new Error('User data not found');
         }
@@ -282,7 +297,8 @@ const RenewalForm: React.FC = () => {
             clearInterval(pollInterval);
             clearPending();
             toast.success('Payment confirmed!');
-            setTimeout(() => {
+            if (successTimerRef.current) clearTimeout(successTimerRef.current);
+            successTimerRef.current = setTimeout(() => {
               navigate('/renewal-thank-you');
             }, 2000);
           } else if (newStatus === 'failed' || newStatus === 'expired' || newStatus === 'cancelled') {
@@ -326,8 +342,26 @@ const RenewalForm: React.FC = () => {
     return () => clearInterval(timer);
   }, [paymentData?.expiresAt, paymentStatus, showPaymentQR]);
 
+  // A payment was started and its window was closed: send them back to it, never a second order
+  const paymentInProgress = !showPaymentQR && !!paymentData?.orderId && paymentStatus === 'created';
+  const noPlans = plans.length === 0;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (paymentInProgress) {
+      setShowPaymentQR(true);
+      return;
+    }
+    if (isLoading || isLoadingPricing) return; // a double tap must not send two renewals
+    if (noPlans) {
+      toast.error('Plans are not loaded yet. Tap Retry.');
+      return;
+    }
+    if (!plans.some((p) => p.id === formData.plan)) {
+      toast.error('Please choose a plan.');
+      document.querySelector<HTMLButtonElement>('[aria-labelledby="renewal-plan-label"] button')?.focus();
+      return;
+    }
     setIsLoading(true);
 
     try {
@@ -386,121 +420,124 @@ const RenewalForm: React.FC = () => {
 
   if (!userData) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <PageLoader message="Loading your profile..." />
+      <div className="site-card mx-auto max-w-lg space-y-3 p-6 sm:p-8" role="status" aria-label="Loading your profile">
+        <div className="skeleton h-7 w-48" />
+        <div className="skeleton h-4 w-36" />
+        <div className="grid grid-cols-2 gap-3 pt-4"><div className="skeleton h-20" /><div className="skeleton h-20" /></div>
+        <div className="skeleton mt-4 h-12 w-full" />
       </div>
     );
   }
 
+  const picked = plans.find((p) => p.id === formData.plan);
+  const monthly = plans.find((p) => p.months === 1 && getPlanDays(p.id) === null);
+
   return (
-    <div className="min-h-screen py-10 px-4 sm:px-6 text-slate-900">
-      <div className="max-w-lg mx-auto rounded-xl bg-white border border-slate-200 overflow-hidden">
-        <div className="px-6 py-8 sm:p-8">
-          <div className="text-center pb-6 border-b border-slate-200">
-            <p className="text-[11px] font-semibold text-brand-400 mb-2">
-              Membership Renewal
-            </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.03em] text-slate-900 ">
-              Renew Your Plan
-            </h2>
-            <p className="text-slate-600 text-sm mt-1">Welcome back, {userData.name}</p>
+    <div className="text-slate-900">
+      <div className="site-card enter mx-auto max-w-lg p-6 sm:p-8">
+        <div className="border-b border-slate-200 pb-5">
+          <h1 className="text-[26px] font-bold tracking-[-0.02em]">Renew your plan</h1>
+          <p className="mt-1 text-[15px] text-slate-600">Welcome back, {userData.name}</p>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-6">
+          <div>
+            <p id="renewal-plan-label" className="site-label">Select renewal plan</p>
+            {isLoadingPricing ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="status" aria-label="Loading plans">
+                {[0, 1].map((n) => <div key={n} className="rounded-[12px] border border-slate-200 p-4"><div className="skeleton h-4 w-20" /><div className="skeleton mt-3 h-7 w-24" /></div>)}
+              </div>
+            ) : noPlans ? (
+              <div role="alert" className="site-note site-note-bad items-center justify-between">
+                <p>{pricingError ? "Couldn't load the plans." : 'No plans are available right now.'}</p>
+                <button type="button" onClick={fetchPricing} className="site-btn site-btn-line site-btn-sm shrink-0">
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <div role="group" aria-labelledby="renewal-plan-label" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {plans.map((plan) => {
+                  const perMonth = plan.months > 1 && getPlanDays(plan.id) === null ? Math.round(plan.price / plan.months) : null;
+                  const save = monthly && perMonth ? monthly.price * plan.months - plan.price : 0;
+                  return (
+                    <button
+                      type="button"
+                      key={plan.id}
+                      aria-pressed={formData.plan === plan.id}
+                      disabled={paymentInProgress}
+                      onClick={() => handlePlanChange(plan.id)}
+                      className="site-pick"
+                    >
+                      <span aria-hidden="true" className="site-pick-dot">{formData.plan === plan.id && <CheckCircle2 className="h-3.5 w-3.5" />}</span>
+                      <span className="pr-7 text-[15px] font-semibold">{plan.name}</span>
+                      <span className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="font-numeral text-[24px] leading-tight">₹{plan.price.toLocaleString('en-IN')}</span>
+                        {plan.originalPrice !== undefined && (
+                          <span className="text-[13px] tabular-nums text-slate-400 line-through">₹{plan.originalPrice.toLocaleString('en-IN')}</span>
+                        )}
+                      </span>
+                      {perMonth && <span className="text-[13px] tabular-nums text-slate-500">₹{perMonth.toLocaleString('en-IN')} a month</span>}
+                      {(save > 0 || plan.offerName) && (
+                        <span className="mt-1 flex flex-wrap gap-1.5">
+                          {save > 0 && <span className="site-save">Save ₹{Math.round(save).toLocaleString('en-IN')}</span>}
+                          {plan.offerName && <span className="chip chip-brand"><Tag className="h-3 w-3" aria-hidden="true" />{plan.offerName}</span>}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          <form onSubmit={handleSubmit} className="mt-7 space-y-6">
-            <div className="space-y-5">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-2.5">Select Renewal Plan</label>
-                {isLoadingPricing ? (
-                  <PageLoader message="Loading plans..." />
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {plans.map((plan) => (
-                      <div
-                        key={plan.id}
-                        onClick={() => handlePlanChange(plan.id)}
-                        className={`relative rounded-xl border p-4 cursor-pointer transition-colors ${formData.plan === plan.id
-                          ? 'border-brand-500 bg-slate-50'
-                          : 'border-slate-200 hover:border-slate-400 bg-white'
-                          }`}
-                      >
-                        <div className="flex justify-between items-center gap-2">
-                          <div>
-                            <h3 className="text-sm font-bold text-slate-900">{plan.name}</h3>
-                            <p className="font-display text-2xl font-medium text-brand-400 mt-0.5 tabular-nums ">
-                              ₹{plan.price.toLocaleString('en-IN')}
-                              {plan.originalPrice !== undefined && (
-                                <span className="ml-2 text-xs font-sans font-semibold text-slate-500 line-through">₹{plan.originalPrice.toLocaleString('en-IN')}</span>
-                              )}
-                            </p>
-                            {plan.offerName && (
-                              <p className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 mt-0.5">
-                                <Tag className="w-3 h-3" />
-                                <span>{plan.offerName}</span>
-                              </p>
-                            )}
-                          </div>
-                          {formData.plan === plan.id && (
-                            <div className="h-6 w-6 rounded-full bg-brand-500 text-brand-contrast flex items-center justify-center shrink-0">
-                              <CheckCircle2 className="h-4 w-4" />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-2.5">Select Payment Method</label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => handlePaymentMethodChange('online')}
-                    className={`p-3.5 rounded-xl border flex flex-col items-center gap-1.5 transition-colors text-xs font-bold ${formData.paymentMethod === 'online'
-                      ? 'bg-brand-500/10 border-brand-500 text-brand-400'
-                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-400 hover:text-slate-900'
-                      }`}
-                  >
-                    <Smartphone size={18} />
-                    <span>Online UPI / QR</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePaymentMethodChange('cash')}
-                    className={`p-3.5 rounded-xl border flex flex-col items-center gap-1.5 transition-colors text-xs font-bold ${formData.paymentMethod === 'cash'
-                      ? 'bg-brand-500/10 border-brand-500 text-brand-400'
-                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-400 hover:text-slate-900'
-                      }`}
-                  >
-                    <span className="text-lg font-serif font-bold leading-none">₹</span>
-                    <span>Cash at Gym Desk</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 px-4 rounded-lg bg-brand-500 hover:bg-brand-hover text-brand-contrast font-bold text-sm flex justify-center items-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isLoading ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  'Submit Renewal Request'
-                )}
+          <div>
+            <p className="site-label">Select payment method</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" aria-pressed={formData.paymentMethod === 'online'} disabled={paymentInProgress}
+                onClick={() => handlePaymentMethodChange('online')} className="site-choice">
+                <Smartphone size={17} aria-hidden="true" />
+                <span>Pay by UPI</span>
+              </button>
+              <button type="button" aria-pressed={formData.paymentMethod === 'cash'} disabled={paymentInProgress}
+                onClick={() => handlePaymentMethodChange('cash')} className="site-choice">
+                <span aria-hidden="true">₹</span>
+                <span>Cash at desk</span>
               </button>
             </div>
-          </form>
-        </div>
+          </div>
+
+          <div className="border-t border-slate-200 pt-5">
+            {picked && !paymentInProgress && (
+              <p className="mb-3 flex justify-between text-[14.5px]"><span className="text-slate-500">To pay</span><span className="font-semibold tabular-nums">₹{picked.price.toLocaleString('en-IN')}</span></p>
+            )}
+            {paymentInProgress && (
+              <p className="site-note site-note-info mb-3">Your payment is still open. Finish it to complete the renewal.</p>
+            )}
+            <button
+              type="submit"
+              disabled={isLoading || isLoadingPricing || (noPlans && !paymentInProgress)}
+              aria-label={isLoading ? 'Submit renewal request' : undefined}
+              className="site-btn site-btn-primary w-full"
+            >
+              {isLoading ? (
+                <><span className="btn-spinner" aria-hidden="true" />Sending…</>
+              ) : paymentInProgress ? (
+                'Return to payment'
+              ) : (
+                'Submit Renewal Request'
+              )}
+            </button>
+          </div>
+        </form>
       </div>
 
       {/* Payment QR Code Modal */}
       {showPaymentQR && paymentData && formData.paymentMethod === 'online' && (
         <div
-          className="fixed inset-0 bg-ink/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="renewal-payment-title"
+          className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && (paymentStatus !== 'created' || qrExpired)) {
               setShowPaymentQR(false);
@@ -508,15 +545,28 @@ const RenewalForm: React.FC = () => {
           }}
         >
           <div
-            className="bg-white border border-slate-200 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto custom-scrollbar text-slate-900 shadow-2xl"
+            className="modal-card enter max-h-[92vh] w-full max-w-lg overflow-y-auto text-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-6 md:p-8">
+            <div className="p-5 sm:p-7">
               <div className="flex justify-between items-center mb-6">
-                <h3 className="font-display text-2xl sm:text-3xl font-medium tracking-[-0.03em] text-slate-900 ">
-                  Complete Your <span className="text-brand-500">Payment</span>
+                <h3 id="renewal-payment-title" className="text-[22px] font-bold tracking-[-0.02em]">
+                  Complete your payment
                 </h3>
-                {(paymentStatus !== 'created' || qrExpired) && (
+                {paymentStatus === 'created' && !qrExpired ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // Keep the pending order saved: they can come back to it (or reload this link)
+                      setShowPaymentQR(false);
+                      toast('Payment not finished. Tap Return to payment to finish it.', { duration: 5000 });
+                    }}
+                    className="grid h-11 w-11 place-items-center rounded-[10px] text-2xl leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    aria-label="Close"
+                  >
+                    ×
+                  </button>
+                ) : (
                   <button
                     onClick={() => {
                       clearPending();
@@ -528,7 +578,7 @@ const RenewalForm: React.FC = () => {
                         navigate('/');
                       }
                     }}
-                    className="text-slate-600 hover:text-slate-900 text-2xl font-bold leading-none w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 transition-colors"
+                    className="grid h-11 w-11 place-items-center rounded-[10px] text-2xl leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     aria-label="Close"
                   >
                     ×
@@ -539,28 +589,28 @@ const RenewalForm: React.FC = () => {
               {/* Payment Status */}
               <div className="mb-6">
                 {paymentStatus === 'paid' && (
-                  <div className="bg-emerald-500/10 border border-emerald-500/25 rounded-lg p-4 flex items-center gap-3">
-                    <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
+                  <div className="site-note site-note-ok">
+                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                     <div>
-                      <p className="font-semibold text-emerald-300">Payment Confirmed!</p>
+                      <p className="font-semibold">Payment Confirmed!</p>
                       <p className="text-xs text-slate-700">Redirecting to confirmation page...</p>
                     </div>
                   </div>
                 )}
                 {paymentStatus === 'failed' && (
-                  <div className="bg-rose-500/10 border border-rose-500/25 rounded-lg p-4 flex items-center gap-3">
-                    <XCircle className="w-6 h-6 text-rose-400 shrink-0" />
+                  <div className="site-note site-note-bad">
+                    <XCircle className="h-5 w-5" aria-hidden="true" />
                     <div>
-                      <p className="font-semibold text-rose-300">Payment Failed</p>
+                      <p className="font-semibold">Payment Failed</p>
                       <p className="text-xs text-slate-700">Please try again or contact support</p>
                     </div>
                   </div>
                 )}
                 {(paymentStatus === 'expired' || paymentStatus === 'cancelled' || (paymentStatus === 'created' && qrExpired)) && (
-                  <div className="bg-amber-500/10 border border-amber-500/25 rounded-lg p-4 flex items-center gap-3">
-                    <Clock className="w-6 h-6 text-amber-400 shrink-0" />
+                  <div className="site-note site-note-warn">
+                    <Clock className="h-5 w-5" aria-hidden="true" />
                     <div>
-                      <p className="font-semibold text-amber-300">Payment Expired</p>
+                      <p className="font-semibold">Payment Expired</p>
                       <p className="text-xs text-slate-700">
                         {paymentStatus === 'created'
                           ? 'This QR has expired. If you already paid, keep this page open — we are still checking.'
@@ -570,39 +620,39 @@ const RenewalForm: React.FC = () => {
                   </div>
                 )}
                 {paymentStatus === 'created' && !qrExpired && (
-                  <div className="bg-sky-500/10 border border-sky-500/25 rounded-lg p-4 flex items-center gap-3">
-                    <Clock className="w-5 h-5 text-sky-400 shrink-0" />
+                  <div className="site-note site-note-info">
+                    <Clock className="h-5 w-5" aria-hidden="true" />
                     <div className="flex-1">
-                      <p className="font-semibold text-sky-300 text-sm">Waiting for Payment</p>
+                      <p className="font-semibold">Waiting for Payment</p>
                       <p className="text-xs text-slate-700">
                         Time remaining: <span className="font-bold tabular-nums">{formatTime(timeRemaining)}</span>
                       </p>
                     </div>
-                    {isPolling && <Loader2 className="w-4 h-4 animate-spin text-sky-400" />}
+                    {isPolling && <span className="btn-spinner mt-1 !h-3.5 !w-3.5" aria-label="Checking" />}
                   </div>
                 )}
               </div>
 
               {/* Payment Amount */}
-              <div className="bg-brand-500 rounded-xl p-6 mb-6 text-center text-brand-contrast">
-                <p className="text-brand-contrast/80 text-xs font-bold mb-1">Amount to Pay</p>
-                <p className="font-display text-5xl font-medium text-brand-contrast tabular-nums ">{formatPrice(paymentData.amount)}</p>
-                <p className="text-brand-contrast/80 text-xs font-mono mt-2">Order ID: {paymentData.orderId}</p>
+              <div className="mb-5 rounded-[14px] border border-slate-200 bg-slate-50 p-5 text-center">
+                <p className="text-[13px] font-semibold text-slate-500">Amount to Pay</p>
+                <p className="font-numeral mt-1 text-[40px] leading-none">{formatPrice(paymentData.amount)}</p>
+                <p className="mt-2 break-all text-[12.5px] tabular-nums text-slate-500">Order ID: {paymentData.orderId}</p>
               </div>
 
               {/* QR Code */}
               {paymentStatus === 'created' && !qrExpired && paymentData.qrImage && formData.paymentMethod === 'online' && (
                 <div className="mb-6">
-                  <div className="bg-white rounded-xl p-6 sm:p-8 flex flex-col items-center border border-slate-200">
+                  <div className="flex flex-col items-center rounded-[14px] border border-slate-200 bg-white p-5">
                     <div className="flex items-center gap-2 mb-4">
-                      <QrCode className="w-5 h-5 text-brand-400" />
+                      <QrCode className="h-5 w-5 text-slate-500" aria-hidden="true" />
                       <p className="text-sm font-bold text-slate-900">Scan QR Code to Pay</p>
                     </div>
-                    <div className="bg-white p-5 rounded-xl border-4 border-brand-500">
+                    <div className="rounded-[12px] border border-slate-200 bg-white p-3">
                       <img
                         src={paymentData.qrImage}
                         alt="Payment QR Code"
-                        className="w-64 h-64 sm:w-72 sm:h-72 mx-auto"
+                        width={256} height={256} className="mx-auto h-60 w-60 sm:h-64 sm:w-64"
                       />
                     </div>
                     <p className="text-xs text-slate-600 mt-4 text-center">
@@ -611,7 +661,7 @@ const RenewalForm: React.FC = () => {
                     {(() => {
                       const pa = paymentData?.upiIntent ? new URLSearchParams(paymentData.upiIntent.split('?')[1] || '').get('pa') : null;
                       return pa ? (
-                        <p className="text-xs text-brand-400 mt-2 text-center font-mono font-semibold">UPI ID: {pa}</p>
+                        <p className="mt-2 text-center text-[13.5px] font-semibold tabular-nums text-slate-700">UPI ID: {pa}</p>
                       ) : null;
                     })()}
                   </div>
@@ -624,10 +674,7 @@ const RenewalForm: React.FC = () => {
                   <button
                     onClick={handleOpenUPI}
                     disabled={paymentStatus !== 'created'}
-                    className={`w-full flex items-center justify-center gap-2.5 px-6 py-4 rounded-lg font-bold text-sm transition-colors ${paymentStatus === 'created'
-                      ? 'bg-brand-500 text-brand-contrast hover:bg-brand-hover'
-                      : 'bg-slate-100 text-slate-500 cursor-not-allowed'
-                      }`}
+                    className="site-btn site-btn-primary w-full"
                   >
                     <Smartphone className="w-5 h-5" />
                     Open in UPI App (GPay / PhonePe / Paytm)
@@ -637,7 +684,7 @@ const RenewalForm: React.FC = () => {
 
               {/* Instructions */}
               {formData.paymentMethod === 'online' && (
-                <div className="bg-white rounded-xl border border-slate-200 p-5 mb-2">
+                <div className="mb-1 rounded-[14px] border border-slate-200 p-5">
                   <h4 className="font-bold text-slate-900 text-sm mb-3">Payment Instructions</h4>
                   <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
                     <li><strong className="text-slate-800">Scan QR Code:</strong> Scan with any UPI app to autofill amount and order details.</li>

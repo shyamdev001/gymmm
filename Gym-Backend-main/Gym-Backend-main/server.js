@@ -39,6 +39,7 @@ const receiptRoutes = require('./routes/receiptRoutes');
 const { verifyReceiptHtml } = require('./controllers/receiptController');
 const migrationRoutes = require('./routes/migrationRoutes');
 const attendanceRoutes = require('./routes/attendanceRoutes');
+const notifyRoutes = require('./routes/notifyRoutes');
 const memberRoutes = require('./routes/memberRoutes');
 
 const app = express();
@@ -71,13 +72,6 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" } // Allow cross-origin resource sharing (for PDF downloads etc)
 }));
 
-// Security: Limit requests from same API
-const limiter = rateLimit({
-  max: 1000, // Accommodates 3s live Attendance Desk polling + shared gym Wi-Fi
-  windowMs: 10 * 60 * 1000, // 10 minutes
-  message: 'Too many requests from this IP, please try again in 10 minutes!'
-});
-app.use('/api', limiter); // Apply to /api routes
 
 // CORS: only this gym's own site(s), from env (see config/origins.js). Localhost only in dev.
 const cleanAllowedOrigins = allowedOrigins();
@@ -102,7 +96,7 @@ const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'X-Kiosk-Token'],
   exposedHeaders: ['Content-Range', 'X-Content-Range', 'Content-Disposition'],
   maxAge: 86400,
   preflightContinue: false,
@@ -112,14 +106,62 @@ const corsOptions = {
 // Apply CORS middleware
 app.use(cors(corsOptions));
 
-// Body parser middleware (Limit reduced from 500mb to prevent DoS)
-app.use(express.json({
-  limit: '10mb',
-  // WhatsApp delivery reports are signed over the exact bytes Meta sent: keep them for that route
-  verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/whatsapp/webhook')) req.rawBody = Buffer.from(buf); },
-}));
-app.use(express.urlencoded({ limit: '10mb', extended: true }));
+// Cookies are read before the limiter so a signed-in session can be recognised by its cookie
 app.use(cookieParser());
+
+// Security: Limit requests per client. Placed AFTER CORS so a 429 still carries
+// Access-Control-Allow-Origin (otherwise the browser reports "can't reach server").
+// Signed-in staff and members are keyed by their own session (a whole gym shares one Wi-Fi
+// address); anonymous requests are keyed by utils/clientIp (real address, also behind a signed
+// Netlify forward). The token is only verified here (signature + expiry, no DB) to pick a bucket;
+// the route's own auth still decides access.
+const jwt = require('jsonwebtoken');
+const { clientKey } = require('./utils/clientIp');
+const byClient = { keyGenerator: (req) => clientKey(req), validate: { keyGeneratorIpFallback: false } };
+const sessionSubject = (req) => {
+  if (Object.prototype.hasOwnProperty.call(req, '_rlSubject')) return req._rlSubject;
+  let subject = null;
+  const auth = req.headers.authorization;
+  const token = typeof auth === 'string' && auth.startsWith('Bearer ')
+    ? auth.slice(7)
+    : (req.cookies && (req.cookies.token || req.cookies.memberToken)) || null;
+  if (typeof token === 'string' && token.length < 4096 && process.env.JWT_SECRET) {
+    try {
+      const d = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+      // Only real sessions (not SSE tickets, kiosk/door/pass tokens or renewal links)
+      if (d && d.id && !d.purpose && !d.typ && (d.role === 'admin' || d.role === 'member')) {
+        subject = `${d.role === 'member' ? 'member' : 'staff'}:${String(d.id)}`;
+      }
+    } catch {
+      subject = null; // expired, forged or another secret: treated as anonymous
+    }
+  }
+  Object.defineProperty(req, '_rlSubject', { value: subject, enumerable: false });
+  return subject;
+};
+const tooMany = (req, res) => res.status(429).json({
+  status: 'error',
+  message: 'Too many requests. Please wait a moment and try again.',
+});
+const limiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  // One signed-in device (Attendance Desk polls + live stream reconnects) vs. one anonymous address
+  limit: (req) => (sessionSubject(req) ? 1500 : 1000),
+  keyGenerator: (req) => sessionSubject(req) || `ip:${clientKey(req)}`,
+  validate: { keyGeneratorIpFallback: false },
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: tooMany,
+});
+app.use('/api', limiter); // Apply to /api routes
+
+// Body parsers: small by default (files go through multer, not JSON). Only the member import
+// (up to 2000 spreadsheet rows) needs more; a body already read is not parsed again below.
+// WhatsApp delivery reports are signed over the exact bytes Meta sent: keep them for that route
+const keepRawBody = (req, res, buf) => { if (req.originalUrl.startsWith('/api/whatsapp/webhook')) req.rawBody = Buffer.from(buf); };
+app.use('/api/users/bulk-import', express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '200kb', verify: keepRawBody }));
+app.use(express.urlencoded({ limit: '200kb', extended: true }));
 
 // Security: Data sanitization against NoSQL query injection (Express 5 compatible)
 app.use(sanitizeInput);
@@ -223,11 +265,12 @@ app.use('/api/receipt', receiptRoutes);
 // client's /api/members/download-pdf fallback 404'd anyway — the real path was /api/members/members/...)
 // Public receipt verification HTML
 // Public receipt check: throttled (each lookup scans members), outside the /api limiter
-const verifyLimiter = rateLimit({ max: 30, windowMs: 10 * 60 * 1000, standardHeaders: true, legacyHeaders: false });
+const verifyLimiter = rateLimit({ ...byClient, max: 30, windowMs: 10 * 60 * 1000, standardHeaders: true, legacyHeaders: false });
 app.get('/verify/:receiptNumber', verifyLimiter, verifyReceiptHtml);
 
 // Attendance Routes
 app.use('/api/attendance', attendanceRoutes);
+app.use('/api/notify', notifyRoutes);
 
 // Member App & Portal Routes (PWA)
 app.use('/api/member', memberRoutes);

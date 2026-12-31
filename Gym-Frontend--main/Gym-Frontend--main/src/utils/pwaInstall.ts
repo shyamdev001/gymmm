@@ -1,7 +1,7 @@
 // Detects how (and whether) this browser can install the PWA.
 export const isStandaloneApp = (): boolean =>
   window.matchMedia('(display-mode: standalone)').matches ||
-  window.matchMedia('(display-mode: fullscreen)').matches || // member app uses display: fullscreen
+  window.matchMedia('(display-mode: fullscreen)').matches || // older installs of the member app ran fullscreen
   (navigator as any).standalone === true; // iOS home-screen app
 
 const ua = () => navigator.userAgent;

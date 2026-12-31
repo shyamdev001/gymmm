@@ -5,6 +5,7 @@
  */
 import { API_BASE_URL } from '../../config/urls';
 import { apiFetch } from '../../utils/apiFetch';
+import { cleanIndianPhone } from '../../utils/helpers';
 
 const MARKER = 'member_session';
 
@@ -36,14 +37,18 @@ const post = (path: string, body: unknown, token?: string) =>
 
 const readJson = async (res: Response): Promise<any> => res.json().catch(() => ({}));
 
-export type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
+/** A failure may name the field it is about (the server's 400/401 `field`, e.g. 'newPin'). */
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string; field?: string };
 
-const fail = (data: any, fallback: string): { ok: false; message: string } =>
-  ({ ok: false, message: (data && data.message) || fallback });
+const fail = (data: any, fallback: string): { ok: false; message: string; field?: string } => ({
+  ok: false,
+  message: (data && data.message) || fallback,
+  ...(data && typeof data.field === 'string' ? { field: data.field } : {}),
+});
 
 export const loginMember = async (phone: string, pin: string): Promise<Result<{ token: string; mustChangePin: boolean; member: any }>> => {
   try {
-    const res = await post('/api/member/login', { phone: phone.replace(/\D/g, '').slice(-10), pin });
+    const res = await post('/api/member/login', { phone: cleanIndianPhone(phone), pin: pin.trim() });
     const data = await readJson(res);
     if (!res.ok || !data.token) return fail(data, 'Could not sign in. Please try again.');
     setMarker(true);

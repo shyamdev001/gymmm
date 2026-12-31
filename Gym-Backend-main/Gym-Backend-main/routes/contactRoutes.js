@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+require('../middleware/validId').guardIds(router);
 const {
     submitContactForm,
     getInquiries,

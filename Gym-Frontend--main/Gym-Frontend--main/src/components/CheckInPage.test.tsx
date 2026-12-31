@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json } from '../test/fetchMock';
@@ -8,15 +8,24 @@ import { useGymInfoStore } from '../store/useGymInfoStore';
 vi.mock('../hooks/useBrand', () => ({ useBrand: () => ({ name: 'Ironside Fitness', logoUrl: '' }) }));
 
 const bodies: unknown[] = [];
+const kioskHeadersSeen: (string | null)[] = [];
+// The kiosk's own housekeeping calls (is this screen paired? the live entrance code) are
+// answered here and never take an answer meant for a check-in.
 const serve = (...answers: Response[]) => {
   bodies.length = 0;
+  kioskHeadersSeen.length = 0;
   const queue = [...answers];
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit = {}) => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+    if (String(url).includes('/kiosk/session')) return json({ status: 'success', data: { paired: true } });
+    if (String(url).includes('/kiosk/door-code')) return json({ status: 'error', code: 'FEATURE_OFF' }, 404);
+    kioskHeadersSeen.push(new Headers(init.headers).get('X-Kiosk-Token'));
     if (typeof init.body === 'string') bodies.push(JSON.parse(init.body));
     return (queue.length > 1 ? queue.shift()! : queue[0]).clone();
   }));
 };
-afterEach(() => vi.unstubAllGlobals());
+// Every test below runs on the gym's paired tablet unless it says otherwise
+beforeEach(() => window.localStorage.setItem('gym.kioskToken', 'paired-kiosk-key'));
+afterEach(() => { vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 const member = { name: 'Ravi Kumar', plan: '3months', daysLeft: 23, photo: '' };
 
@@ -185,3 +194,65 @@ describe('check-in kiosk', () => {
     }
   });
 });
+
+describe('kiosk pairing and refusals', () => {
+  test('LOOPHOLE: a screen nobody paired cannot check anyone in; it points members to the app', async () => {
+    window.localStorage.removeItem('gym.kioskToken');
+    serve(json({ status: 'success' }));
+    render(<CheckInPage />);
+    expect(screen.getByRole('heading', { name: /checking in\?/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /open the member app/i })).toHaveAttribute('href', '/member');
+    expect(screen.queryByRole('button', { name: /^check in$/i })).not.toBeInTheDocument();
+    await userEvent.keyboard('4321{Enter}');
+    expect(bodies).toEqual([]); // typing digits sends nothing
+  });
+
+  test('staff pair the tablet with the 6-digit code and the keypad appears', async () => {
+    window.localStorage.removeItem('gym.kioskToken');
+    serve(json({ status: 'success', kioskToken: 'new-kiosk-key' }));
+    render(<CheckInPage />);
+    await userEvent.type(screen.getByLabelText(/pairing code/i), '123456');
+    await userEvent.click(screen.getByRole('button', { name: /set up this screen/i }));
+    expect(await screen.findByRole('button', { name: /^check in$/i })).toBeInTheDocument();
+    expect(bodies).toEqual([{ code: '123456', label: 'Check-in kiosk' }]);
+    expect(window.localStorage.getItem('gym.kioskToken')).toBe('new-kiosk-key');
+  });
+
+  test('a wrong pairing code says how many tries are left', async () => {
+    window.localStorage.removeItem('gym.kioskToken');
+    serve(json({ status: 'error', message: 'That code isn’t right. 4 tries left.' }, 401));
+    render(<CheckInPage />);
+    await userEvent.type(screen.getByLabelText(/pairing code/i), '000000');
+    await userEvent.click(screen.getByRole('button', { name: /set up this screen/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/4 tries left/i);
+  });
+
+  test('every check-in carries the kiosk key', async () => {
+    serve(json({ status: 'success', alreadyCheckedIn: false, message: 'Welcome', user: member }, 201));
+    render(<CheckInPage />);
+    await screen.findByRole('button', { name: /^check in$/i });
+    await userEvent.keyboard('4321{Enter}');
+    await screen.findByRole('status', { name: /checked in/i });
+    expect(kioskHeadersSeen).toEqual(['paired-kiosk-key']);
+  });
+
+  test('if staff signed the kiosks out, the screen goes back to the set-up step', async () => {
+    serve(json({ status: 'error', code: 'KIOSK_NOT_PAIRED', message: 'Not set up' }, 401));
+    render(<CheckInPage />);
+    await screen.findByRole('button', { name: /^check in$/i });
+    await userEvent.keyboard('4321{Enter}');
+    expect(await screen.findByRole('heading', { name: /checking in\?/i })).toBeInTheDocument();
+    expect(window.localStorage.getItem('gym.kioskToken')).toBeNull();
+  });
+
+  test('an ended plan is refused by name and the member is sent to the desk', async () => {
+    serve(json({ status: 'denied', code: 'ENDED', message: 'Your membership ended on 2 Mar 2026. Please renew at the front desk.', user: { name: 'Ravi Kumar' } }, 403));
+    render(<CheckInPage />);
+    await screen.findByRole('button', { name: /^check in$/i });
+    await userEvent.keyboard('4321{Enter}');
+    const box = await screen.findByRole('alert', { name: /can’t check in yet/i });
+    expect(within(box).getByRole('heading')).toHaveTextContent(/ravi kumar, please see the front desk/i);
+    expect(box).toHaveTextContent(/nothing was recorded/i);
+  });
+});
+

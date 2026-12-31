@@ -71,9 +71,8 @@ const writeSent = (day: string, value: Record<string, number>) => {
 /** A guest's shop account is named "Name (Guest)"; the message should just say Name */
 const plainName = (name: string) => name.replace(/\s*\(guest\)\s*$/i, '');
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
-const TOOL = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[3px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
-const SEG = 'relative flex min-h-11 cursor-pointer items-center justify-center rounded-[3px] border px-3 text-[13.5px] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foil';
+const TOOL = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
+const SEG = 'relative flex min-h-10 cursor-pointer items-center justify-center rounded-[8px] px-3 text-[13.5px] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600';
 
 function Segmented<T extends string | number>({ legend, name, value, options, onChange }: {
   legend: string; name: string; value: T; options: Array<[T, string]>; onChange: (v: T) => void;
@@ -82,9 +81,9 @@ function Segmented<T extends string | number>({ legend, name, value, options, on
     <fieldset className="flex min-w-0 items-center gap-3">
       <legend className="sr-only">{legend}</legend>
       <span aria-hidden="true" className="shrink-0 text-[13px] text-slate-500">{legend}</span>
-      <div className="flex gap-1.5">
+      <div className="segmented">
         {options.map(([v, label]) => (
-          <label key={String(v)} className={`${SEG} ${value === v ? 'border-foil bg-slate-200 font-semibold text-slate-900' : 'border-slate-300 text-slate-600 hover:bg-slate-200'}`}>
+          <label key={String(v)} className={`${SEG} ${value === v ? 'bg-white font-semibold text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
             <input type="radio" name={name} checked={value === v} onChange={() => onChange(v)} className="sr-only" />
             {label}
           </label>
@@ -100,6 +99,19 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
   const uid = useId();
   const gym = useBrand().name;
   const [tab, setTab] = useState<Tab>('ending');
+  // Phones: the tab row scrolls sideways; a fade on the right says there is more
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [moreTabs, setMoreTabs] = useState(false);
+  const checkTabsOverflow = useCallback(() => {
+    const el = tabsRef.current;
+    setMoreTabs(Boolean(el && el.scrollLeft + el.clientWidth < el.scrollWidth - 4));
+  }, []);
+  // Counts load later and widen the tabs: check again after each render (no-op when unchanged)
+  useEffect(() => { checkTabsOverflow(); });
+  useEffect(() => {
+    window.addEventListener('resize', checkTabsOverflow);
+    return () => window.removeEventListener('resize', checkTabsOverflow);
+  }, [checkTabsOverflow]);
   const [endingDays, setEndingDays] = useState<3 | 7>(3);
   const [lapsedDays, setLapsedDays] = useState<30 | 0>(30);
   const [awayDays, setAwayDays] = useState<7 | 14>(7);
@@ -171,7 +183,7 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
       // Shop buyers without a membership are kept as guests, and they can owe too
       if (due > 0) {
         dues.push({
-          ...base, rank: -due, status: rupees(due), tone: 'font-mono text-slate-900',
+          ...base, rank: -due, status: rupees(due), tone: 'font-numeral font-semibold tabular-nums text-slate-900',
           message: `Hi ${firstName(plainName(u.name))}, a reminder from ${gym}: ${rupees(due)} is due on your shop account. You can clear it at the front desk on your next visit. – ${gym}`,
         });
       }
@@ -182,7 +194,7 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
       if (left === null) continue;
       const row: Row = {
         ...base, rank: Math.abs(left), status: whenText(left, u.endDate),
-        tone: left < 0 ? 'text-oxblood' : left <= 1 ? 'text-amber-500' : 'text-slate-700',
+        tone: left < 0 ? 'chip chip-bad' : left <= 1 ? 'chip chip-warn' : 'chip chip-mute',
         message: reminderText(u.name, gym, left, u.endDate),
       };
       if (left >= 0 && left <= endingDays) ending.push(row);
@@ -200,7 +212,7 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
       away.push({
         id: String(m._id), name, phone: user?.phone || m.phone, plan: user?.plan || m.plan, photo: user?.photo, user, rank: -m.daysAbsent,
         status: m.lastCheckIn ? `Last in ${m.daysAbsent} days ago` : `No check-in recorded, ${m.daysAbsent} days`,
-        tone: m.daysAbsent >= 14 ? 'text-amber-500' : 'text-slate-700',
+        tone: m.daysAbsent >= 14 ? 'chip chip-warn' : 'chip chip-mute',
         message: m.lastCheckIn
           ? `Hi ${firstName(name)}, we haven't seen you at ${gym} for ${m.daysAbsent} days. Everything all right? Your membership runs until ${dayMonth(endDate)}, so come back in whenever suits you. – ${gym}`
           : `Hi ${firstName(name)}, checking in from ${gym}. Your membership runs until ${dayMonth(endDate)} and we'd love to see you in soon. – ${gym}`,
@@ -249,8 +261,8 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
     const href = waLink(r.phone, r.message);
     const user = r.user;
     return (
-      <li key={key} className={`grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 sm:grid-cols-[2.5rem_minmax(0,1fr)_13rem_auto] ${isDone ? 'opacity-70' : ''}`}>
-        <img src={getPhotoUrl(r.photo || '')} alt="" className="h-10 w-10 rounded-[2px] object-cover" onError={handleImageError} />
+      <li key={key} className={`grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 transition-colors hover:bg-slate-50 sm:grid-cols-[2.5rem_minmax(0,1fr)_13rem_auto] sm:px-5 ${isDone ? 'opacity-70' : ''}`}>
+        <img src={getPhotoUrl(r.photo || '')} alt="" className="h-10 w-10 rounded-full object-cover ring-1 ring-slate-200" onError={handleImageError} />
         <div className="min-w-0">
           {user ? (
             <button type="button" onClick={() => onSelectUser(user)}
@@ -269,7 +281,7 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
             {isDone && <span className="text-slate-500"> · Messaged {timeText(sent[key])}</span>}
           </p>
         </div>
-        <span className={`hidden text-[14px] sm:block ${r.tone}`}>{r.status}</span>
+        <span className="hidden sm:block"><span className={`text-[14px] ${r.tone}`}>{r.status}</span></span>
         <div className="flex items-center justify-end gap-1">
           {href ? (
             <>
@@ -278,7 +290,7 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
               </a>
               <a href={href} target="_blank" rel="noopener noreferrer" data-msg={key} onClick={() => markSent(key, r.name, nextKey)}
                 aria-label={`${isDone ? 'Message again' : 'Message'} ${r.name} on WhatsApp`}
-                className="inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-[3px] border border-slate-300 text-[13.5px] font-semibold text-slate-800 transition-colors hover:border-foil hover:text-slate-900 sm:w-auto sm:px-3">
+                className="btn-outline press inline-flex !min-h-10 h-10 w-10 items-center justify-center gap-1.5 !px-0 text-[13.5px] sm:w-auto sm:!px-3">
                 <MessageCircle size={16} aria-hidden="true" />
                 <span className="hidden sm:inline">{isDone ? 'Again' : 'Message'}</span>
               </a>
@@ -292,7 +304,7 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
   };
 
   return (
-    <div ref={rootRef} className="max-w-5xl space-y-5 pb-12 animate-tabFade">
+    <div ref={rootRef} className="max-w-5xl space-y-5 pb-12 enter">
       <p className="sr-only" aria-live="polite">{moved}</p>
       <header className="space-y-1">
         <h1 tabIndex={-1} className="text-[22px] font-semibold text-slate-900 outline-none">Follow-ups</h1>
@@ -301,18 +313,20 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
         </p>
       </header>
 
-      <div className="no-scrollbar flex gap-5 overflow-x-auto border-b border-slate-200" role="group" aria-label="List">
+      <div className="relative">
+      <div ref={tabsRef} onScroll={checkTabsOverflow} className="desk-tabs" role="group" aria-label="List">
         {TABS.map(([id, label]) => {
           const n = ready(id) ? left(id) : 0;
           return (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setQuery(''); }}
-              className={`-mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b text-[14px] transition-colors focus-visible:-outline-offset-2 ${
-                tab === id ? 'border-foil font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              className="focus-visible:-outline-offset-2">
               {label}
-              {n > 0 && <span className="font-mono text-[12.5px] text-slate-500">{n}</span>}
+              {n > 0 && <span className="chip chip-mute">{n}</span>}
             </button>
           );
         })}
+      </div>
+      {moreTabs && <span aria-hidden="true" data-testid="tabs-more" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-white to-transparent" />}
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -331,17 +345,17 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
       </div>
 
       {load === 'loading' && (
-        <div role="status" className="space-y-3 pt-2">
+        <div role="status" className="desk-card space-y-3 p-4">
           <span className="sr-only">Loading {tab === 'absent' ? 'attendance' : 'members'}…</span>
           {[0, 1, 2, 3].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-12" />)}
         </div>
       )}
 
       {load === 'error' && (
-        <div role="alert" className="border-l-2 border-amber-500 pl-4">
+        <div role="alert" className="desk-card empty">
           <p className="text-[14px] font-semibold text-slate-900">Couldn't load {tab === 'absent' ? 'who has been coming in' : 'members'}.</p>
           <p className="text-[13.5px] text-slate-600">Check the connection, then try again.</p>
-          <button type="button" onClick={tab === 'absent' ? loadAbsent : onRetryUsers} className={`mt-1 inline-flex min-h-11 items-center gap-1.5 text-[13.5px] ${LINK}`}>
+          <button type="button" onClick={tab === 'absent' ? loadAbsent : onRetryUsers} className="btn-outline press mt-3 inline-flex min-h-11 items-center gap-1.5 px-4 text-[14px]">
             <RefreshCw size={14} aria-hidden="true" /> Try again
           </button>
         </div>
@@ -351,25 +365,35 @@ const FollowUpsSection: React.FC<Props> = ({ users, usersState, onRetryUsers, on
         <>
           {todo.length > 0 ? (
             <>
-              <p className="max-w-3xl text-[13px] text-slate-500">
-                Reads like: <q className="text-slate-600">{todo[0].message}</q>
-              </p>
-              <ol aria-label="To message" className="divide-y divide-slate-200 border-t border-foil/50">
+              <div className="desk-card overflow-hidden">
+              <div className="desk-card-head">
+                <h2 className="text-[15px] font-semibold text-slate-900">To message <span className="ml-1 font-numeral text-[13px] font-normal text-slate-500">{todo.length}</span></h2>
+                <p className="mt-0.5 max-w-3xl text-[13px] text-slate-500">Reads like: <q className="text-slate-600">{todo[0].message}</q></p>
+              </div>
+              <ol aria-label="To message" className="divide-y divide-slate-100">
                 {todo.map((r, i) => renderRow(r, false, todo[i + 1] ? `${tab}:${todo[i + 1].id}` : todo[i - 1] ? `${tab}:${todo[i - 1].id}` : null))}
               </ol>
+              </div>
             </>
           ) : (
-            <p className="border-t border-foil/50 pt-4 text-[14px] text-slate-600">
+            <div className="desk-card empty text-[14px] text-slate-600">
               {q && shown.length === 0 ? `Nobody here matches “${query.trim()}”.` : q ? `Nobody left to message matches “${query.trim()}”.` : done.length > 0 ? 'Everyone on this list has been messaged today.' : empty[tab]}
-            </p>
+              {!q && done.length === 0 && tab === 'ending' && endingDays === 3 && (
+                <span className="mt-3 block"><button type="button" onClick={() => setEndingDays(7)} className="btn-outline press min-h-11 px-4 text-[14px]">Look 7 days ahead</button></span>
+              )}
+              {!q && done.length === 0 && tab === 'absent' && awayDays === 14 && (
+                <span className="mt-3 block"><button type="button" onClick={() => setAwayDays(7)} className="btn-outline press min-h-11 px-4 text-[14px]">Show people away 7+ days</button></span>
+              )}
+              {q && <span className="mt-3 block"><button type="button" onClick={() => setQuery('')} className="btn-outline press min-h-11 px-4 text-[14px]">Clear the search</button></span>}
+            </div>
           )}
 
           {done.length > 0 && (
-            <section aria-labelledby={`${uid}-done`} className="pt-2">
-              <h2 id={`${uid}-done`} className="text-[14px] font-semibold text-slate-700">
-                Messaged today <span className="font-mono text-[12.5px] font-normal text-slate-500">{done.length}</span>
+            <section aria-labelledby={`${uid}-done`} className="desk-card overflow-hidden">
+              <h2 id={`${uid}-done`} className="desk-card-head text-[15px] font-semibold text-slate-900">
+                Messaged today <span className="font-numeral text-[13px] font-normal text-slate-500">{done.length}</span>
               </h2>
-              <ol aria-label="Messaged today" className="mt-1 divide-y divide-slate-200">
+              <ol aria-label="Messaged today" className="divide-y divide-slate-100">
                 {done.map((r) => renderRow(r, true, todo[0] ? `${tab}:${todo[0].id}` : null))}
               </ol>
             </section>

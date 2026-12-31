@@ -16,8 +16,8 @@ const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionD
 const FIRST_SHOWN = 5;
 const EARLIEST = '2000-01-01';
 const INPUT = 'input-field h-10 w-full min-w-0 px-3 text-base sm:text-[14px]';
-const LINK = 'min-h-10 font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
-const QUIET = 'min-h-10 text-[13px] text-slate-500 underline decoration-1 underline-offset-4 hover:text-slate-900';
+const LINK = 'min-h-10 rounded-[8px] px-2 font-semibold text-brand-700 hover:bg-brand-500/10';
+const QUIET = 'min-h-10 text-[13px] rounded-[8px] px-2 font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900';
 
 interface Props {
   priceHistory: PriceHistoryEntry[];
@@ -57,18 +57,18 @@ const PriceHistorySection: React.FC<Props> = ({ priceHistory, currentPrices }) =
     : `No prices recorded for ${fmtYmd(lookupDate)}.`;
 
   return (
-    <section className="panel-card" aria-labelledby={`${uid}-h`}>
-      <div className="border-b border-foil/50 px-5 pb-3 pt-5 sm:px-8">
-        <h2 id={`${uid}-h`} className="text-[19px] font-semibold text-slate-900">Price changes</h2>
+    <section className="desk-card overflow-hidden" aria-labelledby={`${uid}-h`}>
+      <div className="desk-card-head">
+        <h2 id={`${uid}-h`} className="text-[15px] font-semibold text-slate-900">Price changes</h2>
         <p className="mt-0.5 max-w-[70ch] text-[13.5px] text-slate-500">
           Every change to plan prices, newest first. A member who joined or renewed before a change was charged the earlier list price.
         </p>
       </div>
 
-      <div className="border-b border-slate-200 px-5 py-4 sm:px-8">
+      <div className="border-b border-slate-200 bg-slate-50/60 px-5 py-4 sm:px-6">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <div className="w-44">
-            <label htmlFor={`${uid}-date`} className="mb-1 block text-[13px] text-slate-600">Prices on a date</label>
+            <label htmlFor={`${uid}-date`} className="desk-label">Prices on a date</label>
             <input ref={dateRef} id={`${uid}-date`} type="date" min={EARLIEST} max={today} value={lookupDate}
               onChange={(e) => setLookupDate(e.target.value)} className={INPUT}
               aria-invalid={lookupDate && lookupDate > today ? true : undefined}
@@ -78,7 +78,7 @@ const PriceHistorySection: React.FC<Props> = ({ priceHistory, currentPrices }) =
             <button type="button" className={QUIET} onClick={() => { setLookupDate(''); dateRef.current?.focus(); }}>Clear</button>
           )}
         </div>
-        <p id={`${uid}-hint`} className={`mt-2 text-[13px] ${lookupDate > today ? 'text-oxblood' : 'text-slate-500'}`}>
+        <p id={`${uid}-hint`} className={`mt-2 text-[13px] ${lookupDate > today ? 'text-rose-600' : 'text-slate-500'}`}>
           {lookupDate > today
             ? 'Pick today or an earlier date.'
             : 'See each plan’s list price on a day, before any offer or discount. Useful when a member asks what they were charged.'}
@@ -88,7 +88,7 @@ const PriceHistorySection: React.FC<Props> = ({ priceHistory, currentPrices }) =
         {lookup && (lookup.plans.length === 0 ? (
           <p className="mt-3 text-[13.5px] text-slate-500">No prices were recorded for {fmtYmd(lookupDate)}.</p>
         ) : (
-          <div className="mt-3 max-w-xl text-[13.5px]">
+          <div className="mt-3 max-w-xl rounded-[12px] border border-slate-200 bg-white p-4 text-[13.5px]">
             <p className="text-slate-600">
               {lookup.unlogged
                 ? 'No price changes are recorded yet, so these are today’s prices.'
@@ -97,7 +97,7 @@ const PriceHistorySection: React.FC<Props> = ({ priceHistory, currentPrices }) =
                   : <>List prices on <span className="text-slate-900">{fmtYmd(lookupDate)}</span>{lookupDate === today ? ' (today)' : ''}</>}
             </p>
             {/* Several changes in a day make several columns: let them scroll sideways on a phone */}
-            <div className="-mx-1 mt-1.5 overflow-x-auto px-1 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-foil"
+            <div className="-mx-1 mt-1.5 overflow-x-auto px-1 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
               tabIndex={lookup.periods.length > 2 ? 0 : undefined}
               role={lookup.periods.length > 2 ? 'region' : undefined}
               aria-label={lookup.periods.length > 2 ? `List prices on ${fmtYmd(lookupDate)}, scrolls sideways` : undefined}>
@@ -122,9 +122,9 @@ const PriceHistorySection: React.FC<Props> = ({ priceHistory, currentPrices }) =
               <tbody>
                 {lookup.plans.map((k) => (
                   <tr key={k}>
-                    <th scope="row" className="sticky left-0 whitespace-nowrap bg-white py-0.5 pr-3 text-left font-normal text-slate-700">{getPlanLabel(k)}</th>
+                    <th scope="row" className="sticky left-0 whitespace-nowrap bg-white py-1 pr-3 text-left font-normal text-slate-700">{getPlanLabel(k)}</th>
                     {lookup.periods.map((p) => (
-                      <td key={p.from ?? 'open'} className="whitespace-nowrap py-0.5 pl-3 text-right font-mono text-slate-900">
+                      <td key={p.from ?? 'open'} className="whitespace-nowrap py-1 pl-3 text-right font-numeral font-semibold tabular-nums text-slate-900">
                         {p.prices[k] !== undefined ? rupees(p.prices[k]) : <span className="text-slate-500">not sold</span>}
                       </td>
                     ))}
@@ -134,22 +134,22 @@ const PriceHistorySection: React.FC<Props> = ({ priceHistory, currentPrices }) =
             </table>
             </div>
             {lookup.partial && (
-              <p className="mt-1.5 text-[12.5px] text-amber-500">An older record is incomplete, so only the plans that changed are known for this date.</p>
+              <p className="mt-1.5 text-[12.5px] text-amber-700">An older record is incomplete, so only the plans that changed are known for this date.</p>
             )}
           </div>
         ))}
       </div>
 
       {entries.length === 0 ? (
-        <p className="px-5 py-6 text-[14px] text-slate-500 sm:px-8">
+        <p className="empty text-[14px]">
           No price changes yet. When you change a price above, it’s logged here with the date and time.
         </p>
       ) : (
-        <div className="px-5 pb-5 sm:px-8">
-          <ol id={`${uid}-list`} className="divide-y divide-slate-200" aria-label="Price changes, newest first">
+        <div className="px-5 pb-5 sm:px-6">
+          <ol id={`${uid}-list`} className="divide-y divide-slate-100" aria-label="Price changes, newest first">
             {visible.map((entry, i) => (
               <li key={entry._id ?? `${entry.changedAt}-${i}`} ref={i === FIRST_SHOWN ? firstHiddenRef : undefined} tabIndex={i === FIRST_SHOWN ? -1 : undefined}
-                className="grid gap-x-6 gap-y-2 py-4 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foil sm:grid-cols-[9.5rem_1fr]">
+                className="grid gap-x-6 gap-y-2 py-4 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:grid-cols-[9.5rem_1fr]">
                 <p className="text-[14px]">
                   <time dateTime={entry.changedAt} className="block text-slate-900">{fmtDate(entry.changedAt)}</time>
                   <span className="text-[12.5px] text-slate-500">{fmtTime(entry.changedAt)}</span>
@@ -167,19 +167,19 @@ const PriceHistorySection: React.FC<Props> = ({ priceHistory, currentPrices }) =
                       return (
                         <tr key={c.plan}>
                           <th scope="row" className="py-0.5 pr-4 text-left align-top font-normal text-slate-700">{getPlanLabel(c.plan)}</th>
-                          <td className="py-0.5 text-right align-top font-mono sm:pr-4">
+                          <td className="py-0.5 text-right align-top font-numeral tabular-nums sm:pr-4">
                             <span className="whitespace-nowrap">
                               {v.kind === 'added' && <span className="text-slate-900">{rupees(v.to)}</span>}
                               {v.kind === 'removed' && <span className="text-slate-500 line-through">{rupees(v.from)}</span>}
                               {(v.kind === 'raised' || v.kind === 'lowered' || v.kind === 'same') && (
-                                <><span className="text-slate-500">{rupees(v.from)}</span><span className="text-slate-500" aria-hidden="true"> → </span><span className="sr-only"> to </span><span className="text-slate-900">{rupees(v.to)}</span></>
+                                <><span className="text-slate-500">{rupees(v.from)}</span><span className="text-slate-500" aria-hidden="true"> → </span><span className="sr-only"> to </span><span className="font-semibold text-slate-900">{rupees(v.to)}</span></>
                               )}
                             </span>
                             {/* On phones the note sits under the price instead of in its own column */}
-                            {note && <span className="block text-[12.5px] text-slate-500 sm:hidden">{note}</span>}
+                            {note && <span className={`mt-0.5 block text-[12.5px] sm:hidden ${v.kind === 'raised' ? 'text-amber-700' : v.kind === 'lowered' ? 'text-emerald-700' : 'text-slate-500'}`}>{note}</span>}
                           </td>
                           <td className="hidden whitespace-nowrap py-0.5 text-right align-top text-[12.5px] text-slate-500 sm:table-cell sm:w-28">
-                            <span className={v.kind === 'raised' || v.kind === 'lowered' ? 'font-mono' : ''}>{note}</span>
+                            {note && <span className={`chip ${v.kind === 'raised' ? 'chip-warn' : v.kind === 'lowered' ? 'chip-ok' : v.kind === 'added' ? 'chip-brand' : 'chip-mute'} tabular-nums`}>{note}</span>}
                           </td>
                         </tr>
                       );

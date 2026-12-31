@@ -25,7 +25,7 @@ interface Props {
   onOpenMember?: (memberId: string) => boolean;
 }
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
+const LINK = 'font-semibold text-brand-700 underline decoration-brand-500/30 decoration-1 underline-offset-4 hover:decoration-brand-500';
 
 /**
  * Receipts print RCP- and MEM- numbers that share the same 8 characters
@@ -65,7 +65,7 @@ const verdictOf = (d: VerifyData) => {
   const ended = status === 'expired' || (status !== 'frozen' && !Number.isNaN(end) && istDay(end) < istDay(Date.now()));
   if (!paid) {
     return {
-      tone: 'text-oxblood', rule: 'border-oxblood',
+      tone: 'text-rose-600', rule: 'border-rose-300',
       title: 'Payment not confirmed',
       body: `This number belongs to ${name}, but their payment hasn't been confirmed. Don't take a receipt as proof of payment until the payment is approved, from their profile or under Renewals.`,
     };
@@ -140,7 +140,7 @@ const ReceiptVerificationSection: React.FC<Props> = ({ onOpenMember }) => {
   const hintId = `${uid}-hint`;
 
   return (
-    <div className="max-w-4xl pb-12 animate-tabFade">
+    <div className="max-w-4xl pb-12 enter">
       <header className="space-y-1">
         <h1 tabIndex={-1} className="text-[22px] font-semibold text-slate-900 outline-none">Verify a receipt</h1>
         <p className="max-w-2xl text-[13.5px] text-slate-500">
@@ -148,8 +148,8 @@ const ReceiptVerificationSection: React.FC<Props> = ({ onOpenMember }) => {
         </p>
       </header>
 
-      <form onSubmit={submit} noValidate className="mt-6 border-t border-foil/50 pt-5">
-        <label htmlFor={`${uid}-q`} className="mb-1 block text-[13px] text-slate-600">Receipt or member number</label>
+      <form onSubmit={submit} noValidate className="desk-card mt-5 p-5">
+        <label htmlFor={`${uid}-q`} className="desk-label">Receipt or member number</label>
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative min-w-0 flex-1 sm:max-w-md">
             <input
@@ -163,7 +163,7 @@ const ReceiptVerificationSection: React.FC<Props> = ({ onOpenMember }) => {
               spellCheck={false}
               aria-invalid={state.kind === 'invalid' || undefined}
               aria-describedby={hintId}
-              className="input-field h-12 w-full min-w-0 px-3 pr-11 font-mono text-[16px] tracking-wide aria-[invalid=true]:border-oxblood"
+              className="input-field h-12 w-full min-w-0 px-3 pr-11 font-mono text-[16px] tracking-wide aria-[invalid=true]:border-rose-500"
             />
             {text && (
               <button type="button" onClick={clear} aria-label="Clear"
@@ -177,7 +177,7 @@ const ReceiptVerificationSection: React.FC<Props> = ({ onOpenMember }) => {
             {busy ? 'Checking…' : 'Check'}
           </button>
         </div>
-        <p id={hintId} aria-live="polite" className={`mt-1.5 text-[13px] ${state.kind === 'invalid' ? 'text-oxblood' : 'text-slate-500'}`}>
+        <p id={hintId} aria-live="polite" className={`mt-1.5 text-[13px] ${state.kind === 'invalid' ? 'text-rose-600' : 'text-slate-500'}`}>
           {state.kind === 'invalid'
             ? 'That isn’t a receipt number. It looks like RCP- followed by 8 characters, using only the digits 0 to 9 and the letters A to F.'
             : 'The RCP- or MEM- number on the receipt both work. Spaces and small letters are fine.'}
@@ -194,7 +194,7 @@ const ReceiptVerificationSection: React.FC<Props> = ({ onOpenMember }) => {
         )}
 
         {state.kind === 'old-slip' && (
-          <section className="border-l-2 border-amber-500 pl-4">
+          <section className="desk-note is-warn">
             <h2 ref={resultRef} tabIndex={-1} aria-describedby={`${uid}-old`} className="text-[18px] font-semibold text-slate-900 outline-none">This is an older counter slip number</h2>
             <p id={`${uid}-old`} className="mt-1 max-w-xl text-[13.5px] text-slate-600">
               Counter slips printed before this update used {state.shown.startsWith('REC') ? 'REC-' : 'a short'} number that this page can't look up.
@@ -204,8 +204,8 @@ const ReceiptVerificationSection: React.FC<Props> = ({ onOpenMember }) => {
         )}
 
         {state.kind === 'missing' && (
-          <section className="border-l-2 border-oxblood pl-4">
-            <h2 ref={resultRef} tabIndex={-1} aria-describedby={`${uid}-missing`} className="text-[18px] font-semibold text-oxblood outline-none">No receipt matches {state.q.shown}</h2>
+          <section className="desk-note is-bad">
+            <h2 ref={resultRef} tabIndex={-1} aria-describedby={`${uid}-missing`} className="text-[18px] font-semibold text-rose-600 outline-none">No receipt matches {state.q.shown}</h2>
             <p id={`${uid}-missing`} className="mt-1 max-w-xl text-[13.5px] text-slate-600">
               Check the number was typed exactly as printed. If it was, this receipt didn't come from this gym's system, or the member was deleted.
             </p>
@@ -213,7 +213,7 @@ const ReceiptVerificationSection: React.FC<Props> = ({ onOpenMember }) => {
         )}
 
         {state.kind === 'error' && (
-          <section className="border-l-2 border-amber-500 pl-4">
+          <section className="desk-note is-warn">
             <h2 ref={resultRef} tabIndex={-1} aria-describedby={`${uid}-err`} className="text-[16px] font-semibold text-slate-900 outline-none">Couldn't check {state.q.shown}</h2>
             <p id={`${uid}-err`} className="mt-1 text-[13.5px] text-slate-600">{state.text}</p>
             <button type="button" onClick={() => check(state.q)} className={`mt-2 min-h-11 text-[13.5px] ${LINK}`}>Try again</button>
@@ -248,8 +248,8 @@ const ReceiptVerificationSection: React.FC<Props> = ({ onOpenMember }) => {
 
               <div className="mt-6 grid gap-x-12 gap-y-6 md:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
                 {/* The record, laid out like the printed slip */}
-                <div className="rounded-[3px] border border-slate-300 bg-white">
-                  <p className="border-b border-foil/50 px-5 py-3 text-[13px] text-slate-500">What the gym's record says</p>
+                <div className="rounded-[10px] border border-slate-300 bg-white">
+                  <p className="border-b border-slate-200 px-5 py-3 text-[13px] text-slate-500">What the gym's record says</p>
                   <dl className="divide-y divide-slate-200 px-5">
                     {rows.filter((row) => row.value).map((row) => (
                       <div key={row.label} className="flex items-baseline justify-between gap-4 py-2.5">

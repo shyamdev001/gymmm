@@ -1,10 +1,10 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import SheetDialog from '../SheetDialog';
 import { refId } from '../../../utils/refs';
 import { uiConfirm } from '../../../store/useDialogStore';
 import { createProduct, updateProduct, Product, ProductCategory } from '../../../utils/storeApi';
+import { FieldError, fileError } from '../../../utils/validate';
 
 interface Props {
   /** null = add a new product */
@@ -17,8 +17,8 @@ interface Props {
 type Form = { name: string; category: string; price: string; discount: string; stockQuantity: string; minStockAlert: string; description: string; status: 'active' | 'inactive' };
 type Errors = Partial<Record<keyof Form, string>>;
 
-const LABEL = 'mb-1.5 block text-[13.5px] font-semibold text-slate-800';
-const ERR = 'mt-1 text-[13px] text-oxblood';
+const LABEL = 'desk-label';
+const ERR = 'desk-error';
 const MONEY = /^\d+(\.\d{1,2})?$/;
 const WHOLE = /^\d+$/;
 
@@ -28,11 +28,13 @@ const validate = (f: Form): Errors => {
   if (!f.category) e.category = 'Pick a category.';
   if (!f.price.trim()) e.price = 'Enter the price.';
   else if (!MONEY.test(f.price.trim()) || Number(f.price) <= 0) e.price = 'Enter a price above ₹0, like 1200 or 1200.50.';
+  else if (Number(f.price) > 1000000) e.price = 'That’s more than ₹10,00,000. Check the number.';
   if (f.discount.trim() && (!MONEY.test(f.discount.trim()) || Number(f.discount) > 100)) e.discount = 'Enter a discount from 0 to 100.';
   if (!f.stockQuantity.trim()) e.stockQuantity = 'Enter how many are in stock.';
   else if (!WHOLE.test(f.stockQuantity.trim())) e.stockQuantity = 'Enter a whole number, like 12.';
   else if (Number(f.stockQuantity) > 100000) e.stockQuantity = 'Stock can be at most 100,000.';
   if (f.minStockAlert.trim() && !WHOLE.test(f.minStockAlert.trim())) e.minStockAlert = 'Enter a whole number, like 5.';
+  else if (Number(f.minStockAlert) > 100000) e.minStockAlert = 'Use 100,000 or less.';
   return e;
 };
 
@@ -75,7 +77,9 @@ const ProductDialog: React.FC<Props> = ({ product, categories, onClose, onSaved 
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setSaveError('Pick a JPG, PNG or WebP photo.'); return; }
+    // Same as the server (routes/storeRoutes.js): JPG, PNG or WebP, up to 5 MB
+    const bad = fileError(file, { types: ['image/jpeg', 'image/png', 'image/webp'], maxBytes: 5 * 1024 * 1024, typeMessage: 'Pick a JPG, PNG or WebP photo.' });
+    if (bad) { setSaveError(bad); return; }
     setSaveError('');
     setImageFile(file);
     setPreview(URL.createObjectURL(file));
@@ -110,7 +114,13 @@ const ProductDialog: React.FC<Props> = ({ product, categories, onClose, onSaved 
       toast.success(product ? 'Product saved.' : `“${numbers.name}” added.`);
       onSaved();
     } catch (err) {
-      setSaveError(err instanceof Error && err.message ? err.message : 'Couldn’t save the product. Try again.');
+      const field = err instanceof FieldError ? err.field as keyof Form | undefined : undefined;
+      if (field && field in form) {
+        setErrors({ [field]: (err as Error).message });
+        document.getElementById(`${id}-${field}`)?.focus();
+      } else {
+        setSaveError(err instanceof Error && err.message ? err.message : 'Couldn’t save the product. Try again.');
+      }
       setSaving(false);
     }
   };
@@ -130,16 +140,16 @@ const ProductDialog: React.FC<Props> = ({ product, categories, onClose, onSaved 
       onRequestClose={close}
       initialFocusRef={nameRef}
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={close} aria-disabled={saving} className="btn-outline min-h-11 px-4 aria-disabled:opacity-60">Cancel</button>
           <button type="submit" form={`${id}-form`} aria-disabled={saving} className="btn-primary min-h-11 px-5 aria-disabled:opacity-60">
-            {saving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />} {saving ? 'Saving…' : product ? 'Save product' : 'Add product'}
+            {saving && <span className="btn-spinner" aria-hidden="true" />} {saving ? 'Saving…' : product ? 'Save product' : 'Add product'}
           </button>
         </div>
       }
     >
       <form id={`${id}-form`} onSubmit={submit} noValidate className="space-y-5">
-        {saveError && <p role="alert" className="border-l-2 border-oxblood pl-3 text-[14px] text-slate-800">{saveError}</p>}
+        {saveError && <p role="alert" className="desk-note is-bad text-[14px] text-slate-800">{saveError}</p>}
         <div>
           <label htmlFor={`${id}-name`} className={LABEL}>Name</label>
           <input ref={nameRef} {...field('name')} className="input-field min-h-11" maxLength={100} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Whey protein 1 kg" />
@@ -160,22 +170,22 @@ const ProductDialog: React.FC<Props> = ({ product, categories, onClose, onSaved 
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label htmlFor={`${id}-price`} className={LABEL}>Price (₹)</label>
-            <input {...field('price')} inputMode="decimal" className="input-field min-h-11 font-mono" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="1200" />
+            <input {...field('price')} inputMode="decimal" className="input-field min-h-11 font-numeral tabular-nums" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="1200" />
             {err('price')}
           </div>
           <div>
             <label htmlFor={`${id}-discount`} className={LABEL}>Discount (%)</label>
-            <input {...field('discount')} inputMode="decimal" className="input-field min-h-11 font-mono" value={form.discount} onChange={(e) => set('discount', e.target.value)} placeholder="0" />
+            <input {...field('discount')} inputMode="decimal" className="input-field min-h-11 font-numeral tabular-nums" value={form.discount} onChange={(e) => set('discount', e.target.value)} placeholder="0" />
             {err('discount') || (finalPrice !== null && <p className="mt-1 text-[13px] text-slate-500">Sells for ₹{finalPrice.toLocaleString('en-IN')}</p>)}
           </div>
           <div>
             <label htmlFor={`${id}-stockQuantity`} className={LABEL}>How many in stock</label>
-            <input {...field('stockQuantity')} inputMode="numeric" className="input-field min-h-11 font-mono" value={form.stockQuantity} onChange={(e) => set('stockQuantity', e.target.value)} placeholder="12" />
+            <input {...field('stockQuantity')} inputMode="numeric" className="input-field min-h-11 font-numeral tabular-nums" value={form.stockQuantity} onChange={(e) => set('stockQuantity', e.target.value)} placeholder="12" />
             {err('stockQuantity')}
           </div>
           <div>
             <label htmlFor={`${id}-minStockAlert`} className={LABEL}>Warn me at</label>
-            <input {...field('minStockAlert')} inputMode="numeric" className="input-field min-h-11 font-mono" value={form.minStockAlert} onChange={(e) => set('minStockAlert', e.target.value)} placeholder="5" />
+            <input {...field('minStockAlert')} inputMode="numeric" className="input-field min-h-11 font-numeral tabular-nums" value={form.minStockAlert} onChange={(e) => set('minStockAlert', e.target.value)} placeholder="5" />
             {err('minStockAlert') || <p className="mt-1 text-[13px] text-slate-500">Marked “running low” at or below this.</p>}
           </div>
         </div>

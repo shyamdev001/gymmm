@@ -211,7 +211,7 @@ describe('store stock', () => {
       guestDetails: { name: 'G', phone: '9000000000' },
       items: [{ product: product._id, productName: 'Whey', quantity: 3, priceAtSale: 2000 }],
       totalAmount: 6000, paidAmount: 0, balanceAmount: 6000,
-      orderStatus: 'pending', paymentStatus: 'unpaid',
+      orderStatus: 'pending', paymentStatus: 'unpaid', paymentMode: 'online',
       createdAt: new Date(Date.now() - 2 * 3600e3),
     });
     // Two independent copies of the service = two server instances, each with its own throttle
@@ -591,7 +591,7 @@ describe('expired store orders', () => {
     await StoreSale.insertMany(Array.from({ length: 60 }, (_, i) => ({
       guestDetails: { name: `G${i}`, phone: `90000${String(i).padStart(5, '0')}` },
       items: [{ product: p._id, productName: 'Gel', quantity: 1, priceAtSale: 50 }],
-      totalAmount: 50, paidAmount: 0, balanceAmount: 50, orderStatus: 'pending', paymentStatus: 'unpaid', createdAt: old,
+      totalAmount: 50, paidAmount: 0, balanceAmount: 50, orderStatus: 'pending', paymentStatus: 'unpaid', paymentMode: 'online', createdAt: old,
     })));
     const { releaseExpiredStoreOrders } = require('../../services/paymentService');
     const released = await releaseExpiredStoreOrders({ force: true });

@@ -149,6 +149,17 @@ export const waLink = (phone: string | undefined | null, text: string): string |
   return d.length === 10 ? `https://wa.me/91${d}?text=${encodeURIComponent(text)}` : null;
 };
 
+/**
+ * "Active" everywhere (dashboard, Reports): a member (not a walk-in guest, not deleted),
+ * not frozen, whose plan hasn't ended (IST days; the end day itself still counts).
+ * Unpaid members are still active here; the dashboard counts them as "unpaid" as well.
+ */
+export const isActiveMember = (u: User, todayYmd: string): boolean => {
+  if (u.isGuest || (u as { isDeleted?: boolean }).isDeleted || u.isFrozen) return false;
+  const d = daysFrom(todayYmd, u.endDate);
+  return d !== null && d >= 0;
+};
+
 export interface BookCounts { members: number; active: number; frozen: number; lapsed: number; unpaid: number }
 
 /**
@@ -162,10 +173,8 @@ export const bookCounts = (users: User[], todayYmd: string): BookCounts => {
     c.members += 1;
     if (u.paymentStatus === 'pending') c.unpaid += 1;
     if (u.isFrozen) { c.frozen += 1; continue; }
-    const d = daysFrom(todayYmd, u.endDate);
-    if (d === null) continue;
-    if (d >= 0) c.active += 1;
-    else c.lapsed += 1;
+    if (isActiveMember(u, todayYmd)) { c.active += 1; continue; }
+    if (daysFrom(todayYmd, u.endDate) !== null) c.lapsed += 1;
   }
   return c;
 };

@@ -4,6 +4,8 @@ import { apiClient } from '../../utils/apiClient';
 import { User } from '../../types/user';
 
 export const MEMBERS_QUERY_KEY = ['members'];
+/** The member list stays fresh this long (mutations invalidate it straight away). */
+export const MEMBERS_STALE_MS = 5 * 60 * 1000;
 export const DASHBOARD_STATS_QUERY_KEY = ['dashboard-stats'];
 
 interface DashboardStats {
@@ -99,6 +101,11 @@ export function useMembersQuery(skipBalances = false) {
       const data = await response.json();
       return data.data?.users || [];
     },
+    // The whole member list is the heaviest admin request: don't refetch it on every tab
+    // switch / window focus. Every member mutation invalidates MEMBERS_QUERY_KEY, and screens
+    // still have their refresh buttons; it refreshes on remount once 5 minutes old.
+    staleTime: MEMBERS_STALE_MS,
+    refetchOnWindowFocus: false,
   });
 }
 

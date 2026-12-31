@@ -71,22 +71,22 @@ const MemberPlansCard: React.FC<Props> = ({ token, onUnauthorized }) => {
     if (plans.length && !plans.some((p) => p.type === tab)) setTab(plans[0].type);
   }, [plans, tab]);
 
-  const heading = <h2 id={`${uid}-h`} className="text-[16px] font-semibold text-slate-900">Your plan from the gym</h2>;
+  const heading = <h2 id={`${uid}-h`} className="m-title">Your plan from the gym</h2>;
 
   if (loading) {
     return (
-      <section aria-labelledby={`${uid}-h`} className="space-y-3">
-        <div className="border-b border-foil/50 pb-2">{heading}</div>
-        <div role="status"><span className="sr-only">Loading your plan…</span><div className="skeleton h-14" aria-hidden="true" /></div>
+      <section aria-labelledby={`${uid}-h`} className="m-card space-y-3">
+        {heading}
+        <div role="status" className="space-y-2"><span className="sr-only">Loading your plan…</span><div className="skeleton h-12" aria-hidden="true" /><div className="skeleton h-12" aria-hidden="true" /></div>
       </section>
     );
   }
 
   if (plans.length === 0) {
     return (
-      <section aria-labelledby={`${uid}-h`} className="space-y-3">
-        <div className="border-b border-foil/50 pb-2">{heading}</div>
-        <p className="text-[14px] text-slate-600">
+      <section aria-labelledby={`${uid}-h`} className="m-card space-y-2">
+        {heading}
+        <p className="text-[14px] text-slate-500">
           {offline ? 'Couldn’t load your plan. Check your internet connection.' : 'No plan yet. Ask your trainer at the front desk to set one up for you.'}
         </p>
       </section>
@@ -112,35 +112,35 @@ const MemberPlansCard: React.FC<Props> = ({ token, onUnauthorized }) => {
   };
 
   return (
-    <section aria-labelledby={`${uid}-h`} className="space-y-4">
-      <div className="flex items-center justify-between gap-3 border-b border-foil/50 pb-2">
+    <section aria-labelledby={`${uid}-h`} className="m-card space-y-4">
+      <div className="m-head">
         {heading}
         {plan.sections.length > 0 && (
-          <button type="button" onClick={handlePdf} aria-disabled={downloading} className="btn-outline min-h-11 shrink-0 px-4 aria-disabled:opacity-60">
+          <button type="button" onClick={handlePdf} aria-disabled={downloading} className="btn-outline press -my-1 min-h-11 shrink-0 px-3.5 aria-disabled:opacity-60">
             {downloading ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Download size={16} aria-hidden="true" />} PDF
           </button>
         )}
       </div>
 
       {types.length > 1 && (
-        <div className="flex gap-2" role="group" aria-label="Which plan">
+        <div className="segmented flex w-full" role="group" aria-label="Which plan">
           {types.map((t) => (
             <button key={t} type="button" aria-pressed={tab === t} onClick={() => { setTab(t); setOpen(null); }}
-              className={`min-h-11 flex-1 rounded-[3px] border text-[14px] ${tab === t ? 'border-foil text-slate-900' : 'border-slate-300 text-slate-600 hover:text-slate-900'}`}>
+              className="min-h-10 flex-1 !text-[14px]">
               {t === 'diet' ? 'Diet' : 'Workout'}
             </button>
           ))}
         </div>
       )}
 
-      {offline && <p className="text-[13px] text-slate-500">You’re offline. This is your saved copy.</p>}
+      {offline && <p className="chip chip-mute">You’re offline. This is your saved copy.</p>}
 
       <div>
         <h3 className="text-[15px] font-semibold text-slate-900">{plan.name}</h3>
         {(plan.goal || plan.summary) && <p className="text-[13.5px] text-slate-600">{[plan.goal, plan.summary].filter(Boolean).join(' · ')}</p>}
         <p className={`mt-0.5 text-[12.5px] ${expired ? 'text-oxblood' : 'text-slate-500'}`}>
-          Given <span className="font-mono">{formatDateDMY(plan.assignedAt)}</span>
-          {plan.validTill ? <> · {expired ? 'ended' : 'good until'} <span className="font-mono">{formatDateDMY(plan.validTill)}</span></> : null}
+          Given <span className="tabular-nums">{formatDateDMY(plan.assignedAt)}</span>
+          {plan.validTill ? <> · {expired ? 'ended' : 'good until'} <span className="tabular-nums">{formatDateDMY(plan.validTill)}</span></> : null}
           {expired ? '. Ask your trainer for a new one.' : ''}
         </p>
       </div>
@@ -148,10 +148,10 @@ const MemberPlansCard: React.FC<Props> = ({ token, onUnauthorized }) => {
       {plan.attachment && (
         <div className="space-y-2">
           {plan.attachment.resourceType === 'image' && (
-            <img src={plan.attachment.url} alt={`${PLAN_LABEL[plan.type]} from your trainer`} loading="lazy" className="max-h-72 w-full rounded-[3px] border border-slate-200 object-contain" />
+            <img src={plan.attachment.url} alt={`${PLAN_LABEL[plan.type]} from your trainer`} loading="lazy" className="max-h-72 w-full rounded-[12px] border border-[rgb(var(--surface-200))] object-contain" />
           )}
           <a href={plan.attachment.url} target="_blank" rel="noopener noreferrer"
-            className="flex min-h-12 items-center gap-3 border-y border-slate-200 py-2 hover:text-slate-900">
+            className="m-quiet flex min-h-12 items-center gap-3 !py-2 hover:border-[rgb(var(--surface-300))]">
             <Paperclip size={16} aria-hidden="true" className="shrink-0 text-slate-500" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] text-slate-900">{plan.attachment.name}</span>
@@ -165,22 +165,22 @@ const MemberPlansCard: React.FC<Props> = ({ token, onUnauthorized }) => {
       )}
 
       {plan.sections.length > 0 && (
-        <div className="divide-y divide-slate-200 border-y border-slate-200">
+        <div className="m-rows -mx-4 border-y border-[rgb(var(--surface-200))]">
           {plan.sections.map((sec, i) => {
             const isOpen = open === i;
             const panelId = `${uid}-sec-${i}`;
             return (
               <div key={i}>
                 <button type="button" aria-expanded={isOpen} aria-controls={panelId} onClick={() => setOpen(isOpen ? null : i)}
-                  className="flex min-h-12 w-full items-center justify-between gap-3 text-left">
-                  <span className="text-[14.5px] text-slate-900">{sec.title}</span>
+                  className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left hover:bg-[rgb(var(--surface-50))]">
+                  <span className="text-[14.5px] font-medium text-slate-900">{sec.title}</span>
                   <span className="flex shrink-0 items-center gap-2">
-                    {sec.time && <span className="font-mono text-[12.5px] text-slate-500">{sec.time}</span>}
+                    {sec.time && <span className="tabular-nums text-[12.5px] text-slate-500">{sec.time}</span>}
                     <ChevronDown size={16} aria-hidden="true" className={`text-slate-500 transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} />
                   </span>
                 </button>
                 {isOpen && (
-                  <div id={panelId} className="pb-3">
+                  <div id={panelId} className="px-4 pb-3">
                     <ul className="space-y-0.5">
                       {sec.items.map((it, k) => {
                         const itemKey = `${plan.type}:${i}:${k}`;
@@ -189,7 +189,7 @@ const MemberPlansCard: React.FC<Props> = ({ token, onUnauthorized }) => {
                           <li key={k}>
                             <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
                               <input type="checkbox" checked={done} onChange={() => toggleCheck(itemKey)}
-                                className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[rgb(var(--brand-500))]" />
+                                className="mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--brand-500))]" />
                               <span className={`text-[14px] ${done ? 'text-slate-500 line-through' : 'text-slate-800'}`}>{it}</span>
                             </label>
                           </li>
@@ -206,7 +206,7 @@ const MemberPlansCard: React.FC<Props> = ({ token, onUnauthorized }) => {
       )}
 
       {plan.notes && (
-        <div className="border-l-2 border-foil pl-4">
+        <div className="m-quiet">
           <h3 className="text-[13.5px] font-semibold text-slate-800">From your trainer</h3>
           <p className="whitespace-pre-line text-[14px] text-slate-700">{plan.notes}</p>
         </div>

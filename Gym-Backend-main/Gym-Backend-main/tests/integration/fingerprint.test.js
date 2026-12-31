@@ -35,6 +35,9 @@ after(stopDb);
 beforeEach(async () => { await clearDb(); clearSettingsCache(); next = { verified: true }; });
 
 const OWNER = { id: 'o', role: 'admin', staffRole: 'owner' };
+const GYM = { latitude: 18.5204, longitude: 73.8567 };
+const AT_GYM = { ...GYM, accuracy: 10 };
+const setGymLocation = () => Settings.create({ gymInfo: { geofence: { enabled: true, ...GYM, radiusMeters: 100 } } });
 const asMember = (u, body = {}) => ({ member: { _id: u._id }, body: { response: { id: 'cred-1' }, ...body } });
 
 const memberWithFingerprint = async () => {
@@ -49,29 +52,32 @@ const startCheckIn = async (u) => {
 
 describe('fingerprint check-in', () => {
   test('a good fingerprint records one visit', async () => {
+    await setGymLocation();
     const u = await memberWithFingerprint();
     await startCheckIn(u);
-    const r = await callController(webauthn.verifyCheckIn, asMember(u));
+    const r = await callController(webauthn.verifyCheckIn, asMember(u, AT_GYM));
     assert.equal(r.statusCode, 201, JSON.stringify(r.body));
     assert.equal(await Attendance.countDocuments({ userId: u._id, method: 'fingerprint' }), 1);
   });
 
   test('two quick taps on one prompt cannot both use it', async () => {
+    await setGymLocation();
     const u = await memberWithFingerprint();
     await startCheckIn(u);
     const [a, b] = await Promise.all([
-      callController(webauthn.verifyCheckIn, asMember(u)),
-      callController(webauthn.verifyCheckIn, asMember(u)),
+      callController(webauthn.verifyCheckIn, asMember(u, AT_GYM)),
+      callController(webauthn.verifyCheckIn, asMember(u, AT_GYM)),
     ]);
     const codes = [a.statusCode, b.statusCode].sort();
     assert.deepEqual(codes, [201, 400], JSON.stringify([a.body, b.body]));
   });
 
   test('a failed check tells the member in plain words, not library internals', async () => {
+    await setGymLocation();
     const u = await memberWithFingerprint();
     await startCheckIn(u);
     next = { throws: 'Unexpected authentication response origin "https://evil.test", expected "http://localhost:5173"' };
-    const r = await callController(webauthn.verifyCheckIn, asMember(u));
+    const r = await callController(webauthn.verifyCheckIn, asMember(u, AT_GYM));
     assert.equal(r.statusCode, 400);
     assert.doesNotMatch(r.body.message, /origin|expected|authentication response/i);
     assert.match(r.body.message, /try again/i);
@@ -90,6 +96,42 @@ describe('fingerprint check-in', () => {
     await startCheckIn(u);
     const near = await callController(webauthn.verifyCheckIn, asMember(u, { latitude: 18.52157, longitude: 73.8567, accuracy: 60 }));
     assert.equal(near.statusCode, 201, JSON.stringify(near.body));
+  });
+
+  test('LOOPHOLE: with no gym location and no live door code, a fingerprint from home is refused', async () => {
+    const u = await memberWithFingerprint();
+    await startCheckIn(u);
+    const r = await callController(webauthn.verifyCheckIn, asMember(u));
+    assert.equal(r.statusCode, 403);
+    assert.equal(r.body.code, 'GYM_LOCATION_NOT_SET');
+    assert.equal(await Attendance.countDocuments({}), 0);
+  });
+
+  test('with no gym location, a live door code from the kiosk screen is enough', async () => {
+    const guard = require('../../services/checkinGuard');
+    const u = await memberWithFingerprint();
+    await startCheckIn(u);
+    const door = guard.issueDoorCode({ v: 1, kid: 'k1' }).code;
+    const r = await callController(webauthn.verifyCheckIn, asMember(u, { doorCode: door }));
+    assert.equal(r.statusCode, 201, JSON.stringify(r.body));
+  });
+
+  test('LOOPHOLE: gym location on, but no location sent, is refused', async () => {
+    await setGymLocation();
+    const u = await memberWithFingerprint();
+    await startCheckIn(u);
+    const r = await callController(webauthn.verifyCheckIn, asMember(u));
+    assert.equal(r.statusCode, 400);
+    assert.equal(r.body.code, 'LOCATION_NEEDED');
+  });
+
+  test('LOOPHOLE: an ended membership cannot fingerprint itself in', async () => {
+    await setGymLocation();
+    const u = await memberWithFingerprint();
+    await User.updateOne({ _id: u._id }, { $set: { endDate: new Date(Date.now() - 3 * 864e5) } });
+    const r = await callController(webauthn.getCheckInOptions, asMember(u));
+    assert.equal(r.statusCode, 403);
+    assert.equal(r.body.code, 'ENDED');
   });
 
   test('staff can see whether a member has fingerprint check-in set up, and the owner can reset it', async () => {

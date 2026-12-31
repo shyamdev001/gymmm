@@ -106,10 +106,10 @@ const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({ user, onClose
       onRequestClose={onClose}
       initialFocusRef={entry ? printBtn : undefined}
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} className="btn-outline min-h-11 px-4">Close</button>
           {entry && (
-            <button ref={printBtn} type="button" onClick={print} className="btn-primary min-h-11 px-5">
+            <button ref={printBtn} type="button" onClick={print} className="btn-primary press inline-flex min-h-11 items-center gap-2 px-5">
               <Printer size={16} aria-hidden="true" /> Print
             </button>
           )}
@@ -117,13 +117,15 @@ const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({ user, onClose
       }
     >
       {!entry ? (
-        <p className="border-l-2 border-amber-500 pl-3 text-[14px] text-slate-800">
+        <p className="desk-note is-warn text-[14px] text-slate-800">
           There is no payment on record for {user.name}, so there is nothing to print. Record the payment on their page first.
         </p>
       ) : (
-        <div className="flex justify-center rounded-[3px] bg-slate-200 py-4">
+        <div className="space-y-2">
+        <p className="desk-help !mt-0">This is how the slip prints. Check the printer is on and set to 80mm paper.</p>
+        <div className="flex justify-center rounded-[12px] border border-slate-200 bg-slate-100 py-5">
           <style>{SLIP_CSS}</style>
-          <div ref={printRef} id="thermal-receipt-content" className="shadow-sm">
+          <div ref={printRef} id="thermal-receipt-content" className="shadow-[0_1px_2px_rgb(0_0_0/.06),0_8px_24px_-8px_rgb(0_0_0/.18)]">
             <div className="rs-head">
               <p className="rs-name">{brand.name}</p>
               {brand.address && <p className="rs-small">{brand.address}</p>}
@@ -158,6 +160,7 @@ const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({ user, onClose
               <p>{brand.name}</p>
             </div>
           </div>
+        </div>
         </div>
       )}
     </SheetDialog>

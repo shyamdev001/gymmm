@@ -1,38 +1,37 @@
 import { useSEO } from '../hooks/useSEO';
 import React, { useState, useEffect } from 'react';
 import { isStandaloneApp, getInstallSteps, isIOS, openIOSInstallGuide } from '../utils/pwaInstall';
-import { Reflective, WovenTab } from './kit/Kit';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { notifyInstallAccepted } from './InstallProgressOverlay';
 import { API_BASE_URL } from '../config/urls';
 import { useAuthStore } from '../store/useAuthStore';
 import { apiFetch } from '../utils/apiFetch';
+import { emailError, isEmail } from '../utils/validate';
 import { useBrand, splitBrandWords, Brand } from '../hooks/useBrand';
 
 interface AdminLoginProps {
   onLogin: () => void;
 }
 
-const INPUT_CLASS =
-  'w-full h-12 rounded-[3px] border border-slate-300 bg-transparent px-4 text-[15px] text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus:border-foil focus:outline-none transition-colors duration-150';
+const INPUT_CLASS = 'input-field h-11 w-full text-[15px]';
 
 const PRIMARY_BUTTON_CLASS =
-  'w-full h-12 bg-brand-500 hover:bg-brand-hover text-brand-contrast font-bold text-[15px] rounded-[6px] shadow-[inset_0_-2px_0_rgb(0_0_0/.2)] active:translate-y-px active:shadow-none transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed';
+  'btn-primary press h-11 w-full justify-center text-[15px] disabled:cursor-not-allowed disabled:opacity-50';
 
-const LINK_CLASS = 'text-[13px] font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900 transition-colors';
+const LINK_CLASS = 'st-link text-[13px]';
 
 function BrandLockup({ brand, brandA, brandB }: { brand: Brand; brandA: string; brandB: string }) {
   return (
-    <Link to="/" className="inline-flex items-center gap-3 rounded-[2px] focus:outline-none invisible">
+    <Link to="/" className="inline-flex min-h-11 items-center gap-2.5 rounded-lg">
       {brand.logoUrl ? (
-        <img src={brand.logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-[3px] border border-[rgb(var(--ink)/.2)] bg-[rgb(var(--paper-hi))] object-contain p-1" />
+        <img src={brand.logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-lg border border-[rgb(var(--surface-200))] bg-[rgb(var(--paper-hi))] object-contain p-1" />
       ) : (
-        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] bg-brand-500 text-[16px] font-semibold text-brand-contrast">
+        <span aria-hidden="true" className="st-gym-mark !h-9 !w-9">
           {(brand.name || 'G').charAt(0).toUpperCase()}
         </span>
       )}
-      <span className="text-[17px] font-semibold text-slate-900">{brand.name || `${brandA} ${brandB}`.trim()}</span>
+      <span className="text-[16px] font-semibold text-[rgb(var(--ink))]">{brand.name || `${brandA} ${brandB}`.trim()}</span>
     </Link>
   );
 }
@@ -61,6 +60,15 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
   const [view, setView] = useState<'login' | 'forgot' | 'verify'>('login');
   const [forgotEmail, setForgotEmail] = useState('');
   const [otp, setOtp] = useState('');
+  // Inline messages next to the field they are about
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<'email' | 'password' | 'forgotEmail' | 'otp', string>>>({});
+  const clearField = (k: keyof typeof fieldErrors) => setFieldErrors((f) => (f[k] ? { ...f, [k]: undefined } : f));
+  const fieldA11y = (k: keyof typeof fieldErrors, inputId: string) => ({
+    'aria-invalid': fieldErrors[k] ? (true as const) : undefined,
+    'aria-describedby': fieldErrors[k] ? `${inputId}-err` : undefined,
+  });
+  const fieldMsg = (k: keyof typeof fieldErrors, inputId: string) =>
+    fieldErrors[k] ? <p id={`${inputId}-err`} className="mt-1 text-[13px] text-[rgb(var(--c-red-600))]">{fieldErrors[k]}</p> : null;
 
   const { login: storeLogin } = useAuthStore();
 
@@ -95,6 +103,7 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
 
   const switchView = (nextView: 'login' | 'forgot' | 'verify') => {
     setError('');
+    setFieldErrors({});
     setView(nextView);
   };
 
@@ -115,7 +124,7 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
         () => (
           <div className="text-sm">
             <p className="font-bold text-brand-700 mb-1">Admin App: {title}</p>
-            <p className="text-slate-600">{steps}</p>
+            <p className="text-[rgb(var(--surface-600))]">{steps}</p>
           </div>
         ),
         { duration: 9000 }
@@ -125,7 +134,18 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setError('');
+    const email = credentials.email.trim();
+    const bad = {
+      email: !email ? 'Enter your email.' : !isEmail(email) ? 'Enter a valid email, like you@yourgym.com.' : undefined,
+      password: credentials.password ? undefined : 'Enter your password.',
+    };
+    setFieldErrors(bad);
+    if (bad.email || bad.password) {
+      document.getElementById(bad.email ? 'admin-email' : 'admin-password')?.focus();
+      return;
+    }
     setIsLoading(true);
 
     try {
@@ -135,7 +155,7 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
         // and every reload signs staff out (the token itself is only kept in memory)
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(credentials),
+        body: JSON.stringify({ email, password: credentials.password }),
       });
 
       const data = await response.json();
@@ -156,7 +176,8 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
         );
       }
 
-      toast.success('Welcome back, Admin!');
+      const firstName = String(data.staff?.name || '').trim().split(/\s+/)[0];
+      toast.success(firstName ? `Welcome back, ${firstName}!` : 'Welcome back!');
       onLogin();
       navigate(redirectTo, { replace: true });
     } catch (err: any) {
@@ -169,12 +190,22 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+    const email = forgotEmail.trim();
+    const bad = emailError(email);
+    setFieldErrors(bad ? { forgotEmail: bad } : {});
+    if (bad) {
+      // "Send a new code" on the code screen: the address came from the step before
+      if (view === 'forgot') document.getElementById('admin-forgot-email')?.focus();
+      else toast.error(bad);
+      return;
+    }
     setIsLoading(true);
     try {
       const res = await apiFetch(`${API_BASE_URL}/api/auth/forgot-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: forgotEmail }),
+        body: JSON.stringify({ email }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || 'Failed to send OTP');
@@ -190,12 +221,19 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
 
   const handleVerifyOTP = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+    if (!/^\d{6}$/.test(otp)) {
+      setFieldErrors({ otp: 'Enter the six-digit code from the email.' });
+      document.getElementById('admin-otp')?.focus();
+      return;
+    }
+    setFieldErrors({});
     setIsLoading(true);
     try {
       const res = await apiFetch(`${API_BASE_URL}/api/auth/verify-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: forgotEmail, otp }),
+        body: JSON.stringify({ email: forgotEmail.trim(), otp }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Invalid OTP');
@@ -220,72 +258,53 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
       : `We sent a six-digit code to ${forgotEmail}.`;
 
   return (
-    <div className="grid w-full flex-1 bg-[rgb(var(--paper))] text-slate-900 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      {/* The cover: the gym's dye panel, its name heat-printed big, seamed to the form by a reflective strip */}
-      <div className="dye relative hidden flex-col justify-between overflow-hidden p-12 lg:flex">
-        <span aria-hidden="true" className="seam-v stitch-on-dye absolute bottom-8 right-4 top-8" style={{ ['--thread' as string]: 'rgb(var(--brand-contrast) / .5)' }} />
-        <div className="flex items-center gap-3">
-          {brand.logoUrl ? (
-            <img src={brand.logoUrl} alt="" className="h-14 w-14 rounded-[4px] bg-white object-contain p-2" />
-          ) : null}
-          <WovenTab tone="white">Staff entrance</WovenTab>
-        </div>
-        <div className="relative">
-          <p className="font-display max-w-[10ch] text-[clamp(64px,7vw,120px)] !font-[580] leading-[.88] [font-stretch:72%] [overflow-wrap:anywhere]">{brand.name}</p>
-          {(brand.address || brand.city) && (
-            <p className="mt-6 max-w-[40ch] text-[15px] text-brand-contrast/80">{brand.address || brand.city}</p>
-          )}
-        </div>
-        <Reflective wide arrive className="absolute inset-x-0 bottom-0" />
+    <div className="flex w-full flex-1 flex-col bg-[rgb(var(--surface-50))] text-[rgb(var(--ink))]">
+      <div className="mx-auto flex w-full max-w-[1100px] items-center justify-between gap-4 px-5 pt-5 sm:px-8 sm:pt-6">
+        <BrandLockup brand={brand} brandA={brandA} brandB={brandB} />
+        <Link to="/" className="st-link min-h-11 items-center text-[13.5px] !font-medium !text-[rgb(var(--surface-600))] hover:!text-[rgb(var(--ink))]">
+          Back to website
+        </Link>
       </div>
 
-      <div className="knit flex flex-col justify-between p-6 sm:p-10 xl:p-12">
-        {/* phones: a short dye band carries the gym's name, signed by the strip */}
-        <div className="dye -mx-6 -mt-6 mb-6 px-6 pb-6 pt-5 sm:-mx-10 sm:-mt-10 sm:px-10 lg:hidden">
-          <span className="woven-tab">Staff entrance</span>
-          <p className="font-display mt-4 text-[clamp(44px,13vw,72px)] !font-[580] leading-[.9] [font-stretch:72%] [overflow-wrap:anywhere]">{brand.name}</p>
-        </div>
-        <span aria-hidden="true" className="reflective wide reflect-in -mx-6 -mt-6 mb-6 sm:-mx-10 sm:-mt-6 lg:hidden" />
-        <div className="flex min-h-[36px] items-center justify-between gap-4">
-          <BrandLockup brand={brand} brandA={brandA} brandB={brandB} />
-          <Link to="/" className="text-[13px] text-slate-500 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-slate-900 hover:decoration-slate-500">
-            Back to website
-          </Link>
-        </div>
-
-        <div className="stitch mx-auto my-auto w-full max-w-[420px] rounded-[6px] border border-slate-200 bg-white px-7 py-9 sm:px-9">
-          <h1 className="headline text-slate-900">{heading}</h1>
-          <p className="mt-2 text-[14px] leading-relaxed text-slate-500">{subline}</p>
-          <span className="seam mb-8 mt-6 block w-full" aria-hidden="true" />
+      <div className="flex flex-1 items-center justify-center px-4 py-8 sm:py-12">
+        <div className="st-login-card w-full max-w-[400px] px-6 py-7 sm:px-8 sm:py-9">
+          <h1 className="text-[24px] font-bold leading-tight tracking-tight">{heading}</h1>
+          <p className="mb-6 mt-1.5 text-[14px] leading-relaxed text-[rgb(var(--surface-500))]">{subline}</p>
 
           {view === 'login' && (
-            <form onSubmit={handleLogin} className="space-y-5">
+            <form onSubmit={handleLogin} noValidate className="space-y-5">
               {error && (
-                <p role="alert" className="border-l-2 border-oxblood py-1 pl-3 text-[13.5px] text-oxblood">
+                <p role="alert" className="st-note is-bad">
                   {error}
                 </p>
               )}
 
               <div>
-                <label htmlFor="admin-email" className="mb-1.5 block text-[13px] font-semibold text-slate-700">Email</label>
+                <label htmlFor="admin-email" className="mb-1.5 block text-[13px] font-semibold text-[rgb(var(--surface-700))]">Email</label>
                 <input
                   id="admin-email"
                   type="email"
                   required
                   autoComplete="email"
+                  inputMode="email"
+                  maxLength={120}
+                  spellCheck={false}
                   placeholder="you@yourgym.com"
                   className={INPUT_CLASS}
                   value={credentials.email}
+                  {...fieldA11y('email', 'admin-email')}
                   onChange={(e) => {
                     if (error) setError('');
+                    clearField('email');
                     setCredentials({ ...credentials, email: e.target.value });
                   }}
                 />
+                {fieldMsg('email', 'admin-email')}
               </div>
 
               <div>
                 <div className="mb-1.5 flex items-baseline justify-between">
-                  <label htmlFor="admin-password" className="block text-[13px] font-semibold text-slate-700">Password</label>
+                  <label htmlFor="admin-password" className="block text-[13px] font-semibold text-[rgb(var(--surface-700))]">Password</label>
                   <button type="button" onClick={() => switchView('forgot')} className={LINK_CLASS}>
                     Forgot it?
                   </button>
@@ -296,10 +315,13 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
                     type={showPassword ? 'text' : 'password'}
                     required
                     autoComplete="current-password"
+                    maxLength={128}
                     className={`${INPUT_CLASS} pr-16`}
                     value={credentials.password}
+                    {...fieldA11y('password', 'admin-password')}
                     onChange={(e) => {
                       if (error) setError('');
+                      clearField('password');
                       setCredentials({ ...credentials, password: e.target.value });
                     }}
                   />
@@ -308,11 +330,12 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     aria-pressed={showPassword}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[3px] px-2 py-1 text-[13px] text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-[13px] text-[rgb(var(--surface-500))] transition-colors hover:bg-[rgb(var(--surface-100))] hover:text-[rgb(var(--ink))]"
                   >
                     {showPassword ? 'Hide' : 'Show'}
                   </button>
                 </div>
+                {fieldMsg('password', 'admin-password')}
               </div>
 
               <button type="submit" disabled={isLoading} className={PRIMARY_BUTTON_CLASS}>
@@ -322,32 +345,37 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
           )}
 
           {view === 'forgot' && (
-            <form onSubmit={handleForgotPassword} className="space-y-5">
+            <form onSubmit={handleForgotPassword} noValidate className="space-y-5">
               <div>
-                <label htmlFor="admin-forgot-email" className="mb-1.5 block text-[13px] font-semibold text-slate-700">Email on your staff account</label>
+                <label htmlFor="admin-forgot-email" className="mb-1.5 block text-[13px] font-semibold text-[rgb(var(--surface-700))]">Email on your staff account</label>
                 <input
                   id="admin-forgot-email"
                   type="email"
                   required
                   autoComplete="email"
+                  inputMode="email"
+                  maxLength={120}
+                  spellCheck={false}
                   className={INPUT_CLASS}
                   value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
+                  {...fieldA11y('forgotEmail', 'admin-forgot-email')}
+                  onChange={(e) => { setForgotEmail(e.target.value); clearField('forgotEmail'); }}
                 />
+                {fieldMsg('forgotEmail', 'admin-forgot-email')}
               </div>
               <button type="submit" disabled={isLoading} className={PRIMARY_BUTTON_CLASS}>
                 {isLoading ? 'Sending…' : 'Email me a code'}
               </button>
-              <button type="button" onClick={() => switchView('login')} className="w-full py-1 text-center text-[13px] text-slate-500 transition-colors hover:text-slate-900">
+              <button type="button" onClick={() => switchView('login')} className="w-full py-1 text-center text-[13px] text-[rgb(var(--surface-500))] transition-colors hover:text-[rgb(var(--ink))]">
                 Back to sign in
               </button>
             </form>
           )}
 
           {view === 'verify' && (
-            <form onSubmit={handleVerifyOTP} className="space-y-5">
+            <form onSubmit={handleVerifyOTP} noValidate className="space-y-5">
               <div>
-                <label htmlFor="admin-otp" className="mb-1.5 block text-[13px] font-semibold text-slate-700">Six-digit code</label>
+                <label htmlFor="admin-otp" className="mb-1.5 block text-[13px] font-semibold text-[rgb(var(--surface-700))]">Six-digit code</label>
                 <input
                   id="admin-otp"
                   type="text"
@@ -355,16 +383,18 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
                   autoComplete="one-time-code"
                   required
                   maxLength={6}
-                  className={`${INPUT_CLASS} h-14 text-center font-mono text-2xl tracking-[0.35em]`}
+                  className={`${INPUT_CLASS} h-14 text-center st-num text-2xl tracking-[0.35em]`}
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                  {...fieldA11y('otp', 'admin-otp')}
+                  onChange={(e) => { setOtp(e.target.value.replace(/[^0-9]/g, '').slice(0, 6)); clearField('otp'); }}
                 />
+                {fieldMsg('otp', 'admin-otp')}
               </div>
               <button type="submit" disabled={isLoading || otp.length < 6} className={PRIMARY_BUTTON_CLASS}>
                 {isLoading ? 'Checking…' : 'Continue'}
               </button>
               <div className="flex items-center justify-between pt-1">
-                <button type="button" onClick={() => switchView('login')} className="text-[13px] text-slate-500 transition-colors hover:text-slate-900">
+                <button type="button" onClick={() => switchView('login')} className="text-[13px] text-[rgb(var(--surface-500))] transition-colors hover:text-[rgb(var(--ink))]">
                   Cancel
                 </button>
                 <button type="button" onClick={handleForgotPassword} disabled={isLoading} className={LINK_CLASS}>
@@ -375,16 +405,18 @@ const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
           )}
 
           {!isStandalone && (
-            <button type="button" onClick={handleInstallAdminApp} className={`${LINK_CLASS} mt-10 block`}>
-              Install the staff app on this device
-            </button>
+            <div className="mt-6 border-t border-[rgb(var(--surface-200))] pt-4">
+              <button type="button" onClick={handleInstallAdminApp} className={LINK_CLASS}>
+                Install the staff app on this device
+              </button>
+            </div>
           )}
         </div>
+      </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-5 text-xs text-slate-500">
-          <span>© {new Date().getFullYear()} {brand.name}</span>
-          {(brand.phone || brand.email) && <span className="truncate font-mono">{brand.phone ? `+91 ${brand.phone}` : brand.email}</span>}
-        </div>
+      <div className="mx-auto flex w-full max-w-[1100px] flex-wrap items-center justify-between gap-2 px-5 pb-5 text-[12.5px] text-[rgb(var(--surface-500))] sm:px-8">
+        <span>© {new Date().getFullYear()} {brand.name}</span>
+        {(brand.phone || brand.email) && <span className="st-num truncate">{brand.phone ? `+91 ${brand.phone}` : brand.email}</span>}
       </div>
     </div>
   );

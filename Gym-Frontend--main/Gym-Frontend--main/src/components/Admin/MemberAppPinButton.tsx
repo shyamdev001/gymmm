@@ -71,17 +71,17 @@ const MemberAppPinButton = ({ memberId, memberName, phone }: Props) => {
         ref={openerRef}
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex min-h-10 items-center gap-1.5 font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900"
+        className="inline-flex min-h-10 items-center gap-1.5 rounded-[8px] px-2 font-semibold text-brand-700 hover:bg-brand-500/10"
       >
         <KeyRound size={14} aria-hidden="true" /> Member app PIN
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/70 p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full max-w-sm rounded-[3px] border border-slate-300 bg-white p-6 shadow-xl">
+        <div className="desk-backdrop fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="desk-modal w-full max-w-sm p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6">
             <div className="flex items-start justify-between gap-3">
-              <h2 id={titleId} className="text-base font-bold text-slate-900">Member app PIN</h2>
-              <button type="button" onClick={close} disabled={busy} aria-label="Close" className="p-1 text-slate-500 hover:text-slate-700 disabled:opacity-40"><X size={18} /></button>
+              <h2 id={titleId} className="text-[17px] font-semibold text-slate-900">Member app PIN</h2>
+              <button type="button" onClick={close} disabled={busy} aria-label="Close" className="-mr-2 -mt-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"><X size={18} aria-hidden="true" /></button>
             </div>
 
             {!tenDigits ? (
@@ -89,16 +89,16 @@ const MemberAppPinButton = ({ memberId, memberName, phone }: Props) => {
             ) : pin ? (
               <>
                 <p className="mt-3 text-sm text-slate-600">Give this PIN to {firstName}. It is shown only once.</p>
-                <p className="my-4 text-center font-mono text-4xl font-bold tracking-[0.3em] text-slate-900">{pin}</p>
+                <p className="my-4 rounded-[12px] bg-slate-50 py-4 text-center font-numeral text-4xl font-bold tracking-[0.3em] text-slate-900">{pin}</p>
                 <a
                   href={`https://wa.me/91${tenDigits}?text=${encodeURIComponent(message)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-primary w-full justify-center py-3 text-sm"
+                  className="btn-primary inline-flex min-h-11 w-full items-center justify-center gap-2 text-sm"
                 >
                   <MessageCircle size={16} /> Send on WhatsApp
                 </a>
-                <button type="button" onClick={close} className="mt-2 w-full py-2 text-sm font-semibold text-slate-600">Done</button>
+                <button type="button" onClick={close} className="btn-outline mt-2 min-h-11 w-full text-sm">Done</button>
               </>
             ) : (
               <>
@@ -106,11 +106,11 @@ const MemberAppPinButton = ({ memberId, memberName, phone }: Props) => {
                   Create a one-time PIN for {memberName}? Their current PIN and any signed-in phones stop working.
                   They choose their own PIN after signing in.
                 </p>
-                {error && <p role="alert" className="mt-3 text-sm text-oxblood">{error}</p>}
-                <div className="mt-5 flex gap-2">
-                  <button type="button" onClick={close} disabled={busy} className="btn-outline flex-1 justify-center py-2.5 text-sm disabled:opacity-50">Cancel</button>
-                  <button ref={firstActionRef} type="button" onClick={create} disabled={busy} className="btn-primary flex-1 justify-center py-2.5 text-sm disabled:opacity-60">
-                    {busy ? 'Creating…' : 'Create PIN'}
+                {error && <p role="alert" className="desk-note is-bad mt-3 text-sm">{error}</p>}
+                <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
+                  <button type="button" onClick={close} disabled={busy} className="btn-outline min-h-11 flex-1 justify-center text-sm disabled:opacity-50">Cancel</button>
+                  <button ref={firstActionRef} type="button" onClick={create} disabled={busy} className="btn-primary inline-flex min-h-11 flex-1 items-center justify-center gap-2 text-sm disabled:opacity-70">
+                    {busy && <span className="btn-spinner" aria-hidden="true" />}{busy ? 'Creating…' : 'Create PIN'}
                   </button>
                 </div>
               </>

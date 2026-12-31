@@ -34,7 +34,7 @@ const AssignTrainer: React.FC<{ userId: string; current?: string | null; onChang
     <section aria-labelledby="trainerH" className="flex flex-wrap items-center justify-between gap-3 border-y border-slate-300 py-3">
       <label id="trainerH" htmlFor={`trainer-${userId}`} className="text-[15px] font-semibold text-slate-900">Personal trainer</label>
       <select id={`trainer-${userId}`} value={value} disabled={saving} onChange={(e) => change(e.target.value)}
-        className="h-10 min-w-[12rem] rounded-[3px] border border-slate-300 bg-transparent px-3 text-[14px] text-slate-900 focus:border-foil focus:outline-none disabled:opacity-50">
+        className="h-10 min-w-[12rem] rounded-[10px] border border-slate-300 bg-transparent px-3 text-[14px] text-slate-900 focus:border-brand-600 focus:outline-none disabled:opacity-50">
         <option value="">None</option>
         {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
       </select>

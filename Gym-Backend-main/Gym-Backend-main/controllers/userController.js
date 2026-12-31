@@ -1,5 +1,27 @@
+const { badInput } = require('../utils/badInput');
+const v = require('../utils/validate');
+const DAY = 24 * 60 * 60 * 1000;
+// Membership dates set by hand: not before 2000, and not years ahead (a typo like 20266)
+const MEMBERSHIP_MIN = new Date('2000-01-01T00:00:00Z');
+const membershipDate = (value, field, label) => v.date(value, field, {
+  label, min: MEMBERSHIP_MIN, max: new Date(Date.now() + 5 * 366 * DAY),
+  rangeMessage: `${label} must be between the year 2000 and 5 years from today.`
+});
 const { DEFAULT_MEMBER_PHOTO } = require('../config/urls');
 const { istStartOfToday, istStartOfDay, istDaysLeft, computeSubscriptionStatus, istDaysBetween } = require('../utils/formatters');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Is this start date within [from - back days, from + ahead days] (IST days)? A start date
+ * moves the whole membership: a far-future one turns a 1-month payment into a pass that
+ * looks valid for years, so the public form and staff without money rights are kept close
+ * to today.
+ */
+const startDateWithin = (date, { from = new Date(), back = 0, ahead = 30 } = {}) => {
+  const d = istStartOfDay(new Date(date)).getTime();
+  const base = istStartOfDay(new Date(from)).getTime();
+  return d >= base - back * DAY_MS && d <= base + ahead * DAY_MS;
+};
 const User = require('../models/User');
 const Attendance = require('../models/Attendance');
 const StoreSale = require('../models/StoreSale');
@@ -16,6 +38,7 @@ const { sendWhatsAppText, formatPhoneE164 } = require('../services/whatsappServi
 const { getBackendUrl, getFrontendUrl, getAssetUrl } = require('../config/urls');
 const { isAllowedOrigin, toOrigin } = require('../config/origins');
 const logger = require('../utils/logger');
+const { actorOf } = require('../utils/actor');
 /** What the reminder screen shows: what went out, and why anything didn't */
 const reminderMessage = (user, emailSent, waSent) => {
   const { hasRealEmail } = require('../services/emailService');
@@ -83,9 +106,8 @@ const invalidateUserCaches = () => {
   clearMembershipHistoryCache();
   // Clear the 30-second route cache middleware as well
   try {
-    clearCache('/api/users/dashboard-summary');
-    clearCache('/api/users/stats');
-    clearCache();
+    // Only member data: a bare clearCache() also wiped the store / gallery caches
+    clearCache('/api/users/');
   } catch (err) {
     console.error('Error clearing route response cache:', err);
   }
@@ -144,14 +166,15 @@ const planIs = (regex, today) => ({
 const countIf = (cond) => ({ $sum: { $cond: [cond, 1, 0] } });
 const memberMetricsPipeline = (today, sevenDaysFromNow) => [
   { $match: { isDeleted: { $ne: true } } },
-  { $project: { _id: 0, paymentStatus: 1, endDate: 1, plan: 1 } },
+  { $project: { _id: 0, paymentStatus: 1, endDate: 1, plan: 1, isFrozen: 1 } },
   {
     $group: {
       _id: null,
       total: { $sum: 1 },
       paid: countIf({ $eq: ['$paymentStatus', 'confirmed'] }),
       pending: countIf({ $eq: ['$paymentStatus', 'pending'] }),
-      expired: countIf({ $lt: ['$endDate', today] }),
+      // A paused member's stored end date moves on resume: not expired
+      expired: countIf({ $and: [{ $lt: ['$endDate', today] }, { $ne: ['$isFrozen', true] }] }),
       monthly: countIf(planIs(/^1_?months?(_?plan)?$/i, today)),
       twoMonth: countIf(planIs(/^2_?months?(_?plan)?$/i, today)),
       threeMonth: countIf(planIs(/^3_?months?(_?plan)?$/i, today)),
@@ -268,22 +291,17 @@ exports.register = async (req, res) => {
       });
     }
 
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(req.body.email)) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Invalid email format'
-      });
-    }
-
-    // Validate phone format (10 digits)
-    const phoneRegex = /^[0-9]{10}$/;
-    if (!phoneRegex.test(req.body.phone)) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Phone number must be 10 digits'
-      });
+    // Public form: each field must be text of a sensible length (an array or object used to
+    // crash on .toLowerCase() or be saved as "[object Object]")
+    let cleanName, cleanEmail, cleanPhone, cleanAddress;
+    try {
+      cleanName = v.text(req.body.name, 'name', { label: 'Name', max: 80, required: true, oneLine: true });
+      cleanEmail = v.email(req.body.email, 'email', { required: true });
+      cleanPhone = v.phone(req.body.phone, 'phone', { required: true });
+      cleanAddress = v.text(req.body.address, 'address', { label: 'Address', max: 300, required: true });
+    } catch (e) {
+      if (v.sendInputError(res, e)) return;
+      throw e;
     }
 
     // Validate gender
@@ -326,7 +344,7 @@ exports.register = async (req, res) => {
         console.error('Error uploading to Cloudinary:', uploadError);
         return res.status(500).json({
           status: 'error',
-          message: uploadError.message || 'Error uploading photo',
+          message: 'Error uploading photo',
           details: process.env.NODE_ENV === 'development' ? uploadError.stack : undefined
         });
       }
@@ -356,16 +374,25 @@ exports.register = async (req, res) => {
         message: 'Invalid start date format'
       });
     }
+    // Public form: today up to 30 days ahead (any date used to be accepted: 2030 + 1 month
+    // paid = a membership that looked valid for years)
+    if (!startDateWithin(startDate, { back: 1, ahead: 30 })) {
+      return res.status(400).json({
+        status: 'error',
+        field: 'startDate',
+        message: 'Pick a start date between today and 30 days from now.'
+      });
+    }
 
     // Secure Server Authority: month plans avoid day overflow; day plans add days
     const calculatedEndDate = addPlanDurationToDate(startDate, requestedPlan);
 
     const userData = {
-      name: req.body.name,
-      email: req.body.email.toLowerCase(),
-      phone: req.body.phone,
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
       gender: req.body.gender,
-      address: req.body.address,
+      address: cleanAddress,
       plan: requestedPlan,
       originalJoinDate: startDate,
       startDate: startDate,
@@ -440,6 +467,10 @@ exports.register = async (req, res) => {
 
     invalidateUserCaches();
     logger.info('User created successfully: %s (%s)', user.name, user._id);
+    require('../services/staffNotify').notifyStaff('new_join', {
+      memberId: String(user._id), name: user.name, plan: getPlanDisplayName(requestedPlan),
+      method: req.body.paymentMethod, amount: user.membershipHistory?.[0]?.amount,
+    });
 
     runInBackground('register welcome', async () => {
       try {
@@ -453,7 +484,7 @@ exports.register = async (req, res) => {
         console.error('Error sending welcome email:', emailError);
       }
       try {
-        const text = `Hi ${user.name}, welcome to {{GYM_NAME}}! Your plan ${user.plan} starts on ${new Date(user.startDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })} and ends on ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}.`;
+        const text = `Hi ${user.name}, welcome to {{GYM_NAME}}! Your plan ${getPlanDisplayName(user.plan)} starts on ${new Date(user.startDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })} and ends on ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}.`;
         await sendWhatsAppText({ phone: user.phone, message: text, kind: 'welcome', params: { name: user.name, plan: getPlanDisplayName(user.plan), start: new Date(user.startDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }), end: new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) } });
       } catch (waError) {
         console.error('WhatsApp welcome message error:', waError);
@@ -468,13 +499,13 @@ exports.register = async (req, res) => {
     // Never log the whole error: a duplicate-key error carries the member's email or phone
     console.error('Registration error:', error && error.code === 11000 ? 'duplicate contact (E11000)' : error && error.message);
 
-    // Handle duplicate email error
+    // Email or phone already on file. This form is public: the answer must not confirm that
+    // someone is a member (no field name, same words for email and phone).
     if (error.code === 11000) {
-      const field = Object.keys(error.keyPattern)[0];
       return res.status(400).json({
         status: 'error',
-        message: `${field} already exists`,
-        field: field
+        code: 'CONTACT_UNAVAILABLE',
+        message: "We couldn't use these details. If you're already a member, sign in to the member app or ask the front desk."
       });
     }
 
@@ -490,7 +521,7 @@ exports.register = async (req, res) => {
 
     res.status(500).json({
       status: 'error',
-      message: error.message || 'An error occurred during registration',
+      message: 'An error occurred during registration',
       details: process.env.NODE_ENV === 'development' ? error.stack : undefined
     });
   }
@@ -518,6 +549,8 @@ exports.approvePayment = async (req, res) => {
 
     // If there is a pending renewal request, apply it upon admin approval
     if (user.pendingRenewal?.requestedPlan) {
+      // Approved after the member lapsed: start today, not on the (past) requested day
+      require('../utils/renewalDates').restartLapsedRenewal(user);
       user.plan = user.pendingRenewal.requestedPlan;
       user.startDate = user.pendingRenewal.requestedStartDate;
       user.endDate = user.pendingRenewal.calculatedEndDate;
@@ -552,6 +585,7 @@ exports.approvePayment = async (req, res) => {
       // Confirm the existing entry — price stays exactly as locked at registration/renewal
       pendingEntry.paymentStatus = 'confirmed';
       pendingEntry.paidAt = pendingEntry.paidAt || new Date();
+      pendingEntry.confirmedBy = actorOf(req);
     } else {
       // Fallback for members with no pending entry
       const hasAnyConfirmed = user.membershipHistory.some(
@@ -567,7 +601,9 @@ exports.approvePayment = async (req, res) => {
           paymentMode: user.paymentMethod || 'cash',
           plan: user.plan,
           paymentStatus: 'confirmed',
-          paidAt: new Date() // revenue goes to the month it was approved/collected
+          paidAt: new Date(), // revenue goes to the month it was approved/collected
+          recordedBy: actorOf(req),
+          confirmedBy: actorOf(req)
         });
         logger.warn('No pending history entry found for user %s — created fallback confirmed entry.', user.name);
       }
@@ -671,7 +707,7 @@ exports.approvePayment = async (req, res) => {
     logger.error('Error approving payment: %s', error.message, { stack: error.stack });
     res.status(500).json({
       status: 'error',
-      message: error.message
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -734,12 +770,15 @@ exports.getAllUsers = async (req, res) => {
       usersQuery = usersQuery.skip(skip).limit(limit);
     }
 
-    // Guest protein buyers are only shown on the first page
-    const loadGuestSales = (page === 1 || limit === 0)
+    // Guest protein buyers are only shown on the first page, and never to a trainer limited
+    // to their own members (guests' phones and emails are not theirs to see)
+    const loadGuestSales = (page === 1 || limit === 0) && !query.assignedTrainer
       ? StoreSale.find({
           member: null,
           orderStatus: { $ne: 'cancelled' },
-          'items.categoryName': { $regex: /protein/i }
+          'items.categoryName': { $regex: /protein/i },
+          // Last 12 months only: the all-time list grew with every walk-in sale
+          saleDate: { $gte: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000) }
         })
           .select('guestDetails saleDate paymentMode')
           .sort({ saleDate: -1 })
@@ -855,15 +894,29 @@ exports.updateUser = async (req, res) => {
         if (!req.body.dob) {
           updates.dob = null;
         } else {
-          const parsedDob = new Date(req.body.dob);
-          if (Number.isNaN(parsedDob.getTime())) {
-            return res.status(400).json({ status: 'error', field: 'dob', message: 'Invalid date of birth.' });
-          }
-          updates.dob = parsedDob;
+          updates.dob = v.dob(req.body.dob);
         }
+      } else if (key === 'name') {
+        updates.name = v.text(req.body.name, 'name', { label: 'Name', max: 80, required: true, oneLine: true });
+      } else if (key === 'address') {
+        updates.address = v.text(req.body.address, 'address', { label: 'Address', max: 300, required: true });
+      } else if (key === 'gender') {
+        updates.gender = v.oneOf(req.body.gender, 'gender', ['Male', 'Female', 'Other'], { label: 'Gender', required: true });
+      } else if (key === 'paymentMethod') {
+        updates.paymentMethod = v.oneOf(req.body.paymentMethod, 'paymentMethod', ['cash', 'online'], { label: 'Payment method', required: true });
+      } else if (key === 'paymentStatus') {
+        updates.paymentStatus = v.oneOf(req.body.paymentStatus, 'paymentStatus', ['pending', 'confirmed'], { label: 'Payment status', required: true });
+      } else if (key === 'plan') {
+        updates.plan = v.text(req.body.plan, 'plan', { label: 'Plan', max: 40, required: true });
+      } else if (key === 'startDate' || key === 'endDate') {
+        const d = membershipDate(req.body[key], key, key === 'startDate' ? 'Start date' : 'End date');
+        if (d) updates[key] = d;
       } else {
         updates[key] = req.body[key];
       }
+    }
+    if (updates.startDate && updates.endDate && updates.endDate <= updates.startDate) {
+      return res.status(400).json({ status: 'error', field: 'endDate', message: 'End date must be after the start date.' });
     }
 
     // Get the user first to check current values
@@ -1056,10 +1109,12 @@ exports.updateUser = async (req, res) => {
       const field = Object.keys(error.keyPattern || {})[0] === 'phone' ? 'phone' : 'email';
       return res.status(400).json({ status: 'error', field, message: conflictMessage({ field, isDeleted: false }) });
     }
+    if (v.sendInputError(res, error)) return;
+    if (badInput(res, error)) return;
     logger.error('Update user failed', { message: error.message, stack: error.stack });
     res.status(500).json({
       status: 'error',
-      message: error.message || 'Error updating user'
+      message: 'Error updating user'
     });
   }
 };
@@ -1072,10 +1127,11 @@ exports.deleteUser = async (req, res) => {
 
     const user = await User.findById(userId);
 
-    if (!user) {
+    // Already removed (a retry or a second tab): doing it again would mangle the name twice
+    if (!user || user.isDeleted) {
       return res.status(404).json({
         status: 'error',
-        message: 'User not found'
+        message: 'This member was already removed.'
       });
     }
 
@@ -1100,6 +1156,7 @@ exports.deleteUser = async (req, res) => {
     // Soft delete: Mark user as deleted; preserve revenue only when member left (not mistake/duplicate)
     user.isDeleted = true;
     user.deletedAt = new Date();
+    user.deletedBy = actorOf(req);
     user.excludeFromRevenue = reason === 'mistake';
     user.name = `[DELETED] ${user.name}`;
     const ts = Date.now();
@@ -1129,9 +1186,7 @@ exports.deleteUser = async (req, res) => {
     console.error('Error in deleteUser:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Failed to delete user and associated files',
-      error: error.message
-    });
+      message: 'Failed to delete user and associated files'});
   }
 };
 
@@ -1151,9 +1206,10 @@ exports.getUser = async (req, res, next) => {
       data: { user }
     });
   } catch (err) {
+    console.error('userController failed:', err);
     res.status(500).json({
       status: 'error',
-      message: err.message
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -1188,7 +1244,7 @@ exports.createTestUser = async (req, res) => {
     console.error('Error creating test users:', error);
     res.status(500).json({
       status: 'error',
-      message: error.message
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -1205,7 +1261,7 @@ exports.cleanupTestUsers = async (req, res) => {
     console.error('Error cleaning up test users:', error);
     res.status(500).json({
       status: 'error',
-      message: error.message
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -1216,10 +1272,17 @@ exports.notifyExpiredMember = async (req, res) => {
     const { email, name } = req.body;
 
     const user = await User.findById(userId);
-    if (!user) {
+    if (!user || user.isDeleted) {
       return res.status(404).json({
         status: 'error',
         message: 'User not found'
+      });
+    }
+    // "Your membership has expired" only to someone whose plan really ended
+    if (user.isFrozen || istDaysLeft(user.endDate) >= 0) {
+      return res.status(409).json({
+        status: 'error',
+        message: user.isFrozen ? 'This membership is paused, not ended.' : 'This membership has not ended yet. Send a renewal reminder instead.'
       });
     }
 
@@ -1267,7 +1330,7 @@ exports.notifyExpiredMember = async (req, res) => {
                 
                 <div style="background-color: #fff; padding: 15px; border-radius: 8px; margin: 20px 0;">
                   <h3 style="color: #333; margin-top: 0;">Your Membership Details:</h3>
-                  <p><strong>Plan:</strong> ${escapeHtml(user.plan)}</p>
+                  <p><strong>Plan:</strong> ${escapeHtml(getPlanDisplayName(user.plan))}</p>
                   <p><strong>Start Date:</strong> ${new Date(user.startDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}</p>
                   <p><strong>End Date:</strong> ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}</p>
                 </div>
@@ -1311,15 +1374,13 @@ exports.notifyExpiredMember = async (req, res) => {
       });
     } catch (innerErr) {
       console.error('Inner error in notifyExpiredMember:', innerErr);
-      res.status(500).json({ status: 'error', message: innerErr.message });
+      res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
     }
   } catch (error) {
     console.error('Error in notifyExpiredMember:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Internal server error',
-      error: error.message
-    });
+      message: 'Internal server error'});
   }
 };
 
@@ -1390,14 +1451,14 @@ exports.notifyExpiringMember = async (req, res) => {
               
               <div style="background-color: #fff3e0; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #ff9800;">
                 <p style="color: #444; font-size: 16px; margin: 0 0 15px 0;">Dear ${escapeHtml(user.name)},</p>
-                <p style="color: #444; line-height: 1.5; margin: 0 0 20px 0;">We wanted to remind you that your {{GYM_NAME}} membership will expire in <strong>${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}</strong> on ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}.</p>
+                <p style="color: #444; line-height: 1.5; margin: 0 0 20px 0;">We wanted to remind you that your {{GYM_NAME}} membership will expire <strong>${daysLeft <= 0 ? 'today' : `in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`}</strong> on ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}.</p>
                 
                 <div style="background-color: #fff; padding: 15px; border-radius: 8px; margin: 20px 0;">
                   <h3 style="color: #333; margin-top: 0;">Your Membership Details:</h3>
-                  <p style="margin: 8px 0; color: #666;"><strong>Plan:</strong> ${escapeHtml(user.plan)}</p>
+                  <p style="margin: 8px 0; color: #666;"><strong>Plan:</strong> ${escapeHtml(getPlanDisplayName(user.plan))}</p>
                   <p style="margin: 8px 0; color: #666;"><strong>Start Date:</strong> ${new Date(user.startDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}</p>
                   <p style="margin: 8px 0; color: #666;"><strong>End Date:</strong> ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}</p>
-                  <p style="margin: 8px 0; color: #666;"><strong>Days Remaining:</strong> <span style="color: #ff9800; font-weight: bold;">${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}</span></p>
+                  <p style="margin: 8px 0; color: #666;"><strong>Days Remaining:</strong> <span style="color: #ff9800; font-weight: bold;">${daysLeft <= 0 ? 'Last day today' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`}</span></p>
                 </div>
 
                 ${renewCall.button(`<div style="text-align: center; margin: 30px 0;">
@@ -1427,7 +1488,7 @@ exports.notifyExpiringMember = async (req, res) => {
       const waPromise = user.phone
         ? sendWhatsAppText({
             phone: user.phone,
-            message: `Hi ${user.name}, your {{GYM_NAME}} membership expires in ${daysLeft} days on ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}. ${renewCall.text}`,
+            message: `Hi ${user.name}, your {{GYM_NAME}} membership expires ${daysLeft <= 0 ? 'today' : `in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`} on ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}. ${renewCall.text}`,
             kind: 'expiring',
             params: { name: user.name, days: daysLeft <= 0 ? 'less than a day' : `${daysLeft} day${daysLeft === 1 ? '' : 's'}`, date: new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) },
           })
@@ -1450,15 +1511,13 @@ exports.notifyExpiringMember = async (req, res) => {
       });
     } catch (innerErr) {
       console.error('Inner error in notifyExpiringMember:', innerErr);
-      res.status(500).json({ status: 'error', message: innerErr.message });
+      res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
     }
   } catch (error) {
     console.error('Error in notifyExpiringMember:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Internal server error',
-      error: error.message
-    });
+      message: 'Internal server error'});
   }
 };
 
@@ -1539,6 +1598,10 @@ const cancelOpenRenewalPayments = async (userId, reason) => {
  */
 const submitRenewalRequest = async (user, { plan, paymentMethod }, res, { fromLink = false } = {}) => {
   // All checks before the link is used up, so a rejected request can be retried
+  if (user.isFrozen) {
+    // Same rule for the app and the emailed link: approval would leave them paused
+    return res.status(409).json({ status: 'error', code: 'FROZEN', message: 'Your membership is paused. Please ask the gym to resume it before renewing.' });
+  }
   if (!['cash', 'online'].includes(paymentMethod)) {
     return res.status(400).json({ status: 'error', message: 'Payment method must be cash or online' });
   }
@@ -1551,6 +1614,18 @@ const submitRenewalRequest = async (user, { plan, paymentMethod }, res, { fromLi
     return res.status(409).json({
       status: 'error',
       message: 'You already have a renewal request waiting for approval. Please contact the gym.'
+    });
+  }
+
+  // The join itself must be paid first: renewing on top of an unpaid join stacked two
+  // periods, and paying only the renewal confirmed both
+  const unpaidJoin = user.paymentStatus === 'pending' ||
+    (user.membershipHistory || []).some((h) => h.type === 'join' && h.paymentStatus === 'pending');
+  if (unpaidJoin) {
+    return res.status(409).json({
+      status: 'error',
+      code: 'JOIN_UNPAID',
+      message: 'Your joining payment hasn’t been confirmed yet. Please finish it at the front desk before renewing.'
     });
   }
 
@@ -1658,6 +1733,9 @@ const submitRenewalRequest = async (user, { plan, paymentMethod }, res, { fromLi
   }
   if (!saved) { await cancelOrphanOrder(); return; }
   invalidateUserCaches();
+  require('../services/staffNotify').notifyStaff('renewal_request', {
+    memberId: String(user._id), name: user.name, plan: getPlanDisplayName(plan), method: paymentMethod, amount: newAmount,
+  });
 
   runInBackground('renewMembership notifications', async () => {
     // Send confirmation email
@@ -1924,12 +2002,15 @@ exports.rejectRenewal = async (req, res) => {
     }
 
     // If there was a pending renewal, restore previous plan & dates
+    // A request never changes the plan or dates (it waits in pendingRenewal), so there is
+    // normally nothing to restore. Restoring anyway threw away days added since (a freeze
+    // resumed while the request waited). Only undo dates an old version really applied.
     if (user.pendingRenewal?.requestedPlan) {
-      if (user.pendingRenewal.previousPlan) {
-        user.plan = user.pendingRenewal.previousPlan;
-      }
-      if (user.pendingRenewal.previousEndDate) {
-        user.endDate = user.pendingRenewal.previousEndDate;
+      const pr = user.pendingRenewal;
+      const sameDay = (a, b) => a && b && new Date(a).getTime() === new Date(b).getTime();
+      if (pr.calculatedEndDate && sameDay(user.endDate, pr.calculatedEndDate)) {
+        if (pr.previousPlan) user.plan = pr.previousPlan;
+        if (pr.previousEndDate) user.endDate = pr.previousEndDate;
       }
       user.pendingRenewal = null;
     }
@@ -1966,7 +2047,7 @@ exports.rejectRenewal = async (req, res) => {
               
               <div style="background-color: #fff; padding: 15px; border-radius: 8px; margin: 20px 0;">
                 <h3>Membership Details:</h3>
-                <p><strong>Current Plan:</strong> ${escapeHtml(user.plan)}</p>
+                <p><strong>Current Plan:</strong> ${escapeHtml(getPlanDisplayName(user.plan))}</p>
                 <p><strong>End Date:</strong> ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}</p>
               </div>
               
@@ -2032,6 +2113,22 @@ exports.addMembershipHistory = async (req, res) => {
     if (isNaN(new Date(date).getTime())) {
       return res.status(400).json({ status: 'error', message: 'Invalid date' });
     }
+    if (numericAmount > 1000000) {
+      return res.status(400).json({ status: 'error', field: 'amount', message: 'Amount can be at most 1000000' });
+    }
+    // An old payment can be recorded; one dated next year is a typo
+    const entryTime = new Date(date).getTime();
+    if (entryTime < MEMBERSHIP_MIN.getTime() || entryTime > Date.now() + 366 * DAY) {
+      return res.status(400).json({ status: 'error', field: 'date', message: 'The date must be after the year 2000 and within the next year.' });
+    }
+    if (typeof plan !== 'string' || plan.length > 40 || (typeof duration !== 'string' && typeof duration !== 'number')) {
+      return res.status(400).json({ status: 'error', field: 'plan', message: 'Invalid plan or duration' });
+    }
+    for (const [key, val, max] of [['transactionId', transactionId, 100], ['notes', notes, 500]]) {
+      if (val !== undefined && val !== null && (typeof val !== 'string' || val.length > max)) {
+        return res.status(400).json({ status: 'error', field: key, message: `${key === 'notes' ? 'Notes' : 'Transaction ID'} must be text of at most ${max} characters` });
+      }
+    }
 
     const entryDuration = planDurationLabel(plan) || String(duration).trim();
     if (!isValidDuration(entryDuration)) {
@@ -2063,9 +2160,12 @@ exports.addMembershipHistory = async (req, res) => {
       plan,
       paymentStatus: paymentStatus || 'pending',
       // Confirmed entries need paidAt or revenue screens may file them under the wrong month
-      paidAt: (paymentStatus === 'confirmed') ? new Date() : undefined,
+      // (an old payment recorded today belongs to its own date, not this month's takings)
+      paidAt: (paymentStatus === 'confirmed') ? new Date(Math.min(new Date(date).getTime(), Date.now())) : undefined,
       transactionId,
-      notes
+      notes,
+      recordedBy: actorOf(req),
+      confirmedBy: paymentStatus === 'confirmed' ? actorOf(req) : undefined
     };
 
     // Update the member's current plan and dates only for an entry that starts on or after
@@ -2120,7 +2220,7 @@ exports.addMembershipHistory = async (req, res) => {
     console.error('Error adding membership history:', error);
     res.status(500).json({
       status: 'error',
-      message: error.message || 'Error adding membership history'
+      message: 'Error adding membership history'
     });
   }
 };
@@ -2136,6 +2236,9 @@ exports.adminRenewMembership = async (req, res) => {
         status: 'error',
         message: 'Plan and payment method are required'
       });
+    }
+    if (typeof plan !== 'string' || !['cash', 'online'].includes(paymentMethod)) {
+      return res.status(400).json({ status: 'error', message: typeof plan !== 'string' ? 'Invalid plan selected' : 'Payment method must be cash or online' });
     }
 
     const user = await User.findById(userId);
@@ -2170,14 +2273,38 @@ exports.adminRenewMembership = async (req, res) => {
 
     // Calculate new start and end dates
     const now = new Date();
-    const currentEndDate = new Date(user.endDate);
+    const storedEndDate = new Date(user.endDate);
+    // Renewing a paused member ends the pause: give the paused days back first, so the new
+    // plan starts after them (they were lost before, though the history said returned)
+    const pauseCredit = user.isFrozen ? pausedDaysToCredit(user, req.user, now) : null;
+    const currentEndDate = pauseCredit
+      ? new Date(storedEndDate.getTime() + pauseCredit.daysFrozen * DAY_MS)
+      : storedEndDate;
     // If admin provided a manual start date, use it; otherwise auto-calculate
     let newStartDate;
     let overlapWarning = null;
     if (manualStartDate && Number.isNaN(new Date(manualStartDate).getTime())) {
       return res.status(400).json({ status: 'error', message: 'Please enter a valid start date.' });
     }
+    if (manualStartDate && !require('../middleware/auth').canHandleMoney(req.user)) {
+      // Front desk: a renewal starts when the current plan ends (or today), give or take a
+      // week. A far-off start date would sell a month and grant years.
+      const autoStart = currentEndDate > now ? currentEndDate : now;
+      const ms = istStartOfDay(new Date(manualStartDate)).getTime();
+      if (ms > istStartOfDay(autoStart).getTime() + 7 * DAY_MS || ms < istStartOfDay(now).getTime() - 30 * DAY_MS) {
+        return res.status(403).json({
+          status: 'error',
+          field: 'manualStartDate',
+          message: 'Only the owner can start a renewal more than a week after the current plan ends, or over 30 days back.'
+        });
+      }
+    }
     if (manualStartDate) {
+      // Owner: any date from 2000 up to 5 years ahead (a typo year like 20266 is refused)
+      const ms = new Date(manualStartDate).getTime();
+      if (ms < MEMBERSHIP_MIN.getTime() || ms > Date.now() + 5 * 366 * DAY) {
+        return res.status(400).json({ status: 'error', field: 'manualStartDate', message: 'The start date must be after the year 2000 and within the next 5 years.' });
+      }
       // Start of that day in India (setHours used the server's timezone: UTC on hosts)
       newStartDate = istStartOfDay(new Date(manualStartDate));
       if (currentEndDate > now && newStartDate < currentEndDate) {
@@ -2211,10 +2338,10 @@ exports.adminRenewMembership = async (req, res) => {
         user.freezeHistory.push({
           frozenAt: user.frozenAt,
           resumedAt: now,
-          daysFrozen: Math.max(0, Math.round((now - new Date(user.frozenAt)) / 86400000)),
+          daysFrozen: pauseCredit ? pauseCredit.daysFrozen : 0,
           reason: user.freezeReason,
-          originalEndDate: currentEndDate,
-          newEndDate: newEndDate
+          originalEndDate: storedEndDate,
+          newEndDate: currentEndDate
         });
       }
       user.isFrozen = false;
@@ -2260,7 +2387,9 @@ exports.adminRenewMembership = async (req, res) => {
       plan: plan,
       paymentStatus: 'confirmed',
       paidAt: new Date(),
-      offer: priceCalculation.appliedOffer || undefined
+      offer: priceCalculation.appliedOffer || undefined,
+      recordedBy: actorOf(req),
+      confirmedBy: actorOf(req)
     });
 
     if (!(await saveUserGuarded(user, res))) return;
@@ -2412,7 +2541,7 @@ exports.adminRenewMembership = async (req, res) => {
     console.error('Error in admin renewal:', error);
     res.status(500).json({
       status: 'error',
-      message: error.message || 'Error renewing membership'
+      message: 'Error renewing membership'
     });
   }
 };
@@ -2420,10 +2549,15 @@ exports.adminRenewMembership = async (req, res) => {
 /**
  * Freeze a member's subscription (Pause validity)
  */
+const FREEZE_CAP_DAYS = 90;
 exports.freezeMembership = async (req, res) => {
   try {
     const { userId } = req.params;
-    const { reason = 'Member requested leave' } = req.body;
+    const rawReason = req.body?.reason;
+    if (rawReason !== undefined && rawReason !== null && (typeof rawReason !== 'string' || rawReason.length > 200)) {
+      return res.status(400).json({ status: 'error', field: 'reason', message: 'Reason must be text of at most 200 characters.' });
+    }
+    const reason = (rawReason || '').trim() || 'Member requested leave';
 
     const user = await User.findById(userId);
     if (!user) {
@@ -2432,6 +2566,17 @@ exports.freezeMembership = async (req, res) => {
 
     if (user.isFrozen) {
       return res.status(400).json({ status: 'error', message: 'Membership is already paused/frozen' });
+    }
+    // Pausing adds the paused days back on resume: an ended or unpaid membership has no days
+    // to protect, so pausing it would just hand out free days later.
+    if (user.isDeleted) {
+      return res.status(404).json({ status: 'error', message: 'Member not found' });
+    }
+    if (user.paymentStatus === 'pending') {
+      return res.status(400).json({ status: 'error', message: 'Confirm this member’s payment before pausing the membership.' });
+    }
+    if (istDaysLeft(user.endDate) < 0) {
+      return res.status(400).json({ status: 'error', message: 'This membership has already ended. Renew it instead of pausing it.' });
     }
 
     user.isFrozen = true;
@@ -2449,13 +2594,28 @@ exports.freezeMembership = async (req, res) => {
     });
   } catch (error) {
     console.error('Error freezing membership:', error);
-    res.status(500).json({ status: 'error', message: error.message });
+    res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
   }
 };
 
 /**
  * Unfreeze / Resume a member's subscription & auto-extend their end date
  */
+// Days to give back when a pause ends: whole IST days paused, and for staff without money
+// rights at most FREEZE_CAP_DAYS a year per member (past that the owner decides)
+const pausedDaysToCredit = (user, staff, now = new Date()) => {
+  const daysPaused = user.frozenAt ? Math.max(0, istDaysBetween(new Date(user.frozenAt), now)) : 0;
+  let daysFrozen = daysPaused;
+  if (!require('../middleware/auth').canHandleMoney(staff)) {
+    const yearAgo = now.getTime() - 365 * DAY_MS;
+    const usedThisYear = (user.freezeHistory || [])
+      .filter((h) => h.resumedAt && new Date(h.resumedAt).getTime() > yearAgo)
+      .reduce((sum, h) => sum + (Number(h.daysFrozen) || 0), 0);
+    daysFrozen = Math.min(daysPaused, Math.max(0, FREEZE_CAP_DAYS - usedThisYear));
+  }
+  return { daysPaused, daysFrozen, capped: daysFrozen < daysPaused };
+};
+
 exports.unfreezeMembership = async (req, res) => {
   try {
     const { userId } = req.params;
@@ -2470,9 +2630,8 @@ exports.unfreezeMembership = async (req, res) => {
     }
 
     const now = new Date();
-    const frozenDate = new Date(user.frozenAt);
     // Whole IST calendar days paused (freeze + resume on the same day = 0, not a free day)
-    const daysFrozen = Math.max(0, istDaysBetween(frozenDate, now));
+    const { daysPaused, daysFrozen, capped } = pausedDaysToCredit(user, req.user, now);
 
     // Shift current endDate forward by the number of frozen days
     const currentEnd = new Date(user.endDate);
@@ -2518,7 +2677,7 @@ exports.unfreezeMembership = async (req, res) => {
     res.status(200).json({
       status: 'success',
       message: daysFrozen > 0
-        ? `${user.name}'s membership resumed! Validity extended by ${daysFrozen} day${daysFrozen === 1 ? '' : 's'} until ${newEnd.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}.`
+        ? `${user.name}'s membership resumed! Validity extended by ${daysFrozen} day${daysFrozen === 1 ? '' : 's'} until ${newEnd.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}.${capped ? ` Paused ${daysPaused} days; only the owner can give back more than ${FREEZE_CAP_DAYS} days a year.` : ''}`
         : `${user.name}'s membership resumed (paused less than a day, end date unchanged).`,
       data: {
         daysExtended: daysFrozen,
@@ -2528,53 +2687,36 @@ exports.unfreezeMembership = async (req, res) => {
     });
   } catch (error) {
     console.error('Error unfreezing membership:', error);
-    res.status(500).json({ status: 'error', message: error.message });
+    res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
   }
 };
 
 // Admin-side direct member registration (phone is optional)
 exports.adminCreateMember = async (req, res) => {
   try {
-    const {
-      name,
-      email,
-      phone,
-      gender,
-      dob,
-      address,
-      plan,
-      startDate: inputStartDate,
-      paymentMethod = 'cash',
-      paymentStatus = 'confirmed'
-    } = req.body;
+    const body = req.body || {};
+    const { plan, startDate: inputStartDate } = body;
 
     // Validate required fields for admin registration
-    if (!name || !email || !plan) {
+    if (v.isBlank(body.name) || v.isBlank(body.email) || !plan) {
       return res.status(400).json({
         status: 'error',
         message: 'Name, email, and plan are required'
       });
     }
 
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Invalid email format'
-      });
-    }
-
-    // If phone is provided, validate format (10 digits)
-    const cleanPhone = phone && phone.trim() !== '' ? phone.trim() : null;
-    if (cleanPhone) {
-      const phoneRegex = /^[0-9]{10}$/;
-      if (!phoneRegex.test(cleanPhone)) {
-        return res.status(400).json({
-          status: 'error',
-          message: 'Phone number must be 10 digits if provided'
-        });
-      }
+    // Each field checked before anything is saved: text of a sensible length, a real email,
+    // a 10-digit mobile (any +91 / spaces form), known gender / payment values, a real birth date
+    const name = v.text(body.name, 'name', { label: 'Name', max: 80, required: true, oneLine: true });
+    const email = v.email(body.email, 'email', { required: true });
+    const cleanPhone = v.phone(body.phone, 'phone') || null;
+    const gender = v.oneOf(body.gender, 'gender', ['Male', 'Female', 'Other'], { label: 'Gender' });
+    const address = v.text(body.address, 'address', { label: 'Address', max: 300 });
+    const paymentMethod = v.oneOf(body.paymentMethod, 'paymentMethod', ['cash', 'online'], { label: 'Payment method' }) || 'cash';
+    const paymentStatus = v.oneOf(body.paymentStatus, 'paymentStatus', ['pending', 'confirmed'], { label: 'Payment status' }) || 'confirmed';
+    const dob = v.dob(body.dob);
+    if (typeof plan !== 'string' || plan.length > 40) {
+      return res.status(400).json({ status: 'error', field: 'plan', message: 'Invalid plan selected. Unknown plans are not allowed.' });
     }
 
     if (!(await isPurchasablePlanAsync(plan))) {
@@ -2586,9 +2728,22 @@ exports.adminCreateMember = async (req, res) => {
 
     const durationLabel = planDurationLabel(plan);
     if (inputStartDate && Number.isNaN(new Date(inputStartDate).getTime())) {
+      return res.status(400).json({ status: 'error', field: 'startDate', message: 'Please enter a valid start date.' });
+    }
+    if (inputStartDate) membershipDate(inputStartDate, 'startDate', 'Start date');
+    const startDate = istStartOfDay(inputStartDate ? new Date(inputStartDate) : new Date());
+    if (Number.isNaN(startDate.getTime())) {
       return res.status(400).json({ status: 'error', message: 'Please enter a valid start date.' });
     }
-    const startDate = istStartOfDay(inputStartDate ? new Date(inputStartDate) : new Date());
+    // Front desk: within 30 days of today either way; the owner can set any date (migrating
+    // old members in)
+    if (!require('../middleware/auth').canHandleMoney(req.user) && !startDateWithin(startDate, { back: 30, ahead: 30 })) {
+      return res.status(403).json({
+        status: 'error',
+        field: 'startDate',
+        message: 'Only the owner can set a start date more than 30 days from today.'
+      });
+    }
 
     const endDate = addPlanDurationToDate(startDate, plan);
 
@@ -2605,10 +2760,10 @@ exports.adminCreateMember = async (req, res) => {
     const lockedAmount = priceCalculation.finalPrice;
 
     const userData = {
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
+      name,
+      email,
       gender: gender || 'Male',
-      address: address ? address.trim() : 'Gym Member',
+      address: address || 'Gym Member',
       plan,
       originalJoinDate: startDate,
       startDate: startDate,
@@ -2625,12 +2780,7 @@ exports.adminCreateMember = async (req, res) => {
     if (cleanPhone) {
       userData.phone = cleanPhone;
     }
-    if (dob) {
-      const parsedDob = new Date(dob);
-      if (!Number.isNaN(parsedDob.getTime())) {
-        userData.dob = parsedDob;
-      }
-    }
+    if (dob) userData.dob = dob;
 
     const user = new User(userData);
 
@@ -2696,7 +2846,7 @@ exports.adminCreateMember = async (req, res) => {
       // Send WhatsApp if phone exists
       if (user.phone) {
         try {
-          const text = `Hi ${user.name}, welcome to {{GYM_NAME}}! Your plan ${user.plan} starts on ${new Date(user.startDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })} and ends on ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}.`;
+          const text = `Hi ${user.name}, welcome to {{GYM_NAME}}! Your plan ${getPlanDisplayName(user.plan)} starts on ${new Date(user.startDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })} and ends on ${new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}.`;
           await sendWhatsAppText({ phone: user.phone, message: text, kind: 'welcome', params: { name: user.name, plan: getPlanDisplayName(user.plan), start: new Date(user.startDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }), end: new Date(user.endDate).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }) } });
         } catch (waError) {
           console.error('WhatsApp welcome message error:', waError);
@@ -2710,6 +2860,8 @@ exports.adminCreateMember = async (req, res) => {
       data: { user }
     });
   } catch (error) {
+    if (v.sendInputError(res, error)) return;
+    if (badInput(res, error)) return;
     console.error('Admin create member error:', error);
     if (error.code === 11000) {
       const field = Object.keys(error.keyPattern || {})[0] || 'Email or Phone';
@@ -2721,7 +2873,7 @@ exports.adminCreateMember = async (req, res) => {
     }
     res.status(500).json({
       status: 'error',
-      message: error.message || 'Error creating member'
+      message: 'Error creating member'
     });
   }
 };
@@ -2731,6 +2883,9 @@ exports.assignTrainer = async (req, res) => {
     const Admin = require('../models/Admin');
     const { trainerId } = req.body || {};
     let value = null;
+    if (trainerId && (typeof trainerId !== 'string' || !require('mongoose').Types.ObjectId.isValid(trainerId))) {
+      return res.status(400).json({ status: 'error', message: 'Trainer not found' });
+    }
     if (trainerId) {
       const t = await Admin.findOne({ _id: trainerId, role: 'trainer', isActive: { $ne: false } }).select('_id').lean();
       if (!t) return res.status(400).json({ status: 'error', message: 'Trainer not found' });

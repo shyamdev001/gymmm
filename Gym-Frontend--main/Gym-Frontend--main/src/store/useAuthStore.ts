@@ -227,6 +227,47 @@ export const hasPermissionAction = (staff: StaffInfo | null | undefined, action:
 export const useHasAction = (action: ActionPermissionKey) =>
     useAuthStore((st) => hasPermissionAction(st.staff, action));
 
+/**
+ * Member and desk actions, with the sections the server asks for (routes/userRoutes.js,
+ * receiptRoutes.js, attendanceRoutes.js). Any one of the listed sections is enough.
+ */
+export type StaffTask =
+    | 'addMember' | 'editMember' | 'renewMember' | 'approvePayment' | 'rejectRenewal'
+    | 'freezeMember' | 'remindMember' | 'memberReceipts' | 'assignTrainer' | 'memberPin'
+    | 'reviewPhotos' | 'removeCheckIn';
+const TASK_SECTIONS: Record<StaffTask, string[]> = {
+    addMember: ['members'],
+    editMember: ['members'],
+    renewMember: ['renewals', 'members'],
+    approvePayment: ['members', 'renewals'],
+    rejectRenewal: ['renewals'],
+    freezeMember: ['members'],
+    remindMember: ['members', 'renewals', 'follow-ups'],
+    memberReceipts: ['members', 'renewals', 'store', 'revenue', 'reports', 'verify-receipt'],
+    assignTrainer: ['members', 'pt'],
+    memberPin: ['members'],
+    reviewPhotos: ['attendance', 'members'],
+    removeCheckIn: ['attendance'],
+};
+/**
+ * Trainers only reach a short allow-list on the server (middleware/auth.js TRAINER_ALLOW and
+ * TRAINER_SECTION_ALLOW): of these actions, only renew and reject-renewal, with Renewals granted.
+ */
+const TRAINER_TASK_SECTIONS: Partial<Record<StaffTask, string[]>> = {
+    renewMember: ['renewals'],
+    rejectRenewal: ['renewals'],
+};
+
+/** UI hint only: whether the server would accept this action from this staff member. */
+export const canDoTask = (staff: StaffInfo | null | undefined, task: StaffTask): boolean => {
+    const allowed = resolveSectionsFor(staff);
+    if (allowed === null) return true;
+    const needs = staff?.role === 'trainer' ? TRAINER_TASK_SECTIONS[task] || [] : TASK_SECTIONS[task];
+    return needs.some((s) => allowed.has(s));
+};
+
+export const useCanDo = (task: StaffTask) => useAuthStore((st) => canDoTask(st.staff, task));
+
 /** First screen after login based on granted sections. */
 /** isOn: lets the caller skip pages the gym has switched off */
 export const homeSection = (roleOrStaff: StaffRole | StaffInfo | null | undefined, isOn: (section: string) => boolean = () => true): string => {

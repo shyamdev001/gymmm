@@ -29,6 +29,8 @@ const ensureUploadDir = () => {
 
 ensureUploadDir();
 
+const IMAGE_EXT = { 'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+
 // Configure multer for memory storage
 const storage = multer.memoryStorage();
 
@@ -45,9 +47,9 @@ const upload = multer({
       size: file.size
     });
 
-    const filetypes = /jpeg|jpg|png|webp/; // webp too: AddUserModal/camera pickers offer it
-    const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = filetypes.test(file.mimetype);
+    // Exact types (a /png/ test let "text/html;png" through); webp too: AddUserModal/camera pickers offer it
+    const extname = /^\.(jpe?g|png|webp)$/.test(path.extname(file.originalname || '').toLowerCase());
+    const mimetype = Object.prototype.hasOwnProperty.call(IMAGE_EXT, file.mimetype);
 
     if (mimetype && extname) {
       console.log('File accepted:', file.originalname);
@@ -78,6 +80,25 @@ const handleUploadError = (err, req, res, next) => {
 };
 
 const { sanitizeMultipart } = require('./sanitize');
+const { looksValid } = require('./docUpload');
+
+/**
+ * After multer: the picture's first bytes must match its type, so a renamed file (an HTML
+ * page or a PDF called photo.jpg) is refused. The error goes to handleUploadError (400).
+ */
+const withImageCheck = (wrapped) => ({
+  ...wrapped,
+  single: (name) => {
+    const mw = wrapped.single(name);
+    return (req, res, next) => mw(req, res, (err) => {
+      if (err) return next(err);
+      if (req.file && !looksValid(req.file.buffer, IMAGE_EXT[req.file.mimetype] || '')) {
+        return next(new Error('This file is not a real JPG, PNG or WEBP picture.'));
+      }
+      next();
+    });
+  }
+});
 
 // Wrapped so multipart text fields get NoSQL-sanitized after multer parses them
-module.exports = { upload: sanitizeMultipart(upload), handleUploadError }; 
+module.exports = { upload: withImageCheck(sanitizeMultipart(upload)), handleUploadError, withImageCheck, IMAGE_EXT };

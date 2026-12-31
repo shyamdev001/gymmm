@@ -81,7 +81,8 @@ describe('PDFs print the gym’s own colour', () => {
     const { generatePlanPDF } = require('../../services/planPdfService');
     await Settings.create({ gymInfo: { name: 'Ironside Strength', theme: { primaryHex: '#1f3a5f' } } });
     clearSettingsCache();
-    const user = await makeUser();
+    // A receipt needs a confirmed payment (no payment: refused with NO_PAYMENT)
+    const user = await makeUser({ membershipHistory: [{ type: 'join', date: new Date(), duration: '1', amount: 1500, paymentMode: 'cash', plan: '1month', paymentStatus: 'confirmed', paidAt: new Date() }] });
     const receipt = await generateReceiptForDownload(user.toObject());
     const plan = await generatePlanPDF({ type: 'diet', name: 'Lean and steady', goal: 'Fat loss', summary: 'High protein',
       sections: [{ title: 'Breakfast', time: '8:00 am', items: ['2 besan chilla', 'Curd'] }] }, user.toObject());

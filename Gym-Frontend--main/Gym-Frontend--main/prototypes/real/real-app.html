@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iron House · Staff & member app (sample)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--brand:#e5462f;--brand-dark:#c43722;--brand-soft:#fff1ee;--ink:#16181d;--text:#3c414b;--mute:#6b7280;--line:#e6e8ec;--soft:#f6f7f9;--ok:#1a7f4b;--ok-bg:#e7f6ee;--warn:#a15c00;--warn-bg:#fff4e5;--bad:#b42318;--bad-bg:#fdecea}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 14px/1.5 Inter,system-ui,sans-serif;color:var(--text);background:var(--soft);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
+button{font:inherit;cursor:pointer}
+a{color:inherit;text-decoration:none}
+.switch{position:sticky;top:0;z-index:30;display:flex;justify-content:center;gap:6px;padding:10px;background:#fff;border-bottom:1px solid var(--line)}
+.switch button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;font-weight:500;color:var(--text)}
+.switch button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.switch a{position:absolute;left:16px;top:16px;font-size:13px;color:var(--mute)}
+/* ---------- STAFF ---------- */
+.staff{display:grid;grid-template-columns:232px 1fr;min-height:calc(100vh - 57px)}
+.side{background:#fff;border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:2px}
+.gym{display:flex;align-items:center;gap:10px;padding:6px 8px 16px;font-weight:600;color:var(--ink)}
+.gym i{width:30px;height:30px;border-radius:8px;background:var(--brand);color:#fff;display:grid;place-items:center;font-style:normal;font-size:12px}
+.side .lbl{font-size:11px;font-weight:600;color:#9aa0aa;padding:14px 10px 6px;letter-spacing:.02em}
+.side a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--text);font-weight:500}
+.side a:hover{background:var(--soft)}
+.side a.on{background:var(--brand-soft);color:var(--brand-dark)}
+.side svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.side .count{margin-left:auto;font-size:12px;background:var(--brand);color:#fff;border-radius:99px;padding:0 7px}
+.side .me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px;border-top:1px solid var(--line)}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
+.main{padding:20px 28px 40px;min-width:0}
+.topline{display:flex;align-items:center;gap:12px}
+.search{flex:1;max-width:420px;display:flex;align-items:center;gap:8px;height:38px;border:1px solid var(--line);background:#fff;border-radius:9px;padding:0 12px;color:var(--mute)}
+.search kbd{margin-left:auto;font:500 11px Inter;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:600;transition:background .15s,border-color .15s}
+.btn:hover{border-color:#cfd3da}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}.btn.primary:hover{background:var(--brand-dark)}
+h1{font-size:22px;color:var(--ink);letter-spacing:-.01em;margin-top:22px}
+.date{color:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px}
+.kpi{padding:16px}
+.kpi .k{color:var(--mute);font-weight:500;display:flex;justify-content:space-between}
+.kpi .v{font-size:26px;font-weight:700;color:var(--ink);letter-spacing:-.02em;margin-top:4px}
+.delta{font-size:12px;font-weight:600;padding:1px 7px;border-radius:6px}
+.delta.up{color:var(--ok);background:var(--ok-bg)}.delta.down{color:var(--bad);background:var(--bad-bg)}
+.kpi .s{font-size:12px;color:var(--mute);margin-top:2px}
+.grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:12px;margin-top:12px}
+.ch{padding:16px 16px 10px}
+.ch-h{display:flex;justify-content:space-between;align-items:center}
+.ch-h b{color:var(--ink);font-size:15px}
+.seg{display:inline-flex;background:var(--soft);border-radius:8px;padding:3px}
+.seg button{border:0;background:none;padding:4px 10px;border-radius:6px;color:var(--mute);font-weight:500;font-size:13px}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.chart{position:relative;height:220px;margin-top:10px}
+.chart svg{width:100%;height:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:7px;white-space:nowrap;transform:translate(-50%,-110%);opacity:0;transition:opacity .1s}
+.list{padding:6px 0}
+.list h3{font-size:15px;color:var(--ink);padding:10px 16px 6px;display:flex;justify-content:space-between}
+.list h3 a{font-size:13px;color:var(--brand-dark);font-weight:600}
+.li{display:flex;align-items:center;gap:10px;padding:9px 16px}
+.li .n{font-weight:600;color:var(--ink)}
+.li .m{font-size:12px;color:var(--mute)}
+.li .t{margin-left:auto;font-size:12px;color:var(--mute)}
+.live{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px #22c55e33;display:inline-block;margin-right:6px}
+.tbl{margin-top:12px;overflow:hidden}
+.tbl-h{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.tbl-h b{color:var(--ink);font-size:15px}
+.chips{display:flex;gap:6px;margin-left:12px}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:500;color:var(--text)}
+.chips button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#fff}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:600;color:var(--mute);text-align:left;padding:10px 16px;background:#fafbfc;border-bottom:1px solid var(--line)}
+td{padding:11px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr{transition:background .1s}
+tbody tr:hover{background:#fafbfc}
+td .who{display:flex;align-items:center;gap:10px}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px}
+.badge.ok{color:var(--ok);background:var(--ok-bg)}.badge.warn{color:var(--warn);background:var(--warn-bg)}.badge.bad{color:var(--bad);background:var(--bad-bg)}
+.r{text-align:right}
+.act{border:1px solid var(--line);background:#fff;border-radius:7px;padding:4px 10px;font-size:12px;font-weight:600;color:var(--ink)}
+.act:hover{border-color:#cfd3da}
+.sk{display:block;background:linear-gradient(90deg,#eef0f3 25%,#f6f7f9 50%,#eef0f3 75%) 0 0/200% 100%;animation:sh 1.2s linear infinite;border-radius:6px;color:transparent!important}
+@keyframes sh{to{background-position:-200% 0}}
+.loading .val{display:inline-block;min-width:90px}
+.loading .val,.loading .ldl{background:linear-gradient(90deg,#eef0f3 25%,#f6f7f9 50%,#eef0f3 75%) 0 0/200% 100%;animation:sh 1.2s linear infinite;border-radius:6px;color:transparent!important}
+.loading .ldl *{visibility:hidden}
+.toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 14px;border-radius:10px;font-weight:500;opacity:0;transition:all .25s;z-index:50;display:flex;gap:8px;align-items:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+/* ---------- MEMBER ---------- */
+.member{display:none;padding:28px 16px 60px}
+.phones{display:flex;gap:32px;justify-content:center;flex-wrap:wrap}
+.phone{width:360px;border-radius:44px;background:#0f1115;padding:10px;box-shadow:0 30px 60px -30px rgba(0,0,0,.45)}
+.screen{border-radius:36px;background:#fff;height:740px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.status{height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font-weight:600;color:var(--ink);font-size:14px;flex:none}
+.scroll{flex:1;overflow:auto;padding:4px 18px 20px}
+.hi{display:flex;justify-content:space-between;align-items:center;margin:6px 0 14px}
+.hi b{font-size:20px;color:var(--ink);display:block}
+.hi span{color:var(--mute);font-size:13px}
+.pass{position:relative;border-radius:20px;overflow:hidden;color:#fff;min-height:190px;padding:18px}
+.pass img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pass::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,17,21,.92),rgba(15,17,21,.7))}
+.pass>*{position:relative;z-index:1}
+.pass .pl{font-size:12px;opacity:.85}
+.pass .d{font-size:44px;font-weight:700;line-height:1;margin-top:18px;letter-spacing:-.03em}
+.pass .d small{font-size:15px;font-weight:500;margin-left:4px;letter-spacing:0}
+.bar{height:6px;border-radius:9px;background:rgba(255,255,255,.25);margin-top:12px;overflow:hidden}
+.bar i{display:block;height:100%;width:24%;background:#fff;border-radius:9px}
+.pass .e{font-size:12px;opacity:.85;margin-top:6px}
+.cta{display:flex;gap:10px;margin-top:12px}
+.cta .btn{flex:1;justify-content:center;height:46px;border-radius:12px}
+.sec{margin-top:20px}
+.sec h4{font-size:15px;color:var(--ink);display:flex;justify-content:space-between;margin-bottom:8px}
+.sec h4 a{font-size:13px;color:var(--brand-dark)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:12px;color:var(--mute)}
+.week i{display:grid;place-items:center;height:36px;border-radius:10px;background:var(--soft);margin-top:4px;font-style:normal;font-weight:600;color:var(--mute)}
+.week i.y{background:var(--ok-bg);color:var(--ok)}
+.week i.t{outline:2px solid var(--ink);outline-offset:-2px;background:#fff;color:var(--ink)}
+.cls{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px}
+.cls img{width:56px;height:56px;border-radius:10px;object-fit:cover}
+.cls b{color:var(--ink);display:block}
+.cls span{font-size:12px;color:var(--mute)}
+.cls .btn{margin-left:auto;height:34px;font-size:13px}
+.pay{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.pay:first-of-type{border-top:0}
+.tabbar{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding:8px 6px 22px;flex:none}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:500;color:var(--mute)}
+.tabbar a.on{color:var(--brand-dark)}
+.tabbar svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.qrwrap{padding:10px 22px;text-align:center}
+.qrwrap h3{font-size:20px;color:var(--ink);margin-top:10px}
+.qrwrap p{color:var(--mute);font-size:13px;margin-top:4px}
+.qrbox{margin:22px auto 0;width:236px;padding:14px;border:1px solid var(--line);border-radius:18px;background:#fff}
+canvas{display:block;width:206px;height:206px;image-rendering:pixelated}
+.timer{display:inline-flex;align-items:center;gap:8px;margin-top:16px;font-size:13px;color:var(--mute)}
+.ring{width:18px;height:18px}
+.ring circle{fill:none;stroke-width:3}
+.okmsg{margin-top:22px;display:flex;gap:10px;align-items:center;text-align:left;background:var(--ok-bg);color:var(--ok);border-radius:12px;padding:12px;font-weight:500}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:1100px){.kpis{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+@media(max-width:820px){
+ .staff{grid-template-columns:1fr}.side{display:none}.main{padding:14px 14px 40px}
+ .search kbd{display:none}
+ .hide-m{display:none}
+ .chips{margin-left:0;overflow-x:auto}
+ .tbl-h{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div class="switch" role="group" aria-label="Which app">
+  <a href="real-website.html">← Website</a>
+  <button type="button" aria-pressed="true" data-v="staff">Staff app</button>
+  <button type="button" aria-pressed="false" data-v="member">Member app</button>
+</div>
+
+<!-- STAFF -->
+<div class="staff" id="staff">
+  <aside class="side">
+    <div class="gym"><i>IH</i>Iron House Gym</div>
+    <a class="on" href="#"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>Today</a>
+    <a href="#"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 010 7M18 14.6c2 .6 3.2 2.5 3.5 5.4"/></svg>Members</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.3-5.6M20 4v4h-4"/></svg>Renewals<span class="count">7</span></a>
+    <a href="#"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>Payments</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2"/></svg>Check-ins</a>
+    <div class="lbl">MORE</div>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7zM9 7a3 3 0 016 0"/></svg>Shop</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M4 9l5-5M15 20l5-5M2 11l2 2M11 2l2 2M20 11l2 2M11 20l2 2"/></svg>Personal training</a>
+    <a href="#"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</a>
+    <a href="#"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Settings</a>
+    <div class="me"><span class="av" style="background:#e0e7ff;color:#3b4cc0">RK</span><div><b style="color:var(--ink);display:block;font-size:13px">Front desk</b><span style="font-size:12px;color:var(--mute)">Morning shift</span></div></div>
+  </aside>
+
+  <main class="main loading" id="main">
+    <div class="topline">
+      <div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Search members by name or phone<kbd>Ctrl K</kbd></div>
+      <button class="btn hide-m" type="button">Record payment</button>
+      <button class="btn primary" type="button">+ Add member</button>
+    </div>
+    <h1>Good morning</h1><div class="date">Tuesday, 30 December · sample data</div>
+
+    <div class="kpis">
+      <div class="card kpi"><div class="k">Collected today <span class="delta up">+12%</span></div><div class="v"><span class="val">₹18,400</span></div><div class="s">6 payments · 4 UPI, 2 cash</div></div>
+      <div class="card kpi"><div class="k">Active members</div><div class="v"><span class="val">412</span></div><div class="s">+9 joined this month</div></div>
+      <div class="card kpi"><div class="k">Checked in today <span class="delta up">+5%</span></div><div class="v"><span class="val">138</span></div><div class="s">Busiest at 7–8 pm</div></div>
+      <div class="card kpi"><div class="k">Renewals due <span class="delta down">7 this week</span></div><div class="v"><span class="val">₹31,200</span></div><div class="s">If all 7 renew</div></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card ch ldl">
+        <div class="ch-h"><b>Money collected</b><div class="seg" role="group" aria-label="Range"><button type="button" aria-pressed="false" data-r="7">7 days</button><button type="button" aria-pressed="true" data-r="30">30 days</button></div></div>
+        <div class="chart" id="chart"><svg id="svg" role="img" aria-label="Bar chart of money collected per day"></svg><div class="tip" id="tip"></div></div>
+      </div>
+      <div class="card list ldl">
+        <h3><span><span class="live"></span>Live check-ins</span><a href="#">See all</a></h3>
+        <div id="feed"></div>
+      </div>
+    </div>
+
+    <div class="card tbl ldl">
+      <div class="tbl-h"><b>Renewals due</b>
+        <div class="chips" role="group" aria-label="Filter"><button type="button" aria-pressed="true">All 7</button><button type="button" aria-pressed="false">Ends today</button><button type="button" aria-pressed="false">Expired</button></div>
+        <button class="btn hide-m" type="button" style="margin-left:auto;height:32px">Send reminders</button></div>
+      <table>
+        <thead><tr><th>Member</th><th class="hide-m">Plan</th><th>Ends</th><th class="hide-m r">Amount</th><th class="r"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<!-- MEMBER -->
+<div class="member" id="member">
+  <div class="phones">
+    <div class="phone"><div class="screen">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll">
+        <div class="hi"><div><span>Good morning</span><b>Asha</b></div><span class="av" style="background:#fde2dc;color:var(--brand-dark);width:40px;height:40px">AM</span></div>
+        <div class="pass">
+          <img src="https://images.unsplash.com/photo-1728486145245-d4cb0c9c3470?w=800&q=70&auto=format&fit=crop" alt="">
+          <div class="pl">Iron House Gym · 3-month plan</div>
+          <div class="d">23<small>days left</small></div>
+          <div class="bar"><i></i></div>
+          <div class="e">Ends 22 January · renews at ₹3,900</div>
+        </div>
+        <div class="cta"><button class="btn primary" type="button" data-go="qr">Check in</button><button class="btn" type="button">Renew plan</button></div>
+        <div class="sec"><h4>This week <a href="#">History</a></h4>
+          <div class="week"><div>M<i class="y">✓</i></div><div>T<i class="t">30</i></div><div>W<i>31</i></div><div>T<i>1</i></div><div>F<i>2</i></div><div>S<i>3</i></div><div>S<i>4</i></div></div></div>
+        <div class="sec"><h4>Next class <a href="#">Timetable</a></h4>
+          <div class="cls"><img src="https://images.unsplash.com/photo-1548690312-e3b507d8c110?w=200&q=70&auto=format&fit=crop" alt=""><div><b>Strength basics</b><span>Today · 6:30 pm · 6 spots left</span></div><button class="btn" type="button">Book</button></div></div>
+        <div class="sec"><h4>Payments <a href="#">All receipts</a></h4>
+          <div class="pay"><span>3-month plan · UPI</span><b style="color:var(--ink)">₹3,900</b></div>
+          <div class="pay"><span>Protein shake · cash</span><b style="color:var(--ink)">₹180</b></div></div>
+      </div>
+      <nav class="tabbar"><a class="on" href="#"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>Home</a><a href="#"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Classes</a><a href="#"><svg viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7zM9 7a3 3 0 016 0"/></svg>Shop</a><a href="#"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profile</a></nav>
+    </div></div>
+
+    <div class="phone"><div class="screen">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll qrwrap">
+        <div style="text-align:left;font-weight:600;color:var(--ink)">← Check in</div>
+        <h3>Show this at the entrance</h3>
+        <p>Hold your phone up to the scanner, or let the desk scan it.</p>
+        <div class="qrbox"><canvas id="qr" width="29" height="29" aria-label="Your check-in code"></canvas></div>
+        <div class="timer"><svg class="ring" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" stroke="#e6e8ec"/><circle id="arc" cx="10" cy="10" r="8" stroke="#16181d" stroke-dasharray="50.3" stroke-dashoffset="0" transform="rotate(-90 10 10)"/></svg><span id="secs">New code in 30s</span></div>
+        <div class="okmsg"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6"/></svg><span>Yesterday you checked in at 6:42 pm. Keep it going!</span></div>
+      </div>
+      <nav class="tabbar"><a href="#"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>Home</a><a href="#"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Classes</a><a href="#"><svg viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7zM9 7a3 3 0 016 0"/></svg>Shop</a><a href="#"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profile</a></nav>
+    </div></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+// view switch
+$('.switch').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('.switch button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  $('#staff').style.display=b.dataset.v==='staff'?'grid':'none';$('#member').style.display=b.dataset.v==='member'?'block':'none';});
+// toast
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2200)};
+// data (sample)
+const people=[['Rohan Iyer','RI','3 months','Today',3900,'warn'],['Meera Nair','MN','1 month','Today',1500,'warn'],['Karthik S','KS','6 months','Tomorrow',6900,'ok'],['Fatima Khan','FK','12 months','2 Jan',11988,'ok'],['Vikram Rao','VR','1 month','Expired 3 days ago',1500,'bad'],['Neha Gupta','NG','3 months','4 Jan',3900,'ok'],['Arjun Das','AD','1 month','5 Jan',1500,'ok']];
+const tones=[['#e0e7ff','#3b4cc0'],['#fde2dc','#c43722'],['#dcfce7','#1a7f4b'],['#fef3c7','#a15c00'],['#f3e8ff','#7e22ce']];
+$('#rows').innerHTML=people.map((p,i)=>{const [bg,fg]=tones[i%5];const lbl={ok:'Upcoming',warn:'Ends today',bad:'Expired'}[p[5]];
+ return `<tr><td><div class="who"><span class="av" style="background:${bg};color:${fg}">${p[1]}</span><div><b style="color:var(--ink)">${p[0]}</b><div style="font-size:12px;color:var(--mute)">+91 98•••• ${String(4100+i*37).slice(-4)}</div></div></div></td><td class="hide-m">${p[2]}</td><td><span class="badge ${p[5]}">${p[5]==='ok'?p[3]:lbl}</span></td><td class="hide-m r" style="color:var(--ink);font-weight:600">₹${p[4].toLocaleString('en-IN')}</td><td class="r"><button class="act" type="button" data-n="${p[0]}">Remind</button></td></tr>`}).join('');
+$('#rows').addEventListener('click',e=>{const b=e.target.closest('.act');if(!b)return;b.textContent='Sent ✓';b.disabled=true;toast('WhatsApp reminder sent to '+b.dataset.n)});
+const feed=[['Asha Menon','AM','QR at entrance','now'],['Rahul Verma','RV','Front desk','2 min'],['Sneha P','SP','QR at entrance','6 min'],['Imran Ali','IA','PIN at kiosk','9 min'],['Divya R','DR','QR at entrance','14 min']];
+$('#feed').innerHTML=feed.map((f,i)=>{const [bg,fg]=tones[(i+2)%5];return `<div class="li"><span class="av" style="background:${bg};color:${fg}">${f[1]}</span><div><div class="n">${f[0]}</div><div class="m">${f[2]}</div></div><span class="t">${f[3]}</span></div>`}).join('');
+// chart
+const d30=Array.from({length:30},(_,i)=>Math.round((9000+Math.sin(i*.7)*3500+(i%7===0?7000:0)+i*120)/100)*100);
+function draw(n){const data=d30.slice(-n),svg=$('#svg'),W=svg.clientWidth||600,H=200,max=Math.max(...data)*1.1,L=40,bw=(W-L)/n;
+ let g='';[0,.5,1].forEach(f=>{const y=H-H*f;g+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#eef0f3"/><text x="0" y="${y-4}" font-size="11" fill="#9aa0aa">₹${Math.round(max*f/1000)}k</text>`});
+ data.forEach((v,i)=>{const h=v/max*H;g+=`<rect class="b" data-i="${i}" x="${L+i*bw+bw*.2}" y="${H-h}" width="${bw*.6}" height="${h}" rx="3" fill="${i===n-1?'#e5462f':'#f4b4a8'}"/>`});
+ svg.innerHTML=g;svg.setAttribute('viewBox',`0 0 ${W} ${H+4}`);
+ svg.onmousemove=e=>{const r=svg.getBoundingClientRect(),i=Math.min(n-1,Math.max(0,Math.floor(((e.clientX-r.left)/r.width*W-L)/bw)));const t=$('#tip');
+  const day=new Date(2026,11,30-(n-1-i));t.innerHTML=`<b>₹${data[i].toLocaleString('en-IN')}</b> · ${day.toLocaleDateString('en-IN',{day:'numeric',month:'short'})}`;
+  t.style.left=((L+(i+.5)*bw)/W*100)+'%';t.style.top=(H-data[i]/max*H)/(H+4)*100+'%';t.style.opacity=1;svg.querySelectorAll('.b').forEach(b=>b.style.opacity=b.dataset.i==i?1:.55)};
+ svg.onmouseleave=()=>{$('#tip').style.opacity=0;svg.querySelectorAll('.b').forEach(b=>b.style.opacity=1)}}
+document.querySelectorAll('[role=group]').forEach(g=>{if(g.classList.contains('switch'))return;g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));if(b.dataset.r)draw(+b.dataset.r)})});
+// skeleton -> content
+setTimeout(()=>{$('#main').classList.remove('loading');draw(30)},900);
+addEventListener('resize',()=>draw(+document.querySelector('[data-r][aria-pressed=true]').dataset.r));
+// QR-looking code that refreshes every 30s
+function qr(){const c=$('#qr').getContext('2d'),N=29;c.fillStyle='#fff';c.fillRect(0,0,N,N);c.fillStyle='#16181d';
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(Math.random()<.48)c.fillRect(x,y,1,1);
+ const finder=(x,y)=>{c.fillStyle='#fff';c.fillRect(x-1,y-1,9,9);c.fillStyle='#16181d';c.fillRect(x,y,7,7);c.fillStyle='#fff';c.fillRect(x+1,y+1,5,5);c.fillStyle='#16181d';c.fillRect(x+2,y+2,3,3)};
+ finder(0,0);finder(22,0);finder(0,22)}
+let s=30;qr();setInterval(()=>{s--;if(s===0){s=30;qr()}$('#secs').textContent='New code in '+s+'s';$('#arc').setAttribute('stroke-dashoffset',String(50.3*(1-s/30)))},1000);
+</script>
+</body></html>

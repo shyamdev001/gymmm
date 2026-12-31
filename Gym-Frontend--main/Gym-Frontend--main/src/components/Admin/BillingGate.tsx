@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, Lock, RefreshCw } from 'lucide-react';
 import { apiClient } from '../../utils/apiClient';
 import { useAuthStore } from '../../store/useAuthStore';
 
@@ -23,12 +23,12 @@ const day = (d?: string | null) => {
 };
 const days = (n: number | null) => (n == null ? '' : n === 0 ? 'today' : `in ${n} ${n === 1 ? 'day' : 'days'}`);
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
+const LINK = 'st-link';
 
 const Contact: React.FC<{ c: BillingState['contact'] }> = ({ c }) => (
   <span className="inline-flex flex-wrap items-center gap-x-4">
     {c.payUrl && <a className={`inline-flex min-h-11 items-center ${LINK}`} href={c.payUrl} target="_blank" rel="noreferrer">Pay online</a>}
-    {c.phone && <a className={`inline-flex min-h-11 items-center font-mono ${LINK}`} href={`tel:${c.phone}`}>{c.phone}</a>}
+    {c.phone && <a className={`inline-flex min-h-11 items-center st-num ${LINK}`} href={`tel:${c.phone}`}>{c.phone}</a>}
     {c.email && <a className={`inline-flex min-h-11 items-center ${LINK}`} href={`mailto:${c.email}`}>{c.email}</a>}
   </span>
 );
@@ -83,10 +83,11 @@ const BillingGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const c = st.contact;
     return (
       <main className="flex min-h-screen items-center justify-center p-5">
-        <div className="w-full max-w-md space-y-6">
-          <div className="space-y-2 border-b border-foil/50 pb-5">
-            <h1 className="text-[22px] font-semibold text-slate-900">Admin access is paused</h1>
-            <p className="text-[14px] text-slate-700">
+        <div className="st-card w-full max-w-md space-y-5 p-6 sm:p-8">
+          <div className="space-y-2 border-b border-[rgb(var(--surface-200))] pb-5">
+            <span className="empty-icon" aria-hidden="true"><Lock size={18} /></span>
+            <h1 className="st-page-title">Admin access is paused</h1>
+            <p className="text-[14px] text-[rgb(var(--surface-700))]">
               {st.reason === 'suspended'
                 ? 'This gym’s account has been suspended.'
                 : `The subscription for this software ended${st.expiryDate ? ` on ${day(st.expiryDate)}` : ''}.`}{' '}
@@ -95,7 +96,7 @@ const BillingGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           </div>
           {(c.phone || c.email || c.payUrl) && (
             <div className="space-y-1 text-[14px]">
-              <p className="text-slate-700">To renew, contact {c.name || 'your software provider'}:</p>
+              <p className="text-[rgb(var(--surface-700))]">To renew, contact {c.name || 'your software provider'}:</p>
               <Contact c={c} />
             </div>
           )}
@@ -106,7 +107,7 @@ const BillingGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             </button>
             <button type="button" onClick={signOut} className="btn-outline min-h-11 px-4">Sign out</button>
           </div>
-          <p role="status" className="min-h-5 text-[13.5px] text-amber-500">{checkNote}</p>
+          <p role="status" className="min-h-5 text-[13.5px] text-[rgb(var(--c-amber-700))]">{checkNote}</p>
         </div>
       </main>
     );
@@ -119,8 +120,8 @@ const BillingGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     <div className="flex h-app flex-col">
       {banner && st && (
         <section aria-label="Software subscription"
-          className={`relative z-40 flex flex-wrap items-center gap-x-4 border-b px-4 text-[13.5px] ${grace ? 'border-oxblood bg-oxblood/15' : 'border-amber-500/60 bg-amber-500/10'}`}>
-          <p className="py-2 font-semibold text-slate-900">
+          className={`relative z-40 flex flex-wrap items-center gap-x-4 border-b px-4 text-[13.5px] ${grace ? 'border-[rgb(var(--c-red-200))] bg-[rgb(var(--c-red-50))]' : 'border-[rgb(var(--c-amber-200))] bg-[rgb(var(--c-amber-50))]'}`}>
+          <p className="py-2 font-semibold text-[rgb(var(--ink))]">
             {grace
               ? `The subscription for this software ended on ${day(st.expiryDate)}. Admin access pauses ${days(st.daysLeft)}.`
               : `The subscription for this software is due on ${day(st.expiryDate)}, ${days(st.daysLeft)}.`}

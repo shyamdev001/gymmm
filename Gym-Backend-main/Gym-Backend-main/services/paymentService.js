@@ -91,11 +91,18 @@ const createStorePayment = async ({ saleId, amount: _clientAmount, customerName 
 
   // Never trust the client's amount: charge exactly what is still owed on this sale
   const StoreSale = require('../models/StoreSale');
+  // Errors carry an HTTP status so the route can answer 404/409 instead of 500
+  const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
   const sale = await StoreSale.findById(saleId);
-  if (!sale) throw new Error('Sale not found');
-  if (sale.orderStatus === 'cancelled') throw new Error('Sale has been cancelled');
+  if (!sale) throw fail(404, 'Order not found');
+  if (sale.orderStatus === 'cancelled') throw fail(409, 'This order was cancelled. Please order again.');
   const amount = Math.round((sale.totalAmount - (sale.paidAmount || 0)) * 100) / 100;
-  if (!(amount > 0)) throw new Error('This sale is already fully paid');
+  if (!(amount > 0)) throw fail(409, 'This order is already paid');
+
+  // Opening the pay page again reuses the open QR for the same amount (it used to make a
+  // new order on every call, so anyone could fill the payments list)
+  const open = await Payment.findOne({ sale: saleId, status: 'created', amount, expiresAt: { $gt: new Date(Date.now() + 60 * 1000) } });
+  if (open) return { payment: open };
 
   const orderId = generateOrderId();
   const upiIntent = await buildUpiIntent({
@@ -161,11 +168,16 @@ const settleOpenPaymentsManually = async (filter, reason, session) => {
   return res.modifiedCount || 0;
 };
 
+// An unpaid ONLINE order is abandoned after 30 minutes (the UPI page was closed).
+// A CASH order tells the buyer to "pay at the gym counter", which can be the next visit, so
+// it keeps its stock for 3 days; staff can still cancel it sooner from the orders list.
 const STORE_ORDER_TTL_MS = 30 * 60 * 1000;
+const CASH_STORE_ORDER_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 let lastStoreReleaseAt = 0;
 
 /**
- * Release stock from unpaid pending store orders older than 30 minutes (throttled to every 5 min).
+ * Release stock from unpaid pending store orders: online ones older than 30 minutes, cash ones
+ * older than 3 days (throttled to every 5 min).
  */
 const releaseExpiredStoreOrders = async ({ force = false } = {}) => {
   const now = Date.now();
@@ -176,11 +188,15 @@ const releaseExpiredStoreOrders = async ({ force = false } = {}) => {
   const StoreSale = require('../models/StoreSale');
   const Product = require('../models/Product');
   const cutoff = new Date(now - STORE_ORDER_TTL_MS);
+  const cashCutoff = new Date(now - CASH_STORE_ORDER_TTL_MS);
   const stale = {
     orderStatus: 'pending',
     paymentStatus: 'unpaid',
     paidAmount: 0,
-    createdAt: { $lt: cutoff }
+    $or: [
+      { paymentMode: 'online', createdAt: { $lt: cutoff } },
+      { paymentMode: { $ne: 'online' }, createdAt: { $lt: cashCutoff } }
+    ]
   };
 
   let released = 0;
@@ -294,6 +310,11 @@ const markPaymentPaid = async ({ orderId, transactionRef }) => {
     sendMembershipPaidEmail(paidUser);
   }
   if (paidSale) runInBackground('store online payment email', () => sendStorePaidEmail(paidSale._id));
+  try {
+    const { notifyStaff } = require('./staffNotify');
+    if (paidUser) notifyStaff('payment_paid', { memberId: String(paidUser._id), name: paidUser.name, kind: paymentKindOf(payment), amount: payment.amount });
+    if (paidSale) notifyStaff('store_payment_paid', { id: String(paidSale._id), name: paidSale.guestDetails?.name || 'A member', amount: payment.amount });
+  } catch (e) { console.warn('Payment notification failed:', e.message); }
 
   return payment;
 };
@@ -346,6 +367,8 @@ const applyUserPayment = async (payment, session) => {
       const pr = user.pendingRenewal;
       const prMatches = pr?.requestedPlan && (!pr.orderId || pr.orderId === payment.orderId);
       if (prMatches) {
+        // Paid / confirmed after the member lapsed: start now, not on the (past) requested day
+        require('../utils/renewalDates').restartLapsedRenewal(user);
         user.plan = pr.requestedPlan;
         user.startDate = pr.requestedStartDate || user.startDate;
         user.endDate = pr.calculatedEndDate || user.endDate;
@@ -452,6 +475,11 @@ const applySalePayment = async (payment, session) => {
       // Never revive a cancelled order. The money did arrive, so flag it for a refund.
       if (sale.orderStatus === 'cancelled') {
         payment.meta = { ...(payment.meta || {}), needsRefund: true, refundReason: 'sale_cancelled' };
+        // Also on the owner's "needs review" list, or nobody sees the refund is owed
+        payment.needsReview = true;
+        payment.reviewReason = 'sale_cancelled';
+        payment.meta.needsReview = true;
+        payment.meta.reviewReason = 'sale_cancelled';
         await payment.save({ session });
         console.warn(`⚠️ Online payment ${payment.orderId} received for CANCELLED sale ${sale._id} — needs refund`);
         return null;
@@ -466,7 +494,9 @@ const applySalePayment = async (payment, session) => {
       await sale.save({ session });
 
       if (credited < payment.amount) {
-        payment.meta = { ...(payment.meta || {}), overpaidBy: payment.amount - credited, needsRefund: true };
+        payment.meta = { ...(payment.meta || {}), overpaidBy: payment.amount - credited, needsRefund: true, needsReview: true, reviewReason: 'overpaid' };
+        payment.needsReview = true;
+        payment.reviewReason = 'overpaid';
         await payment.save({ session });
       }
       if (credited <= 0) return sale;

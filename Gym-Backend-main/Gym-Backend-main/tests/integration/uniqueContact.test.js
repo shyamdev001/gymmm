@@ -13,7 +13,7 @@ beforeEach(clearDb);
 
 const update = (id, body) => callController(userController.updateUser, { params: { id: String(id) }, body });
 const adminCreate = (body) => callController(userController.adminCreateMember, {
-  body: { name: 'New Person', gender: 'Male', address: 'x', plan: '1month', paymentMethod: 'cash', startDate: '2026-11-01', ...body }
+  body: { name: 'New Person', gender: 'Male', address: 'x', plan: '1month', paymentMethod: 'cash', startDate: new Date().toISOString(), ...body }
 });
 
 describe('no two members share an email or phone', () => {

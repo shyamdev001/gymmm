@@ -25,10 +25,11 @@ const SalePaymentSchema = new mongoose.Schema({
         default: Date.now
     },
     receivedBy: {
-        // If you had staff, we'd link it here. For now, it sends the Admin name or "System"
+        // Name of the staff member who took the money ("System" for online payments)
         type: String,
         default: 'Admin'
     },
+    receivedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin' },
     notes: String
 }, { timestamps: true });
 

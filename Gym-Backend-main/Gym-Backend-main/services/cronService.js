@@ -1,25 +1,57 @@
 const cron = require('node-cron');
-const { checkExpiredSubscriptions } = require('./subscriptionService');
+const { markExpiredSubscriptions, sendExpiryNotices } = require('./subscriptionService');
 const logger = require('../utils/logger');
 
-// Check subscriptions every day at midnight (00:00)
+const IST = { scheduled: true, timezone: 'Asia/Kolkata' };
+
+// 00:00 IST: mark lapsed memberships expired (no messages at midnight)
+const runMidnightJob = async () => {
+  try {
+    logger.info('Running scheduled midnight expiry marking...');
+    const result = await markExpiredSubscriptions();
+    const log = result.failed > 0 ? logger.error : logger.info;
+    log('Midnight expiry marking: %d expired, %d failed', result.expired, result.failed);
+    // Expired unpaid shop orders give their stock back even if nobody opens the shop
+    const released = await require('./paymentService').releaseExpiredStoreOrders({ force: true });
+    if (released) logger.info('Released stock from %d expired unpaid store orders', released);
+  } catch (err) {
+    logger.error('Error during midnight expiry marking: %s', err.message);
+  }
+};
+
+// 09:00 IST: expired notices + 7/3/1-day reminders (claim keys stop duplicates)
+const runReminderJob = async () => {
+  try {
+    const result = await sendExpiryNotices();
+    const log = result.failed > 0 ? logger.error : logger.info;
+    log('Expiry reminders: %d expired notices, %d reminders, %d failed', result.noticed, result.reminded, result.failed);
+  } catch (err) {
+    logger.error('Error during expiry reminders: %s', err.message);
+  }
+};
+
+const istHour = (now = new Date()) => new Date(now.getTime() + 5.5 * 3600 * 1000).getUTCHours();
+
+/**
+ * Once on startup: a server that was down at midnight / 09:00 catches up. Marking is always
+ * safe; messages only go out in the daytime (09:00-20:59 IST), otherwise the next 09:00 run
+ * sends them. Waits for the database connection.
+ */
+const runStartupCatchUp = () => {
+  const mongoose = require('mongoose');
+  const run = async () => {
+    await runMidnightJob();
+    const h = istHour();
+    if (h >= 9 && h < 21) await runReminderJob();
+  };
+  const start = () => setTimeout(() => { run().catch(() => {}); }, 5000).unref?.();
+  if (mongoose.connection.readyState === 1) start();
+  else mongoose.connection.once('connected', start);
+};
+
 const scheduleSubscriptionCheck = () => {
-  cron.schedule('0 0 * * *', async () => {
-    try {
-      logger.info('Running scheduled midnight subscription check...');
-      const result = await checkExpiredSubscriptions();
-      const log = result.failed > 0 ? logger.error : logger.info;
-      log('Midnight subscription check: %d expired, %d reminded, %d failed', result.expired, result.reminded, result.failed);
-      // Expired unpaid shop orders give their stock back even if nobody opens the shop
-      const released = await require('./paymentService').releaseExpiredStoreOrders({ force: true });
-      if (released) logger.info('Released stock from %d expired unpaid store orders', released);
-    } catch (err) {
-      logger.error('Error during scheduled subscription check: %s', err.message);
-    }
-  }, {
-    scheduled: true,
-    timezone: 'Asia/Kolkata'
-  });
+  cron.schedule('0 0 * * *', runMidnightJob, IST);
+  cron.schedule('0 9 * * *', runReminderJob, IST);
 };
 
 // Optional external ping keep-alive for platforms with auto-sleep
@@ -47,10 +79,14 @@ const initCronJobs = () => {
   }
 
   scheduleSubscriptionCheck();
+  if (process.env.NODE_ENV !== 'test') runStartupCatchUp();
   initKeepAlive();
   console.log('✅ Cron jobs initialized (node-cron, primary instance)');
 };
 
 module.exports = {
-  initCronJobs
+  initCronJobs,
+  runMidnightJob,
+  runReminderJob,
+  istHour
 };

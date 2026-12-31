@@ -45,6 +45,10 @@ services:
         generateValue: true
       - key: GYM_ATTENDANCE_SECRET
         generateValue: true
+      # Optional: the same random value as NETLIFY_PROXY_SIGNATURE on the Netlify site (signed
+      # /api forward, so rate limits see each visitor's address). Empty = feature off.
+      - key: NETLIFY_PROXY_SIGNATURE
+        sync: false
 
       # Optional: extra site addresses and the fingerprint domain
       - key: ALLOWED_ORIGINS

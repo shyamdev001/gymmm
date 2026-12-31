@@ -1,26 +1,36 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle, ArrowRight } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
+import { useSEO } from '../hooks/useSEO';
+import { useCameFromSubmit } from '../hooks/useCameFromSubmit';
+import { useJoinPath } from '../hooks/useFeatures';
+import { useBrand } from '../hooks/useBrand';
+import NothingSubmitted from './NothingSubmitted';
 
 const ThankYou: React.FC = () => {
+  useSEO({ canonicalPath: '/thank-you' });
+  const submitted = useCameFromSubmit();
+  const joinPath = useJoinPath();
+  const brand = useBrand();
+  if (!submitted) {
+    return <NothingSubmitted what="a membership form" actionTo={joinPath} actionLabel={joinPath === '/join' ? 'Join the gym' : 'Contact us'} />;
+  }
   return (
-    <div className="max-w-2xl mx-auto rounded-xl bg-white border border-slate-200 p-8 sm:p-10 text-center text-slate-900">
-      <div className="mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-emerald-500/15 border border-emerald-500/30 mb-6">
-        <CheckCircle className="h-7 w-7 text-emerald-400" />
-      </div>
-      <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.03em] mb-3 text-slate-900 ">
-        Registration Submitted
-      </h2>
-      <p className="text-slate-600 text-sm sm:text-base mb-8 leading-relaxed">
-        Your membership application has been received cleanly. Please check your email for your next steps and confirmation receipt.
+    <div className="site-card enter mx-auto max-w-xl p-8 text-slate-900 sm:p-10">
+      <span className="site-mark"><CheckCircle2 size={26} aria-hidden="true" /></span>
+      <h2 className="mt-5 text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">Registration submitted</h2>
+      <p className="mt-2 text-[15.5px] leading-relaxed text-slate-600">
+        We've received your application. Please check your email for your next steps and confirmation receipt.
       </p>
-      <Link
-        to="/"
-        className="press-effect bg-brand-500 hover:bg-brand-hover text-brand-contrast px-7 py-3 rounded-lg font-bold text-sm inline-flex items-center gap-2 transition-colors"
-      >
-        <span>Return Home</span>
-        <ArrowRight size={16} />
-      </Link>
+      <ol className="mt-6 space-y-3 border-t border-slate-200 pt-5 text-[15px]">
+        <li className="flex gap-3"><span className="chip chip-ok shrink-0">Done</span><span>Your details reached {brand.name}.</span></li>
+        <li className="flex gap-3"><span className="chip chip-mute shrink-0">Next</span><span>If you chose cash, pay at the front desk. The desk then confirms your membership.</span></li>
+        <li className="flex gap-3"><span className="chip chip-mute shrink-0">Then</span><span>Open the member app to see your plan and check in at the gym.</span></li>
+      </ol>
+      <div className="mt-7 flex flex-col gap-2.5 sm:flex-row">
+        <Link to="/member" className="site-btn site-btn-primary">Open the member app</Link>
+        <Link to="/" className="site-btn site-btn-line">Return home</Link>
+      </div>
     </div>
   );
 };

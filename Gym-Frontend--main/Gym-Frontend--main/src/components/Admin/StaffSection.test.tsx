@@ -167,3 +167,31 @@ describe('Staff', () => {
     expect(within(att).getByRole('button', { name: /record salary for bela rao/i })).toBeInTheDocument();
   });
 });
+
+describe('Staff: account form checks', () => {
+  test('a password without numbers, a bad email and a taken email are each shown on their field', async () => {
+    reply = (c) => (c.method === 'POST' && c.url.endsWith('/api/staff')
+      ? json({ status: 'error', message: 'A staff account with this email already exists.' }, 409) : undefined);
+    render(<StaffSection />);
+    await screen.findByRole('listitem', { name: /bela rao/i });
+    await userEvent.click(screen.getByRole('button', { name: /add staff member/i }));
+    const dialog = screen.getByRole('dialog', { name: /add a staff member/i });
+    const email = within(dialog).getByLabelText(/email/i);
+    const password = within(dialog).getByLabelText(/^password/i);
+    await userEvent.type(within(dialog).getByLabelText(/^name/i), 'Kiran Desai');
+    await userEvent.type(email, 'kiran@');
+    await userEvent.type(password, 'onlyletters');
+    await userEvent.click(within(dialog).getByRole('button', { name: /^add/i }));
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+    expect(email).toHaveFocus();
+    expect(password).toHaveAccessibleDescription(/letters and numbers/i);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+
+    await userEvent.type(email, 'ironside.test');
+    await userEvent.clear(password);
+    await userEvent.type(password, 'strongpass9');
+    await userEvent.click(within(dialog).getByRole('button', { name: /^add/i }));
+    await waitFor(() => expect(email).toHaveAccessibleDescription(/already exists/i));
+    expect(email).toHaveFocus();
+  });
+});

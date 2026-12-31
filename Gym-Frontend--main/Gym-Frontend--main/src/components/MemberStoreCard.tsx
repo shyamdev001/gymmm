@@ -43,26 +43,26 @@ const MemberStoreCard: React.FC<Props> = ({ token, onUnauthorized }) => {
 
   const inr = (n: number) => `₹${(Math.round(n * 100) / 100).toLocaleString('en-IN')}`;
   return (
-    <section aria-labelledby="store-orders-h">
-      <div className="flex items-baseline justify-between gap-3 border-b border-foil/50 pb-2">
-        <h2 id="store-orders-h" className="text-[16px] font-semibold text-slate-900">Store orders</h2>
-        {totalDue > 0 && <p className="text-[13px] text-oxblood">{inr(totalDue)} to pay at the desk</p>}
+    <section aria-labelledby="store-orders-h" className="m-card m-card-flush">
+      <div className="m-head px-4 pb-2 pt-4">
+        <h2 id="store-orders-h">Store orders</h2>
+        {totalDue > 0 && <span className="chip chip-bad">{inr(totalDue)} to pay at the desk</span>}
       </div>
-      <ul className="divide-y divide-slate-200">
+      <ul className="m-rows border-t border-[rgb(var(--surface-200))]">
         {orders.map((o) => {
           const title = (o.items || [])
             .map((it) => `${it.product?.name || it.productName || 'Item'}${it.quantity > 1 ? ` × ${it.quantity}` : ''}`)
             .join(', ');
           const due = Number(o.balanceAmount) || 0;
           return (
-            <li key={o._id} className="flex items-start justify-between gap-4 py-3">
+            <li key={o._id} className="flex items-start justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
-                <p className="truncate text-[14px] text-slate-900">{title || 'Store order'}</p>
-                <p className="font-mono text-[12.5px] text-slate-500">{formatDateDMY(o.saleDate)}</p>
+                <p className="truncate text-[14px] font-medium text-slate-900">{title || 'Store order'}</p>
+                <p className="text-[12.5px] tabular-nums text-slate-500">{formatDateDMY(o.saleDate)}</p>
               </div>
               <div className="shrink-0 text-right">
-                <p className="font-mono text-[14px] text-slate-900">{inr(o.totalAmount || 0)}</p>
-                <p className={`text-[12.5px] ${due > 0 ? 'text-oxblood' : 'text-slate-500'}`}>{due > 0 ? `${inr(due)} to pay` : 'Paid'}</p>
+                <p className="font-numeral text-[15px] text-slate-900">{inr(o.totalAmount || 0)}</p>
+                <span className={`chip mt-1 ${due > 0 ? 'chip-bad' : 'chip-ok'}`}>{due > 0 ? `${inr(due)} to pay` : 'Paid'}</span>
               </div>
             </li>
           );

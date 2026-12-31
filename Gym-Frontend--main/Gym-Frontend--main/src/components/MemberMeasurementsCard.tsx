@@ -4,7 +4,9 @@ import { Camera, Loader2, Trash2 } from 'lucide-react';
 import { apiFetch } from '../utils/apiFetch';
 import { API_BASE_URL } from '../config/urls';
 import { formatDateDMY } from '../utils/helpers';
+import { compressImage } from '../utils/imageCompressor';
 import SheetDialog from './Admin/SheetDialog';
+import { LIMITS, MEASUREMENT_RANGES, PHOTO_ACCEPT, focusFirstError, measurementError, photoError, type FieldErrors } from '../utils/memberValidate';
 
 interface BodyMetric {
   _id: string;
@@ -29,7 +31,8 @@ interface Props {
 const EMPTY_FORM = { weightKg: '', bodyFatPct: '', waistCm: '', neckCm: '', hipCm: '', chestCm: '', armsCm: '', notes: '' };
 type FormKey = keyof typeof EMPTY_FORM;
 
-const FIELDS: Array<{ key: Exclude<FormKey, 'notes'>; label: string; hint?: string }> = [
+type MeasureKey = Exclude<FormKey, 'notes'>;
+const FIELDS: Array<{ key: MeasureKey; label: string; hint?: string }> = [
   { key: 'weightKg', label: 'Weight (kg)' },
   { key: 'bodyFatPct', label: 'Body fat (%)' },
   { key: 'waistCm', label: 'Waist (cm)' },
@@ -66,6 +69,7 @@ const MemberMeasurementsCard: React.FC<Props> = ({ token, onUnauthorized, onMetr
   const [saving, setSaving] = useState(false);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [errors, setErrors] = useState<FieldErrors<MeasureKey | 'photo' | 'form'>>({});
   const [toDelete, setToDelete] = useState<BodyMetric | null>(null);
   const [deleting, setDeleting] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -123,12 +127,16 @@ const MemberMeasurementsCard: React.FC<Props> = ({ token, onUnauthorized, onMetr
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
+    const found: FieldErrors<MeasureKey> = {};
+    FIELDS.forEach((f) => { const m = measurementError(f.key, form[f.key]); if (m) found[f.key] = m; });
     const hasValue = FIELDS.some((f) => form[f.key].trim()) || photoFile;
     if (!hasValue) {
-      toast.error('Fill in at least one measurement, or add a photo.');
+      setErrors({ form: 'Fill in at least one measurement, or add a photo.' });
       firstFieldRef.current?.focus();
       return;
     }
+    setErrors(found);
+    if (focusFirstError(FIELDS.map((f) => f.key), found, (k) => `progress-${k}`)) return;
     try {
       setSaving(true);
       let body: BodyInit;
@@ -136,11 +144,15 @@ const MemberMeasurementsCard: React.FC<Props> = ({ token, onUnauthorized, onMetr
       if (photoFile) {
         const fd = new FormData();
         Object.entries(form).forEach(([k, v]) => { if (v) fd.append(k, v); });
-        fd.append('photo', photoFile);
+        // Phone camera photos are several MB: shrink before upload (send the original if that fails)
+        const photo = await compressImage(photoFile, { maxWidth: 1280, maxHeight: 1280, quality: 0.8 })
+          .then((c) => c.file)
+          .catch(() => photoFile);
+        fd.append('photo', photo, photo === photoFile ? photoFile.name : 'progress.jpg');
         body = fd;
       } else {
         headers['Content-Type'] = 'application/json';
-        body = JSON.stringify(form);
+        body = JSON.stringify({ ...form, notes: form.notes.trim() });
       }
       const res = await apiFetch(`${API_BASE_URL}/api/member/measurements`, { method: 'POST', headers, body });
       if (res.status === 401) return onUnauthorized();
@@ -149,6 +161,7 @@ const MemberMeasurementsCard: React.FC<Props> = ({ token, onUnauthorized, onMetr
       toast.success('Progress saved');
       setForm(EMPTY_FORM);
       setPhotoFile(null);
+      setErrors({});
       setSaving(false);
       setOpen(false);
       await load();
@@ -193,10 +206,10 @@ const MemberMeasurementsCard: React.FC<Props> = ({ token, onUnauthorized, onMetr
   const afterPhoto = photos.length >= 2 ? photos[0] : null;
 
   return (
-    <section aria-labelledby="progress-h" className="space-y-4">
-      <div className="flex items-center justify-between gap-3 border-b border-foil/50 pb-2">
-        <h2 id="progress-h" className="text-[16px] font-semibold text-slate-900">Progress</h2>
-        <button ref={logButtonRef} type="button" onClick={openLog} className="btn-outline min-h-11 px-4">Log progress</button>
+    <section aria-labelledby="progress-h" className="m-card space-y-4">
+      <div className="m-head">
+        <h2 id="progress-h">Progress</h2>
+        <button ref={logButtonRef} type="button" onClick={openLog} className="btn-outline press -my-1 min-h-11 px-4">Log progress</button>
       </div>
 
       {loading ? (
@@ -207,21 +220,21 @@ const MemberMeasurementsCard: React.FC<Props> = ({ token, onUnauthorized, onMetr
       ) : loadFailed && items.length === 0 ? (
         <div role="alert" className="flex items-center justify-between gap-3">
           <p className="text-[14px] text-slate-700">Couldn’t load your progress.</p>
-          <button type="button" onClick={() => { setLoading(true); load(); }} className="btn-outline min-h-11 shrink-0 px-4">Try again</button>
+          <button type="button" onClick={() => { setLoading(true); load(); }} className="btn-outline press min-h-11 shrink-0 px-4">Try again</button>
         </div>
       ) : !latest ? (
-        <p className="text-[14px] text-slate-600">No entries yet. Log your weight and a few measurements, and you’ll see them change here over the weeks.</p>
+        <p className="text-[14px] text-slate-500">No entries yet. Log your weight and a few measurements, and you’ll see them change here over the weeks.</p>
       ) : (
         <>
-          <dl className="grid grid-cols-3 [&>div+div]:border-l [&>div+div]:border-foil/30 [&>div+div]:pl-4">
+          <dl className="grid grid-cols-3 gap-2">
             {([
               ['Weight', latest.weightKg, 'kg'],
               ['Body fat', latest.bodyFatPct, '%'],
               ['Waist', latest.waistCm, 'cm'],
             ] as const).map(([k, v, unit]) => (
-              <div key={k}>
-                <dt className="text-[13px] text-slate-500">{k}</dt>
-                <dd className="font-mono text-[20px] font-semibold text-slate-900">
+              <div key={k} className="m-quiet !px-3 !py-2.5">
+                <dt className="text-[12.5px] text-slate-500">{k}</dt>
+                <dd className="font-numeral text-[20px] text-slate-900">
                   {v != null ? <>{v}<span className="ml-0.5 text-[13px] font-normal text-slate-500">{unit}</span></> : '—'}
                 </dd>
               </div>
@@ -233,10 +246,10 @@ const MemberMeasurementsCard: React.FC<Props> = ({ token, onUnauthorized, onMetr
               <svg viewBox={`0 0 ${line.W} ${line.H}`} className="h-16 w-full" role="img"
                 aria-label={`Weight over your last ${weightPoints.length} entries: from ${line.first} kg to ${line.latest} kg`}>
                 <line x1="0" x2={line.W} y1={line.H - 1} y2={line.H - 1} className="stroke-slate-200" strokeWidth="1" />
-                <polyline fill="none" className="stroke-foil" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" points={line.pts} />
-                <circle cx={line.last[0]} cy={line.last[1]} r="3" className="fill-foil" />
+                <polyline fill="none" className="stroke-brand-500" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={line.pts} />
+                <circle cx={line.last[0]} cy={line.last[1]} r="3.5" className="fill-brand-500" />
               </svg>
-              <figcaption className="mt-1 flex justify-between font-mono text-[12px] text-slate-500">
+              <figcaption className="mt-1 flex justify-between tabular-nums text-[12px] text-slate-500">
                 <span>Weight, last {weightPoints.length} entries</span>
                 <span>{line.min}–{line.max} kg</span>
               </figcaption>
@@ -247,22 +260,22 @@ const MemberMeasurementsCard: React.FC<Props> = ({ token, onUnauthorized, onMetr
             <div className="grid grid-cols-2 gap-3">
               {([[beforePhoto, 'First photo'], [afterPhoto, 'Latest photo']] as const).map(([p, label]) => (
                 <figure key={p._id}>
-                  <img src={p.photoUrl} alt={`${label}, ${formatDateDMY(p.recordedAt)}`} className="aspect-[3/4] w-full rounded-[3px] border border-slate-200 object-cover" loading="lazy" />
-                  <figcaption className="mt-1 text-[12.5px] text-slate-500">{label} · <span className="font-mono">{formatDateDMY(p.recordedAt)}</span></figcaption>
+                  <img src={p.photoUrl} alt={`${label}, ${formatDateDMY(p.recordedAt)}`} className="aspect-[3/4] w-full rounded-[12px] border border-[rgb(var(--surface-200))] object-cover" loading="lazy" />
+                  <figcaption className="mt-1 text-[12.5px] text-slate-500">{label} · <span className="tabular-nums">{formatDateDMY(p.recordedAt)}</span></figcaption>
                 </figure>
               ))}
             </div>
           )}
 
-          <ul ref={listRef} aria-label="Your entries" className="divide-y divide-slate-200 border-t border-slate-200">
+          <ul ref={listRef} aria-label="Your entries" className="m-rows -mx-4 border-t border-[rgb(var(--surface-200))]">
             {items.slice(0, 8).map((m) => (
-              <li key={m._id} className="flex items-center justify-between gap-3 py-1.5">
+              <li key={m._id} className="flex items-center justify-between gap-3 py-1.5 pl-4 pr-2">
                 <div className="min-w-0">
-                  <p className="font-mono text-[12.5px] text-slate-500">{formatDateDMY(m.recordedAt)}</p>
+                  <p className="tabular-nums text-[12.5px] text-slate-500">{formatDateDMY(m.recordedAt)}</p>
                   <p className="truncate text-[14px] text-slate-900">{summary(m) || (m.photoUrl ? 'Photo only' : '—')}</p>
                 </div>
                 <button type="button" onClick={() => setToDelete(m)} aria-label={`Delete the entry from ${formatDateDMY(m.recordedAt)}`}
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[3px] text-slate-500 hover:bg-slate-100 hover:text-oxblood">
+                  className="m-icon-btn press hover:!text-oxblood">
                   <Trash2 size={16} aria-hidden="true" />
                 </button>
               </li>
@@ -278,34 +291,58 @@ const MemberMeasurementsCard: React.FC<Props> = ({ token, onUnauthorized, onMetr
           onRequestClose={() => { if (!saving) setOpen(false); }}
           initialFocusRef={firstFieldRef}
           footer={
-            <button type="submit" form="progress-form" aria-disabled={saving} className="btn-primary min-h-12 w-full aria-disabled:opacity-60">
+            <button type="submit" form="progress-form" aria-disabled={saving} className="btn-primary press min-h-12 w-full aria-disabled:opacity-70">
               {saving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />} {saving ? 'Saving…' : 'Save'}
             </button>
           }
         >
           <form id="progress-form" onSubmit={submit} noValidate className="space-y-4">
+            {errors.form && <p id="progress-form-error" role="alert" className="text-[13.5px] text-oxblood">{errors.form}</p>}
             <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-              {FIELDS.map((f, i) => (
-                <div key={f.key}>
-                  <label htmlFor={`progress-${f.key}`} className="mb-1.5 block text-[13.5px] font-semibold text-slate-800">{f.label}</label>
-                  <input id={`progress-${f.key}`} ref={i === 0 ? firstFieldRef : undefined} type="number" inputMode="decimal" step="0.1" min="0"
-                    value={form[f.key]} onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))} readOnly={saving}
-                    aria-describedby={f.hint ? `progress-${f.key}-hint` : undefined} className="input-field min-h-11 font-mono" />
-                  {f.hint && <p id={`progress-${f.key}-hint`} className="mt-1 text-[12px] text-slate-500">{f.hint}</p>}
-                </div>
-              ))}
+              {FIELDS.map((f, i) => {
+                const range = MEASUREMENT_RANGES[f.key];
+                const err = errors[f.key];
+                const describedBy = [err ? `progress-${f.key}-error` : '', f.hint ? `progress-${f.key}-hint` : '', i === 0 && errors.form ? 'progress-form-error' : ''].filter(Boolean).join(' ');
+                return (
+                  <div key={f.key}>
+                    <label htmlFor={`progress-${f.key}`} className="mb-1.5 block text-[13.5px] font-semibold text-slate-800">{f.label}</label>
+                    <input id={`progress-${f.key}`} ref={i === 0 ? firstFieldRef : undefined} type="number" inputMode="decimal" step="0.1" min={range.min} max={range.max}
+                      placeholder={`${range.min}–${range.max}`}
+                      value={form[f.key]}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setForm((prev) => ({ ...prev, [f.key]: v }));
+                        if (err || errors.form) setErrors((prev) => ({ ...prev, form: undefined, [f.key]: err ? (measurementError(f.key, v) || undefined) : undefined }));
+                      }}
+                      onBlur={(e) => setErrors((prev) => ({ ...prev, [f.key]: measurementError(f.key, e.target.value) || undefined }))}
+                      readOnly={saving}
+                      aria-invalid={err ? true : undefined}
+                      aria-describedby={describedBy || undefined} className="input-field min-h-12 tabular-nums" />
+                    {f.hint && <p id={`progress-${f.key}-hint`} className="mt-1 text-[12px] text-slate-500">{f.hint}</p>}
+                    {err && <p id={`progress-${f.key}-error`} className="mt-1 text-[12.5px] text-oxblood">{err}</p>}
+                  </div>
+                );
+              })}
             </div>
             <div>
               <label htmlFor="progress-notes" className="mb-1.5 block text-[13.5px] font-semibold text-slate-800">Note</label>
-              <input id="progress-notes" type="text" maxLength={200} value={form.notes} onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))} readOnly={saving} className="input-field min-h-11" />
+              <input id="progress-notes" type="text" maxLength={LIMITS.measurementNote} value={form.notes} onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))} readOnly={saving} className="input-field min-h-11" />
             </div>
             <div className="flex items-center gap-3">
               <button type="button" onClick={() => { if (!saving) photoInputRef.current?.click(); }} className="btn-outline min-h-11 shrink-0 px-4">
                 <Camera size={16} aria-hidden="true" /> {photoFile ? 'Change photo' : 'Add a photo'}
               </button>
-              <p className="min-w-0 truncate text-[13px] text-slate-500">{photoFile ? photoFile.name : 'Only you and your trainer can see it.'}</p>
-              <input ref={photoInputRef} type="file" accept="image/*" className="hidden" tabIndex={-1} aria-hidden="true" onChange={(e) => { setPhotoFile(e.target.files?.[0] || null); e.target.value = ''; }} />
+              <p className={`min-w-0 text-[13px] leading-snug text-slate-500 ${photoFile ? 'truncate' : ''}`}>{photoFile ? photoFile.name : 'Only you and your trainer can see it.'}</p>
+              <input ref={photoInputRef} type="file" accept={PHOTO_ACCEPT} className="hidden" tabIndex={-1} aria-hidden="true"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  e.target.value = '';
+                  const problem = photoError(file);
+                  setErrors((prev) => ({ ...prev, photo: problem || undefined, form: undefined }));
+                  if (!problem) setPhotoFile(file);
+                }} />
             </div>
+            {errors.photo && <p role="alert" className="text-[13px] text-oxblood">{errors.photo}</p>}
           </form>
         </SheetDialog>
       )}

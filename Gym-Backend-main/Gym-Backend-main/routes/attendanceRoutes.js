@@ -1,49 +1,28 @@
 const express = require('express');
 const { requireFeature } = require('../utils/features');
-const jwt = require('jsonwebtoken');
 const router = express.Router();
+require('../middleware/validId').guardIds(router);
 const attendanceController = require('../controllers/attendanceController');
-const { protect, requireAccess } = require('../middleware/auth');
+const { protect, requireAccess, ownerOnly } = require('../middleware/auth');
 const { upload, handleUploadError } = require('../middleware/upload');
-const { checkInLimiter } = require('../middleware/rateLimiter');
+const { checkInLimiter, kioskPairLimiter } = require('../middleware/rateLimiter');
+const { requireKiosk } = require('../services/checkinGuard');
 
-// Public Member Check-In endpoints (from gym entrance QR scan or kiosk)
-router.post('/public-check-in', requireFeature('checkinKiosk'), checkInLimiter, attendanceController.publicCheckIn);
-router.post('/upload-photo', requireFeature('checkinKiosk'), checkInLimiter, upload.single('photo'), handleUploadError, attendanceController.uploadCheckInPhoto);
+// Kiosk endpoints: only a tablet staff paired (X-Kiosk-Token) can check people in. Before,
+// anyone anywhere could post a phone's last 4 digits and punch that member in.
+router.post('/public-check-in', requireFeature('checkinKiosk'), checkInLimiter, requireKiosk, attendanceController.publicCheckIn);
+router.post('/upload-photo', requireFeature('checkinKiosk'), checkInLimiter, requireKiosk, upload.single('photo'), handleUploadError, attendanceController.uploadCheckInPhoto);
+router.post('/kiosk/pair', requireFeature('checkinKiosk'), kioskPairLimiter, attendanceController.pairKiosk);
+router.get('/kiosk/session', requireFeature('checkinKiosk'), checkInLimiter, requireKiosk, attendanceController.kioskSession);
+router.get('/kiosk/door-code', requireFeature('checkinQr'), checkInLimiter, requireKiosk, attendanceController.kioskDoorCode);
 
-// EventSource can't send an Authorization header. Instead of putting the long-lived admin
-// JWT in the URL (where it lands in access logs / proxies / history), the client first asks
-// for a 60-second ticket that is only valid for opening the live stream.
-const SSE_TICKET_TTL = '60s';
-
-const issueStreamTicket = (req, res) => {
-  const ticket = jwt.sign(
-    { id: req.user.id, role: req.user.role, tokenVersion: req.user.tokenVersion, purpose: 'sse' },
-    process.env.JWT_SECRET,
-    { expiresIn: SSE_TICKET_TTL }
-  );
-  res.set('Cache-Control', 'no-store');
-  res.json({ status: 'success', ticket });
-};
-
-const ticketFromQuery = (req, res, next) => {
-  if (req.headers.authorization) return next();
-  const ticket = req.query.ticket;
-  if (typeof ticket !== 'string' || !ticket) {
-    return res.status(401).json({ status: 'error', message: 'Stream ticket required' });
-  }
-  try {
-    const decoded = jwt.verify(ticket, process.env.JWT_SECRET);
-    if (decoded.purpose !== 'sse') throw new Error('wrong purpose');
-  } catch (e) {
-    return res.status(401).json({ status: 'error', message: 'Invalid or expired stream ticket' });
-  }
-  req.sseTicket = true; // lets protect() accept an 'sse' purpose token on this route only
-  req.headers.authorization = `Bearer ${ticket}`;
-  next();
-};
+const { issueStreamTicket, ticketFromQuery } = require('../middleware/streamTicket');
 
 // Protected routes for Receptionist / Admin
+// Owner only: a kiosk key checks people in for 400 days and outlives a staff account
+router.post('/kiosk/pair-code', protect, ownerOnly, attendanceController.createKioskPairCode);
+router.get('/kiosk/status', protect, requireAccess({ section: 'attendance' }), attendanceController.getKioskStatus);
+router.post('/kiosk/unpair-all', protect, ownerOnly, attendanceController.unpairAllKiosks);
 router.post('/check-in', protect, requireAccess({ section: 'attendance' }), attendanceController.checkInMember);
 router.delete('/:id', protect, requireAccess({ section: 'attendance' }), attendanceController.deletePunch);
 router.get('/today', protect, requireAccess({ section: 'attendance' }), attendanceController.getDateAttendance);

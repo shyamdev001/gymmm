@@ -12,6 +12,8 @@ const {
 const ROLES = ['owner', 'receptionist', 'trainer'];
 const bad = (res, message, code = 400) => res.status(code).json({ status: 'error', message });
 const clean = (v, max) => String(v ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, max);
+// Text fields must be text: an object used to be saved as "[object Object]"
+const notText = (v) => v !== undefined && v !== null && typeof v !== 'string';
 const roleOf = (a) => (['receptionist', 'trainer'].includes(a.role) ? a.role : 'owner');
 
 const toDto = (a) => ({
@@ -45,6 +47,8 @@ exports.listStaff = async (req, res) => {
 // POST /api/staff { name, email, password, role }
 exports.createStaff = async (req, res) => {
   try {
+    if (notText(req.body.name) || notText(req.body.email)) return bad(res, 'Name and email must be text.');
+    if (req.body.role !== undefined && !ROLES.includes(req.body.role)) return bad(res, 'Role must be owner, receptionist or trainer.');
     const name = clean(req.body.name, 80);
     const email = clean(req.body.email, 120).toLowerCase();
     const role = ROLES.includes(req.body.role) ? req.body.role : 'receptionist';
@@ -80,7 +84,11 @@ exports.updateStaff = async (req, res) => {
     const isSelf = String(staff._id) === String(req.user.id);
     let revokeSessions = false;
 
+    if (req.body.isActive !== undefined && typeof req.body.isActive !== 'boolean') {
+      return bad(res, 'Active must be true or false.'); // "false" (text) used to switch the account ON
+    }
     if (req.body.name !== undefined) {
+      if (notText(req.body.name)) return bad(res, 'Name must be text.');
       const name = clean(req.body.name, 80);
       if (!name) return bad(res, 'Name cannot be empty.');
       staff.name = name;
@@ -111,11 +119,14 @@ exports.updateStaff = async (req, res) => {
       revokeSessions = true;
     }
 
-    // Sign the person out everywhere when their access or password changes
-    if (revokeSessions && !isSelf) staff.tokenVersion = (staff.tokenVersion || 0) + 1;
+    // Sign the person out everywhere when their access or password changes. Changing your own
+    // password also ends your other sessions (a copied token dies); this one gets a new token.
+    const ownPasswordChanged = isSelf && req.body.password !== undefined && req.body.password !== '';
+    if ((revokeSessions && !isSelf) || ownPasswordChanged) staff.tokenVersion = (staff.tokenVersion || 0) + 1;
     await staff.save();
     invalidateAdminCache(staff._id);
-    res.json({ status: 'success', data: toDto(staff) });
+    const token = ownPasswordChanged ? require('./authController').startStaffSession(res, staff) : undefined;
+    res.json({ status: 'success', data: toDto(staff), ...(token && { token }) });
   } catch (e) {
     console.error('updateStaff:', e);
     bad(res, 'Failed to update staff account', 500);
@@ -185,6 +196,9 @@ exports.getStaffAttendanceSummary = async (req, res) => {
     const nowIst = new Date(Date.now() + 5.5 * 3600 * 1000);
     const month = req.query.month !== undefined ? Number(req.query.month) : nowIst.getUTCMonth();
     const year = req.query.year !== undefined ? Number(req.query.year) : nowIst.getUTCFullYear();
+    if (!Number.isInteger(month) || month < 0 || month > 11 || !Number.isInteger(year) || year < 2000 || year > 2100) {
+      return bad(res, 'Month must be 0-11 and year a 4-digit year.');
+    }
     const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
 
     const match = { date: { $regex: `^${prefix}` } };
@@ -226,8 +240,13 @@ exports.syncPayrollExpense = async (req, res) => {
     const Expense = require('../models/Expense');
     const { staffName, staffId, amount, daysWorked, month, year, paymentMethod } = req.body || {};
     const numAmount = Number(amount);
-    if (!staffName || !Number.isFinite(numAmount) || numAmount <= 0) {
+    if (!staffName || notText(staffName) || !Number.isFinite(numAmount) || numAmount <= 0) {
       return bad(res, 'Staff name and valid salary amount (> 0) are required.');
+    }
+    if (numAmount > 10000000) return bad(res, 'Salary amount is too large.');
+    const days = Number(daysWorked);
+    if (daysWorked !== undefined && (!Number.isInteger(days) || days < 0 || days > 31)) {
+      return bad(res, 'Days worked must be a whole number from 0 to 31.');
     }
     // month is 0-11 (from the attendance screen); NaN used to give an 'Invalid Date' label
     const m = Number.parseInt(month, 10);

@@ -104,3 +104,10 @@ module.exports = {
   getRolePermissionsFromSettings,
   resolveEffectivePermissions,
 };
+
+/**
+ * The trainer id to filter by when this signed-in staff member is a trainer who may only see
+ * the members assigned to them (no "all members" section); null for everyone else.
+ */
+module.exports.limitedTrainerId = (user) =>
+  (user && user.staffRole === 'trainer' && !seesAllMembers(user.permissions?.sections || []) ? String(user.id) : null);

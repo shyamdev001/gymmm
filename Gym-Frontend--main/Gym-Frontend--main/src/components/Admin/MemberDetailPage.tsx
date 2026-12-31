@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Pager, { usePagination } from './Pager';
-import { useAuthStore } from '../../store/useAuthStore';
+import { useAuthStore, useCanDo } from '../../store/useAuthStore';
 import { useFeatures } from '../../hooks/useFeatures';
 import {
   ArrowLeft, Bell, CheckCircle, ChevronLeft, ChevronRight, Download, Edit, Eye, Loader2, MessageCircle,
@@ -20,8 +20,9 @@ import { downloadMemberReceipt, previewMemberReceipt } from '../../utils/memberR
 import AssignTrainer from './AssignTrainer';
 import MemberAppPinButton from './MemberAppPinButton';
 import MemberFingerprintStatus from './MemberFingerprintStatus';
-import StatusMark from '../pictogram/StatusMark';
+import { Avatar } from './AdminPageHeader';
 import { uiConfirm } from '../../store/useDialogStore';
+import { STAFF_FREEZE_REASON, freezeReasonText } from '../../utils/freezeReason';
 
 interface AttendanceLog {
   _id: string;
@@ -64,16 +65,23 @@ const dayKey = (d: string) => (d.includes('T') ? d.split('T')[0] : d);
 const istToday = () => new Date(`${toISTDateString(new Date())}T00:00:00`);
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
-const TOOL =
-  'inline-flex min-h-10 items-center gap-1.5 rounded-[3px] px-2.5 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 disabled:opacity-40';
-const SECTION_HEAD = 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-foil/50 pb-2.5';
+const LINK = 'st-link';
+const TOOL = 'st-act !h-10';
+/** Card heading row; the card itself pads 16px, the head spans its full width */
+const SECTION_HEAD = 'st-card-head is-ruled -mx-4 mb-1';
+const CARD = 'st-card px-4 pb-4';
+
+/** A status chip (tone names kept from the earlier status marks). */
+const CHIP_TONE = { ok: 'chip-ok', due: 'chip-warn', late: 'chip-bad', paused: 'chip-info', quiet: 'chip-mute' } as const;
+const StatusMark: React.FC<{ tone: keyof typeof CHIP_TONE; children: React.ReactNode }> = ({ tone, children }) => (
+  <span className={`chip ${CHIP_TONE[tone]}`}>{children}</span>
+);
 
 /** A label/value pair in the membership record. */
 const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 py-2.5">
-    <dt className="text-[13px] text-slate-500">{label}</dt>
-    <dd className="min-w-0 break-words text-[14px] text-slate-900">{children}</dd>
+  <div>
+    <dt>{label}</dt>
+    <dd>{children}</dd>
   </div>
 );
 
@@ -91,7 +99,18 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
   const features = useFeatures();
   // Trainers have no access to member records on the server, so the line would only ever fail
   const isTrainer = useAuthStore((st) => st.staff?.role === 'trainer');
+  // Only offer what the server would accept from this staff member (it answers 403 otherwise)
+  const canEdit = useCanDo('editMember');
+  const canRenew = useCanDo('renewMember');
+  const canApprove = useCanDo('approvePayment');
+  const canRejectRenewal = useCanDo('rejectRenewal');
+  const canFreeze = useCanDo('freezeMember');
+  const canRemind = useCanDo('remindMember');
+  const canReceipts = useCanDo('memberReceipts');
+  const canAssignTrainer = useCanDo('assignTrainer');
+  const canIssuePin = useCanDo('memberPin');
   const [isFreezing, setIsFreezing] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState<'view' | 'download' | null>(null);
   const [isPunching, setIsPunching] = useState(false);
   const [photoZoomed, setPhotoZoomed] = useState(false);
   const photoButtonRef = useRef<HTMLButtonElement>(null);
@@ -158,21 +177,22 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
 
   if (!user) {
     return (
-      <div className="space-y-6 animate-tabFade">
+      <div className="space-y-5">
         <button type="button" onClick={onBack} className={`inline-flex min-h-10 items-center gap-2 text-[14px] ${LINK}`}>
           <ArrowLeft size={16} aria-hidden="true" /> Back to {backLabel}
         </button>
-        <div className="border-t border-foil/50 py-16 text-center">
+        <div className="st-card">
           {isLoading ? (
-            <div role="status" className="flex justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-slate-500" aria-hidden="true" />
+            <div role="status" className="flex items-center gap-4 p-5">
               <span className="sr-only">Loading member</span>
+              <span aria-hidden="true" className="skeleton h-[72px] w-[72px] shrink-0 rounded-full" />
+              <span aria-hidden="true" className="flex-1 space-y-2.5"><span className="skeleton block h-6 w-52" /><span className="skeleton block h-4 w-72 max-w-full" /><span className="skeleton block h-4 w-40" /></span>
             </div>
           ) : (
-            <>
-              <p className="text-[15px] text-slate-700">This member can’t be found.</p>
-              <p className="mt-1 text-[13px] text-slate-500">They may have been deleted, or the link is out of date.</p>
-            </>
+            <div className="empty">
+              <b>This member can’t be found.</b>
+              <p className="text-[13.5px]">They may have been deleted, or the link is out of date.</p>
+            </div>
           )}
         </div>
       </div>
@@ -222,7 +242,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
     try {
       const res = await apiClient(`/api/users/${user._id}/${user.isFrozen ? 'unfreeze' : 'freeze'}`, {
         method: 'POST',
-        body: JSON.stringify({ reason: 'Admin paused via member page' })
+        body: JSON.stringify({ reason: STAFF_FREEZE_REASON })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Operation failed');
@@ -232,6 +252,16 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
       toast.error((err as Error).message || 'Error updating freeze status');
     } finally {
       setIsFreezing(false);
+    }
+  };
+
+  const runReceipt = async (kind: 'view' | 'download') => {
+    if (receiptBusy) return;
+    setReceiptBusy(kind);
+    try {
+      await (kind === 'view' ? previewMemberReceipt(user._id) : downloadMemberReceipt(user._id));
+    } finally {
+      setReceiptBusy(null);
     }
   };
 
@@ -275,7 +305,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
   ];
 
   return (
-    <div className="space-y-10 pb-12 animate-tabFade">
+    <div className="space-y-5 pb-12">
       {/* Way back */}
       <div className="flex items-center justify-between gap-3">
         <button type="button" onClick={onBack} className={`inline-flex min-h-10 items-center gap-2 text-[14px] ${LINK}`}>
@@ -287,16 +317,16 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
       </div>
 
       {/* Who */}
-      <header className="space-y-6">
+      <header className="st-card overflow-hidden">
         {user.isFrozen && (
-          <p className="border-l-2 border-amber-500 pl-3 text-[14px] text-slate-700">
+          <p className="st-note is-warn m-4 mb-0">
             Membership is frozen{user.frozenAt ? <> since <span className="font-mono">{formatDateDMY(user.frozenAt)}</span></> : ''}
-            {user.freezeReason ? <span className="text-slate-500"> · {user.freezeReason}</span> : null}.
+            {freezeReasonText(user.freezeReason) ? <span> · {freezeReasonText(user.freezeReason)}</span> : null}.
             {' '}Days don’t count down until it’s resumed.
           </p>
         )}
 
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
           <button
             ref={photoButtonRef}
             type="button"
@@ -304,27 +334,26 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
             aria-label={`View ${user.name}'s photo`}
             className="group relative shrink-0 self-start rounded-full"
           >
-            <img src={photoUrl} alt="" onError={handleImageError}
-              className="h-24 w-24 rounded-full border border-foil/60 object-cover p-1" />
-            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-ink/40 text-slate-900 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true">
+            <Avatar name={user.name} photo={user.photo} size="xl" />
+            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-ink/40 text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true">
               <ZoomIn size={20} />
             </span>
           </button>
           <div className="min-w-0 flex-1">
-            <h1 ref={nameRef} tabIndex={-1} className="break-words text-[28px] font-semibold leading-tight text-slate-900 focus:outline-none">{user.name}</h1>
-            <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px]">
+            <h1 ref={nameRef} tabIndex={-1} className="st-page-title break-words">{user.name}</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[14px]">
               {statusMark}
               {isMember && expired && !user.isFrozen && (hasPendingRenewal || !isConfirmed) && <StatusMark tone="late">{lapsedText}</StatusMark>}
               {checkedInToday && <StatusMark tone="ok">In today</StatusMark>}
             </div>
             {isMember && (
-              <p className="mt-1.5 text-[14px] text-slate-600">
-                {getPlanLabel(user.plan)} · ends <span className="font-mono text-slate-900">{formatDateDMY(user.endDate)}</span>
+              <p className="mt-1.5 text-[14px] text-[rgb(var(--surface-600))]">
+                {getPlanLabel(user.plan)} · ends <span className="st-num text-[rgb(var(--ink))]">{formatDateDMY(user.endDate)}</span>
               </p>
             )}
             <div className="mt-2 flex flex-wrap items-center gap-x-5 text-[14px] [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center">
               {user.phone && (
-                <a href={`tel:${user.phone}`} className="font-mono text-slate-900 underline decoration-slate-400 underline-offset-4 hover:decoration-foil">
+                <a href={`tel:${user.phone}`} className="st-num text-[rgb(var(--ink))] underline decoration-[rgb(var(--surface-300))] underline-offset-4 hover:decoration-brand-500">
                   {user.phone}
                 </a>
               )}
@@ -334,55 +363,61 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                 </a>
               )}
               {user.email && (
-                <a href={`mailto:${user.email}`} className="max-w-full text-slate-700 underline decoration-slate-400 underline-offset-4 hover:decoration-foil">
+                <a href={`mailto:${user.email}`} className="max-w-full text-[rgb(var(--surface-700))] underline decoration-[rgb(var(--surface-300))] underline-offset-4 hover:decoration-brand-500">
                   <span className="truncate">{user.email}</span>
                 </a>
               )}
-              <MemberAppPinButton key={user._id} memberId={user._id} memberName={user.name} phone={user.phone} />
+              {canIssuePin && <MemberAppPinButton key={user._id} memberId={user._id} memberName={user.name} phone={user.phone} />}
             </div>
           </div>
         </div>
 
-        {/* Four figures, printed as one ledger line */}
-        <dl className="grid grid-cols-2 border-y border-slate-300 md:grid-cols-4 md:divide-x md:divide-slate-300">
+        {/* Four key figures */}
+        <dl className="grid grid-cols-2 border-t border-[rgb(var(--surface-200))] bg-[rgb(var(--surface-50))] md:grid-cols-4">
           {figures.map((f, i) => (
-            <div key={f.label} className={`px-1 py-4 md:px-5 ${i === 0 ? 'md:pl-0' : ''} ${i >= 2 ? 'border-t border-slate-300 md:border-t-0' : ''}`}>
-              <dt className="text-[12.5px] text-slate-500">{f.label}</dt>
-              <dd className={`mt-1 font-numeral text-[34px] font-medium leading-none ${f.tone || 'text-slate-900'}`}>{f.value}</dd>
+            <div key={f.label} className={`px-4 py-3.5 sm:px-5 ${i % 2 === 1 ? 'border-l border-[rgb(var(--surface-200))]' : ''} ${i >= 2 ? 'border-t border-[rgb(var(--surface-200))] md:border-l md:border-t-0' : ''}`}>
+              <dt className="text-[13px] font-medium text-[rgb(var(--surface-500))]">{f.label}</dt>
+              <dd className={`st-kpi-value !text-[24px] ${f.tone || ''}`}>{f.value}</dd>
             </div>
           ))}
         </dl>
       </header>
 
       {/* What you can do: the decision first, everyday tools next, the destructive one last */}
-      <section aria-label="Actions" className="space-y-3">
+      <section aria-label="Actions" className="st-card space-y-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
           {hasPendingRenewal ? (
             <>
-              <button type="button" className="btn-primary" onClick={() => onApproveRenewal(user)}>
-                <CheckCircle size={15} aria-hidden="true" /> Approve renewal
-              </button>
-              <button type="button" className={`${TOOL} hover:!text-oxblood`} onClick={() => onRejectRenewal(user)}>
-                Reject renewal
-              </button>
+              {canApprove && (
+                <button type="button" className="btn-primary st-btn-sm press" onClick={() => onApproveRenewal(user)}>
+                  <CheckCircle size={15} aria-hidden="true" /> Approve renewal
+                </button>
+              )}
+              {canRejectRenewal && (
+                <button type="button" className={`${TOOL} is-danger`} onClick={() => onRejectRenewal(user)}>
+                  Reject renewal
+                </button>
+              )}
             </>
-          ) : !isConfirmed && (
-            <button type="button" className="btn-primary" onClick={() => onApprovePayment(user)}>
+          ) : !isConfirmed && canApprove && (
+            <button type="button" className="btn-primary st-btn-sm press" onClick={() => onApprovePayment(user)}>
               <CheckCircle size={15} aria-hidden="true" /> Approve payment
             </button>
           )}
-          <button type="button" className={hasPendingRenewal || !isConfirmed ? 'btn-outline' : 'btn-primary'} onClick={() => onEdit(user)}>
-            <Edit size={15} aria-hidden="true" /> {isMember ? 'Edit or renew' : 'Edit'}
-          </button>
+          {(canEdit || (isMember && canRenew)) && (
+            <button type="button" className={`${(hasPendingRenewal || !isConfirmed) && canApprove ? 'btn-outline' : 'btn-primary'} st-btn-sm press`} onClick={() => onEdit(user)}>
+              <Edit size={15} aria-hidden="true" /> {!isMember ? 'Edit' : canEdit ? 'Edit or renew' : 'Renew'}
+            </button>
+          )}
           {isMember && (
-            <button type="button" className="btn-outline" onClick={handleMarkPresent} disabled={isPunching || checkedInToday || user.isFrozen} title={user.isFrozen ? 'Resume the membership to check them in' : undefined}>
+            <button type="button" className="btn-outline st-btn-sm" onClick={handleMarkPresent} disabled={isPunching || checkedInToday || user.isFrozen} title={user.isFrozen ? 'Resume the membership to check them in' : undefined}>
               {isPunching ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <UserCheck size={15} aria-hidden="true" />}
               {checkedInToday ? 'Already in today' : 'Mark present'}
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-1 gap-y-1 border-t border-slate-200 pt-2">
-          {isMember && (expired || expiring) && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[rgb(var(--surface-200))] pt-3">
+          {isMember && canRemind && (expired || expiring) && (
             <button type="button" className={TOOL} onClick={() => onNotify(user)}>
               <Bell size={15} aria-hidden="true" /> Send a renewal reminder
             </button>
@@ -392,15 +427,19 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
               <button type="button" className={TOOL} onClick={() => onPrintThermal(user)}>
                 <Printer size={15} aria-hidden="true" /> Print slip
               </button>
-              <button type="button" className={TOOL} onClick={() => previewMemberReceipt(user._id)}>
-                <Eye size={15} aria-hidden="true" /> View receipt
-              </button>
-              <button type="button" className={TOOL} onClick={() => downloadMemberReceipt(user._id)}>
-                <Download size={15} aria-hidden="true" /> Download receipt
-              </button>
+              {canReceipts && (
+                <>
+                  <button type="button" className={TOOL} onClick={() => { void runReceipt('view'); }} disabled={receiptBusy !== null} aria-busy={receiptBusy === 'view'}>
+                    {receiptBusy === 'view' ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />} View receipt
+                  </button>
+                  <button type="button" className={TOOL} onClick={() => { void runReceipt('download'); }} disabled={receiptBusy !== null} aria-busy={receiptBusy === 'download'}>
+                    {receiptBusy === 'download' ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Download size={15} aria-hidden="true" />} Download receipt
+                  </button>
+                </>
+              )}
             </>
           )}
-          {isMember && (
+          {isMember && canFreeze && (user.isFrozen || (isConfirmed && !expired)) && (
             <button type="button" className={TOOL} onClick={handleToggleFreeze} disabled={isFreezing}>
               {isFreezing ? <Loader2 size={15} className="animate-spin" aria-hidden="true" />
                 : user.isFrozen ? <PlayCircle size={15} aria-hidden="true" /> : <PauseCircle size={15} aria-hidden="true" />}
@@ -408,20 +447,20 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
             </button>
           )}
           {isMember && onDelete && (
-            <button type="button" className={`${TOOL} ml-auto hover:!text-oxblood`} onClick={() => onDelete(user)}>
+            <button type="button" className={`${TOOL} is-danger ml-auto`} onClick={() => onDelete(user)}>
               <Trash2 size={15} aria-hidden="true" /> Delete member
             </button>
           )}
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         {/* The record */}
-        <section aria-labelledby="recordH">
-          <div className={SECTION_HEAD}>
-            <h2 id="recordH" className="text-[17px] font-semibold text-slate-900">Membership</h2>
+        <section aria-labelledby="recordH" className="st-card overflow-hidden">
+          <div className="st-card-head is-ruled">
+            <h2 id="recordH" className="st-card-title">Membership</h2>
           </div>
-          <dl className="divide-y divide-slate-200">
+          <dl className="st-dl">
             {isMember && (
               <>
                 <Row label="Plan">{getPlanLabel(user.plan)}</Row>
@@ -433,7 +472,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
             <Row label="Payment">
               <span className="inline-flex flex-wrap items-center gap-x-2">
                 {isConfirmed ? <StatusMark tone="ok">Paid</StatusMark> : <StatusMark tone="due">Payment due</StatusMark>}
-                {user.paymentMethod && <span className="capitalize text-slate-500">· {user.paymentMethod}</span>}
+                {user.paymentMethod && <span className="capitalize text-[rgb(var(--surface-500))]">· {user.paymentMethod}</span>}
               </span>
             </Row>
             {typeof user.storeBalance === 'number' && user.storeBalance > 0 && (
@@ -461,17 +500,17 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
 
         {/* Attendance */}
         {isMember && (
-        <section aria-labelledby="attendH">
+        <section aria-labelledby="attendH" className={CARD}>
           <div className={SECTION_HEAD}>
-            <h2 id="attendH" className="text-[17px] font-semibold text-slate-900">Attendance</h2>
-            <div role="group" aria-label="Show attendance as" className="flex gap-4 text-[13px]">
+            <h2 id="attendH" className="st-card-title">Attendance</h2>
+            <div role="group" aria-label="Show attendance as" className="segmented st-seg ml-auto">
               {(['calendar', 'list'] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   aria-pressed={attendanceViewMode === mode}
                   onClick={() => setAttendanceViewMode(mode)}
-                  className={`min-h-10 min-w-10 border-b capitalize ${attendanceViewMode === mode ? 'border-foil font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                  className="capitalize"
                 >
                   {mode}
                 </button>
@@ -544,10 +583,10 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                       aria-pressed={log ? isSelected : undefined}
                       disabled={!log}
                       onClick={() => log && setSelectedDayLog(isSelected ? null : log)}
-                      className={`relative mx-auto flex h-10 w-10 items-center justify-center rounded-full font-mono text-[13px] transition-colors ${
-                        isSelected ? 'bg-foil text-slate-50'
-                          : log ? 'border border-foil text-slate-900 hover:bg-foil/15'
-                            : 'text-slate-500 disabled:cursor-default'
+                      className={`relative mx-auto flex h-10 w-10 items-center justify-center rounded-full text-[13px] tabular-nums transition-colors ${
+                        isSelected ? 'bg-brand-500 font-semibold text-[rgb(var(--brand-contrast))]'
+                          : log ? 'bg-brand-500/10 font-semibold text-brand-700 hover:bg-brand-500/20'
+                            : 'text-[rgb(var(--surface-400))] disabled:cursor-default'
                       }`}
                     >
                       {d}
@@ -568,7 +607,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                     </button>
                   </>
                 ) : (
-                  <span className="text-slate-500">Ringed days are visits. Choose one to see the time.</span>
+                  <span className="text-[rgb(var(--surface-500))]">Shaded days are visits. Choose one to see the time.</span>
                 )}
               </p>
             </div>
@@ -593,54 +632,54 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
       </div>
 
       {/* Money */}
-      <section aria-labelledby="payH">
-        <div className={SECTION_HEAD}>
-          <h2 id="payH" className="text-[17px] font-semibold text-slate-900">Payments</h2>
-          <p className="text-[13px] text-slate-500">
-            <span className="font-mono">{history.length}</span> {history.length === 1 ? 'entry' : 'entries'} · <span className="font-mono text-slate-900">{rupees(totalPaid)}</span> paid
+      <section aria-labelledby="payH" className="st-card overflow-hidden">
+        <div className="st-card-head">
+          <h2 id="payH" className="st-card-title">Payments</h2>
+          <p className="st-card-note">
+            <span className="st-num">{history.length}</span> {history.length === 1 ? 'entry' : 'entries'} · <span className="st-num font-semibold text-[rgb(var(--ink))]">{rupees(totalPaid)}</span> paid
           </p>
         </div>
         {history.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[14px] sm:min-w-[34rem]">
+          <div className="st-scroll-x">
+            <table className="st-table sm:min-w-[34rem]">
               <caption className="sr-only">Payments by {user.name}, newest first</caption>
               <thead>
-                <tr className="text-left text-[12.5px] text-slate-500">
-                  <th scope="col" className="py-2 pr-3 font-normal">Paid on</th>
-                  <th scope="col" className="py-2 pr-3 font-normal">For</th>
-                  <th scope="col" className="hidden py-2 pr-3 font-normal sm:table-cell">By</th>
-                  <th scope="col" className="py-2 pr-3 font-normal">Status</th>
-                  <th scope="col" className="py-2 text-right font-normal">Amount</th>
+                <tr>
+                  <th scope="col">Paid on</th>
+                  <th scope="col">For</th>
+                  <th scope="col" className="hidden sm:table-cell">By</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" className="r">Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody>
                 {historyPages.pageItems.map((h, i) => (
                   <tr key={`${revenueDate(h).getTime()}-${i}`}>
-                    <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-slate-900">{formatDateDMY(revenueDate(h))}</td>
-                    <td className="py-2.5 pr-3 text-slate-700">
+                    <td className="st-num whitespace-nowrap text-[rgb(var(--ink))]">{formatDateDMY(revenueDate(h))}</td>
+                    <td>
                       {getPlanLabel(h.plan)}{' '}
-                      <span className="text-slate-500">{h.type === 'join' ? '· joined' : h.type === 'renewal' ? '· renewal' : ''}</span>
+                      <span className="text-[rgb(var(--surface-500))]">{h.type === 'join' ? '· joined' : h.type === 'renewal' ? '· renewal' : ''}</span>
                     </td>
-                    <td className="hidden py-2.5 pr-3 capitalize text-slate-600 sm:table-cell">{h.paymentMode}</td>
-                    <td className="py-2.5 pr-3">
+                    <td className="hidden capitalize sm:table-cell">{h.paymentMode}</td>
+                    <td>
                       {h.paymentStatus === 'confirmed' ? <StatusMark tone="ok">Paid</StatusMark> : <StatusMark tone="due">Pending</StatusMark>}
                     </td>
-                    <td className="py-2.5 text-right font-mono tabular-nums text-slate-900">{rupees(Number(h.amount) || 0)}</td>
+                    <td className="money">{rupees(Number(h.amount) || 0)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <Pager {...historyPages} />
+            <Pager {...historyPages} noun="payments" />
           </div>
-        ) : <p className="py-6 text-[14px] text-slate-500">No payments recorded.</p>}
+        ) : <p className="px-4 pb-5 text-[14px] text-[rgb(var(--surface-500))]">No payments recorded.</p>}
       </section>
 
       {isMember && (
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
-          <section aria-labelledby="renewH">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+          <section aria-labelledby="renewH" className={CARD}>
             <div className={SECTION_HEAD}>
-              <h2 id="renewH" className="text-[17px] font-semibold text-slate-900">Renewals</h2>
-              <p className="font-mono text-[13px] text-slate-500">{user.renewals?.length || 0}</p>
+              <h2 id="renewH" className="st-card-title">Renewals</h2>
+              <span className="chip chip-mute st-num">{user.renewals?.length || 0}</span>
             </div>
             {user.renewals?.length ? (
               <ol className="divide-y divide-slate-200">
@@ -664,10 +703,10 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
             ) : <p className="py-6 text-[14px] text-slate-500">No renewals yet.</p>}
           </section>
 
-          <section aria-labelledby="freezeH">
+          <section aria-labelledby="freezeH" className={CARD}>
             <div className={SECTION_HEAD}>
-              <h2 id="freezeH" className="text-[17px] font-semibold text-slate-900">Freezes</h2>
-              <p className="font-mono text-[13px] text-slate-500">{user.freezeHistory?.length || 0}</p>
+              <h2 id="freezeH" className="st-card-title">Freezes</h2>
+              <span className="chip chip-mute st-num">{user.freezeHistory?.length || 0}</span>
             </div>
             {user.freezeHistory?.length ? (
               <ol className="divide-y divide-slate-200">
@@ -680,7 +719,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                       {f.daysFrozen != null && <span className="text-slate-600"><span className="font-mono">{f.daysFrozen}</span> days</span>}
                     </div>
                     <p className="mt-0.5 text-[12.5px] text-slate-500">
-                      {f.reason || 'No reason given'}
+                      {freezeReasonText(f.reason) || 'No reason given'}
                       {f.originalEndDate && f.newEndDate && <> · end moved <span className="font-mono">{formatDateDMY(f.originalEndDate)}</span> → <span className="font-mono">{formatDateDMY(f.newEndDate)}</span></>}
                     </p>
                   </li>
@@ -691,7 +730,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
         </div>
       )}
 
-      {isMember && <AssignTrainer userId={String(user._id)} current={user.assignedTrainer} onChanged={onRefresh} />}
+      {isMember && canAssignTrainer && <AssignTrainer userId={String(user._id)} current={user.assignedTrainer} onChanged={onRefresh} />}
 
       {isMember && features.plans && (
         <React.Suspense fallback={<span className="skeleton block h-32" aria-hidden="true" />}>
@@ -710,12 +749,12 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
           onClick={() => setPhotoZoomed(false)}
         >
           <div className="flex w-full max-w-lg items-center justify-between pb-4" onClick={e => e.stopPropagation()}>
-            <p className="font-semibold text-slate-900">{user.name}</p>
+            <p className="font-semibold text-white">{user.name}</p>
             <div className="flex gap-1">
-              <a href={fullPhotoUrl} target="_blank" rel="noopener noreferrer" className={`${TOOL} min-w-11 min-h-11 justify-center`} aria-label="Open the original photo">
+              <a href={fullPhotoUrl} target="_blank" rel="noopener noreferrer" className="st-icon-btn !h-11 !w-11 !text-white hover:!bg-white/15" aria-label="Open the original photo">
                 <Download size={18} aria-hidden="true" />
               </a>
-              <button ref={lightboxCloseRef} type="button" onClick={() => setPhotoZoomed(false)} className={TOOL} aria-label="Close photo">
+              <button ref={lightboxCloseRef} type="button" onClick={() => setPhotoZoomed(false)} className="st-icon-btn !h-11 !w-11 !text-white hover:!bg-white/15" aria-label="Close photo">
                 <X size={18} aria-hidden="true" />
               </button>
             </div>

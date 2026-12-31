@@ -2,6 +2,10 @@ const Gallery = require('../models/Gallery');
 const { uploadToCloudinary, deleteFromCloudinary } = require('../services/cloudinaryService');
 const { clearCache } = require('../middleware/cache');
 
+// Where the website and gym info read media from (frontend WebsiteAssets / GymInfoSection),
+// plus the older section names already in use
+const ALLOWED_FOLDERS = ['home', 'about', 'about-owner', 'about-trainer', 'gallery', 'gallery-images', 'gallery-videos', 'gym-logo', 'gym-website-assets'];
+
 exports.uploadMedia = async (req, res) => {
     try {
         if (!req.file) {
@@ -14,16 +18,30 @@ exports.uploadMedia = async (req, res) => {
         // Determine type based on mimetype
         const type = req.file.mimetype.startsWith('video') ? 'video' : 'image';
 
-        // Get folder/section from body, default to 'gym-website-assets' if not provided 
-        // We sanitize it to ensure it doesn't contain invalid characters if needed, 
-        // but for now simple checking is enough.
-        const allowedSections = ['home', 'about', 'gallery', 'gym-website-assets'];
+        // Only the places the website reads from (any string used to become a Cloudinary folder)
         let folder = req.body.folder || 'gym-website-assets';
+        if (typeof folder !== 'string' || !ALLOWED_FOLDERS.includes(folder)) {
+            return res.status(400).json({ status: 'error', field: 'folder', message: 'Please choose where this photo or video goes.' });
+        }
+        // SVG logos can carry script: only for the gym logo, and the 2 MB the logo form allows
+        if (req.file.mimetype === 'image/svg+xml' && folder !== 'gym-logo') {
+            return res.status(400).json({ status: 'error', field: 'file', message: 'SVG files are only allowed for the gym logo.' });
+        }
+        if (folder === 'gym-logo' && (type !== 'image' || req.file.size > 2 * 1024 * 1024)) {
+            return res.status(400).json({ status: 'error', field: 'file', message: 'The logo must be a picture under 2 MB.' });
+        }
 
-        // If the folder is one of our specific sections, we might want to prefix it 
-        // or just keep it simple. Let's keep it simple but ensure it's a string.
-        if (!folder || typeof folder !== 'string') {
-            folder = 'gym-website-assets';
+        // The first bytes must match the type, so a renamed file is refused
+        const { looksValid } = require('../middleware/docUpload');
+        const IMG_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+        const buf = req.file.buffer;
+        const head = buf ? buf.subarray(0, 4096).toString('latin1') : '';
+        const contentOk = IMG_EXT[req.file.mimetype] ? looksValid(buf, IMG_EXT[req.file.mimetype])
+            : req.file.mimetype === 'image/gif' ? head.startsWith('GIF8')
+            : req.file.mimetype === 'image/svg+xml' ? (/<svg[\s>]/i.test(buf.toString('utf8')) && !/<script|\son\w+\s*=|javascript:/i.test(buf.toString('utf8')))
+            : Boolean(buf && buf.length); // videos: Cloudinary checks them
+        if (!contentOk) {
+            return res.status(400).json({ status: 'error', field: 'file', message: 'This file looks damaged or is not really the type it says.' });
         }
 
         const url = await uploadToCloudinary(req.file.buffer, req.file.mimetype, folder);
@@ -54,7 +72,7 @@ exports.uploadMedia = async (req, res) => {
         console.error('Upload error:', error);
         res.status(500).json({
             status: 'error',
-            message: error.message || 'Error uploading media'
+            message: 'Error uploading media'
         });
     }
 };
@@ -64,6 +82,9 @@ exports.getAllMedia = async (req, res) => {
         const { folder } = req.query;
         let query = {};
 
+        if (folder !== undefined && typeof folder !== 'string') {
+            return res.status(400).json({ status: 'error', message: 'Invalid folder' });
+        }
         if (folder && folder !== 'all') {
             query.folder = folder;
         }
@@ -75,9 +96,10 @@ exports.getAllMedia = async (req, res) => {
             data: media
         });
     } catch (error) {
+        console.error('galleryController failed:', error);
         res.status(500).json({
             status: 'error',
-            message: error.message
+            message: 'Something went wrong. Please try again.'
         });
     }
 };
@@ -108,9 +130,10 @@ exports.deleteMedia = async (req, res) => {
             message: 'Media deleted successfully'
         });
     } catch (error) {
+        console.error('galleryController failed:', error);
         res.status(500).json({
             status: 'error',
-            message: error.message
+            message: 'Something went wrong. Please try again.'
         });
     }
 };

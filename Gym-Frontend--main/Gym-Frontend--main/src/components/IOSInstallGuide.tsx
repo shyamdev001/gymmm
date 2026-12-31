@@ -71,7 +71,7 @@ const IOSInstallGuide: React.FC = () => {
         ]
       : context === 'chrome'
         ? [
-            { icon: <Share size={16} />, text: <>Tap the <b>Share</b> icon <ShareIcon /> at the <b>right end of Chrome&apos;s address bar</b> (top of the screen). <span className="text-slate-400">No icon? Tap <b>⋯</b> (bottom right) → <b>Share</b>.</span></> },
+            { icon: <Share size={16} />, text: <>Tap the <b>Share</b> icon <ShareIcon /> at the <b>right end of Chrome&apos;s address bar</b> (top of the screen). <span className="text-slate-500">No icon? Tap <b>⋯</b> (bottom right) → <b>Share</b>.</span></> },
             { icon: <PlusSquare size={16} />, text: <>Scroll down and tap <b>Add to Home Screen</b>.</> },
             { icon: <Check size={16} />, text: <>If you see <b>Open as Web App</b>, keep it on. Then tap <b>Add</b>.</> },
           ]
@@ -82,14 +82,14 @@ const IOSInstallGuide: React.FC = () => {
             { icon: <MoreHorizontal size={16} />, text: <>Don&apos;t see it? This needs iOS 16.4 or newer — or open the link below in <b>Safari</b>.</> },
           ]
         : [
-            { icon: <Share size={16} />, text: <>Tap the <b>Share</b> button <ShareIcon /> in Safari&apos;s toolbar. <span className="text-slate-400">On iOS 26, tap <b>⋯</b> first, then <b>Share</b>.</span></> },
+            { icon: <Share size={16} />, text: <>Tap the <b>Share</b> button <ShareIcon /> in Safari&apos;s toolbar. <span className="text-slate-500">On iOS 26, tap <b>⋯</b> first, then <b>Share</b>.</span></> },
             { icon: <PlusSquare size={16} />, text: <>Scroll down the list and tap <b>Add to Home Screen</b>.</> },
             { icon: <Check size={16} />, text: <>If you see <b>Open as Web App</b>, keep it on. Then tap <b>Add</b>.</> },
           ];
 
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[3px]"
       onClick={close}
     >
       <div
@@ -97,65 +97,65 @@ const IOSInstallGuide: React.FC = () => {
         aria-modal="true"
         aria-labelledby="ios-install-title"
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-sm bg-slate-900 border border-brand-500/40 rounded-t-3xl sm:rounded-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-left text-white shadow-2xl"
+        className="relative w-full max-w-sm bg-white border border-[rgb(var(--surface-200))] rounded-t-[20px] sm:rounded-[18px] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-left text-slate-900 shadow-[var(--sh-2xl)]"
       >
-        <button onClick={close} aria-label="Close" className="absolute top-3 right-3 p-1.5 text-slate-500 hover:text-white">
+        <button onClick={close} aria-label="Close" className="absolute top-2 right-2 grid h-11 w-11 place-items-center rounded-[10px] text-slate-500 hover:bg-slate-100 hover:text-slate-900">
           <X size={18} />
         </button>
 
         <div className="flex items-center gap-3 pr-8">
-          <img src={logoUrl || '/icons/apple-touch-icon.png'} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/icons/apple-touch-icon.png'; }} className="w-12 h-12 rounded-2xl object-contain" />
+          <img src={logoUrl || '/icons/apple-touch-icon.png'} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/icons/apple-touch-icon.png'; }} className="w-12 h-12 rounded-[14px] border border-[rgb(var(--surface-200))] object-contain" />
           <div>
-            <p id="ios-install-title" className="text-base font-bold">Install {detail.appName}</p>
-            <p className="text-xs text-slate-400">Add it to your Home Screen — it opens like a normal app</p>
+            <p id="ios-install-title" className="text-[17px] font-semibold">Install {detail.appName}</p>
+            <p className="text-[13px] text-slate-500">Add it to your Home Screen — it opens like a normal app</p>
           </div>
         </div>
 
         {wrongPage ? (
           <div className="mt-5">
-            <p className="text-sm text-slate-200 leading-relaxed">
+            <p className="text-[14px] text-slate-700 leading-relaxed">
               First open the <b>{detail.appName}</b> page. iPhone saves the page you are on, so installing from
               here would add the website instead of the app.
             </p>
             <button
               onClick={goToAppPage}
-              className="mt-4 w-full flex items-center justify-center gap-2 py-3 bg-brand-500 hover:bg-brand-hover text-brand-contrast font-bold rounded-xl"
+              className="btn-primary press mt-4 min-h-12 w-full"
             >
               Open {detail.appName} <ArrowRight size={16} />
             </button>
-            <p className="mt-3 text-xs text-slate-400">The install steps will appear again on that page.</p>
+            <p className="mt-3 text-[13px] text-slate-500">The install steps will appear again on that page.</p>
           </div>
         ) : (
         <>
         <ol className="mt-5 space-y-3">
           {steps.map((step, i) => (
             <li key={i} className="flex gap-3">
-              <span className="shrink-0 w-7 h-7 rounded-full bg-brand-500 text-brand-contrast text-sm font-black flex items-center justify-center">
+              <span className="shrink-0 w-7 h-7 rounded-full bg-brand-500/10 text-brand-700 text-[13px] font-semibold flex items-center justify-center">
                 {i + 1}
               </span>
-              <p className="text-sm text-slate-200 leading-relaxed pt-0.5">{step.text}</p>
+              <p className="text-[14px] text-slate-700 leading-relaxed pt-0.5">{step.text}</p>
             </li>
           ))}
         </ol>
 
         {(context === 'in-app' || context === 'other-browser') && (
           <div className="mt-4 flex items-center gap-2">
-            <span className="flex-1 min-w-0 truncate select-all rounded-lg bg-slate-800 px-3 py-2 text-xs text-slate-300">{link}</span>
+            <span className="flex-1 min-w-0 truncate select-all rounded-[10px] bg-[rgb(var(--surface-100))] px-3 py-2.5 text-[13px] text-slate-600">{link}</span>
             <button
               onClick={copyLink}
-              className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-brand-400"
+              className="btn-outline press shrink-0 min-h-11 px-3 text-[13px]"
             >
               {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy link'}
             </button>
           </div>
         )}
 
-        <p className="mt-4 text-xs text-slate-400 leading-relaxed">
-          Then open <b className="text-slate-200">{detail.appName}</b> from your Home Screen. iPhone keeps app data separate
+        <p className="mt-4 text-[13px] text-slate-500 leading-relaxed">
+          Then open <b className="text-slate-900">{detail.appName}</b> from your Home Screen. iPhone keeps app data separate
           from the browser, so you may need to sign in once inside the app.
         </p>
 
-        <button onClick={close} className="mt-4 w-full py-3 bg-brand-500 hover:bg-brand-hover text-brand-contrast font-bold rounded-xl">
+        <button onClick={close} className="btn-primary press mt-4 min-h-12 w-full">
           Got it
         </button>
         </>

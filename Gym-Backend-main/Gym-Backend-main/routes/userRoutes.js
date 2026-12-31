@@ -2,6 +2,7 @@ const express = require('express');
 const { requireFeature } = require('../utils/features');
 const { joinFormLimiter } = require('../middleware/rateLimiter');
 const router = express.Router();
+require('../middleware/validId').guardIds(router);
 const userController = require('../controllers/userController');
 const { protect, ownerOnly, requireAccess, hideRevenueForStaff, guardMembershipEdits } = require('../middleware/auth');
 const { upload, handleUploadError } = require('../middleware/upload');
@@ -39,7 +40,8 @@ router.post('/bulk-import', requireAccess({ action: 'importMembers' }), require(
 router.post('/admin-create', requireAccess({ section: 'members' }), upload.single('photo'), handleUploadError, userController.adminCreateMember);
 
 // Add membership history
-router.post('/:userId/membership-history', requireAccess({ action: 'viewRevenue' }), userController.addMembershipHistory);
+// Writes a payment and can move plan and end date: owner only ("view revenue" is for looking)
+router.post('/:userId/membership-history', ownerOnly, userController.addMembershipHistory);
 
 // Cache management for membership history
 const { clearMembershipHistoryCache, getMembershipHistoryCache, setMembershipHistoryCache } = require('../utils/cacheManager');

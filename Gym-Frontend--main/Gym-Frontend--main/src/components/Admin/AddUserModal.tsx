@@ -15,6 +15,12 @@ import {
 import { applyOfferDiscount, findLiveOfferForPlan, type Offer } from '../../utils/offers';
 import { compressImage } from '../../utils/imageCompressor';
 import { apiClient, getActiveOffers, getPlanPricing } from '../../utils/apiClient';
+import { useHasAction } from '../../store/useAuthStore';
+import { LIMITS, dateError, deskStartWindow, emailError, fileError } from '../../utils/validate';
+
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'] as const;
+// The server takes up to 20 MB; the photo is shrunk before upload, but a huge file can't be read
+const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
 
 interface AddUserModalProps {
   onClose: () => void;
@@ -26,12 +32,12 @@ type FieldKey = 'name' | 'phone' | 'email' | 'gender' | 'dob' | 'address' | 'pla
 const VISUAL_ORDER: FieldKey[] = ['name', 'phone', 'email', 'gender', 'dob', 'address', 'plan', 'startDate', 'paymentMethod', 'paymentStatus'];
 const GENDERS = ['Male', 'Female', 'Other'] as const;
 
-const INPUT = 'input-field h-10 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-oxblood';
-const LABEL = 'mb-1 block text-[13px] text-slate-600';
+const INPUT = 'input-field h-10 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-rose-500';
+const LABEL = 'desk-label';
 const LEGEND = 'mb-3 w-full border-b border-slate-300 pb-1.5 text-[15px] font-semibold text-slate-900';
 const TOOL =
-  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[3px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
+const LINK = 'font-semibold text-brand-700 underline decoration-brand-500/30 decoration-1 underline-offset-4 hover:decoration-brand-500';
 
 /** Plan length in days, to find the shortest plan on sale (0 when unreadable). */
 const lengthOf = (k: string) => planLengthDays(k) ?? 0;
@@ -70,6 +76,9 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
   const [photoBusy, setPhotoBusy] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // Front desk without money rights: the server keeps the start within 30 days of today
+  const canSetAnyStart = useHasAction('viewRevenue');
+  const startWindow = canSetAnyStart ? null : deskStartWindow();
 
   // Prices come fresh from the server (not the up-to-a-week-old cached copy): the summary
   // tells the desk how much to collect, so it has to be today's price.
@@ -192,8 +201,9 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
     const file = e.target.files?.[0];
     e.target.value = ''; // picking the same file again still fires
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/jpg', 'image/webp'].includes(file.type)) {
-      toast.error('Use a JPG, PNG or WebP photo.');
+    const badPhoto = fileError(file, { types: PHOTO_TYPES, maxBytes: PHOTO_MAX_BYTES, typeMessage: 'Use a JPG, PNG or WebP photo.' });
+    if (badPhoto) {
+      toast.error(badPhoto);
       return;
     }
     // Camera photos run to many MB: shrink them so the upload can't hit the host's size limit
@@ -222,11 +232,23 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy || pricingState !== 'ready' || !plan) return;
-    const data = { ...form, plan, phone: form.noPhone ? '' : form.phone };
+    const data = { ...form, name: form.name.trim(), email: form.email.trim(), address: form.address.trim(), plan, phone: form.noPhone ? '' : form.phone };
     const parsed = memberRegistrationSchema.safeParse(data);
-    if (!parsed.success) {
-      const next: Partial<Record<FieldKey, string>> = {};
-      for (const issue of parsed.error.issues) {
+    // Checks the shared schema doesn't make: lengths, the start date window
+    const extra: Partial<Record<FieldKey, string>> = {};
+    const emailBad = data.email.length > LIMITS.email ? emailError(data.email) : undefined;
+    if (emailBad) extra.email = emailBad;
+    if (data.address.length > LIMITS.address) extra.address = `Keep the address under ${LIMITS.address} characters.`;
+    const startBad = dateError(data.startDate, {
+      label: 'the start date',
+      min: startWindow?.min,
+      max: startWindow?.max,
+      outside: 'Pick a start date within 30 days of today. Only the owner can go further.',
+    });
+    if (startBad) extra.startDate = startBad;
+    if (!parsed.success || Object.keys(extra).length) {
+      const next: Partial<Record<FieldKey, string>> = { ...extra };
+      for (const issue of parsed.success ? [] : parsed.error.issues) {
         const key = issue.path[0] as FieldKey | undefined;
         if (key && !next[key]) next[key] = issue.message;
       }
@@ -237,6 +259,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
       if (firstBad) focusField(firstBad);
       return;
     }
+    if (!parsed.success) return;
 
     const v = parsed.data;
     const body = new FormData();
@@ -257,10 +280,12 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
       const res = await apiClient('/api/users/admin-create', { method: 'POST', body });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || json.status !== 'success') {
-        // A duplicate email or phone belongs next to its field
-        const field = String(json.field || '').toLowerCase();
-        if (field === 'email' || field === 'phone') {
-          const message = field === 'email' ? 'A member already uses this email.' : 'A member already uses this mobile number.';
+        // A duplicate email or phone (or a refused start date) belongs next to its field
+        const field = String(json.field || '') as FieldKey;
+        if (VISUAL_ORDER.includes(field)) {
+          const message = field === 'email' && !json.message ? 'A member already uses this email.'
+            : field === 'phone' && !json.message ? 'A member already uses this mobile number.'
+              : String(json.message || 'Please check this.');
           setErrors({ [field]: message });
           focusField(field);
           return;
@@ -297,11 +322,11 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
     'aria-describedby': errors[k] ? id(`${k}-err`) : undefined,
   });
   const fieldError = (k: FieldKey) =>
-    errors[k] ? <p id={id(`${k}-err`)} className="mt-1 text-[12.5px] text-oxblood">{errors[k]}</p> : null;
+    errors[k] ? <p id={id(`${k}-err`)} className="mt-1 text-[12.5px] text-rose-600">{errors[k]}</p> : null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 animate-fadeIn sm:items-center sm:p-4"
+      className="desk-backdrop fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       onPointerDown={(e) => { backdropDownRef.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (e.target === e.currentTarget && backdropDownRef.current) requestClose(); }}
     >
@@ -310,9 +335,9 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
         role="dialog"
         aria-modal="true"
         aria-labelledby={id('title')}
-        className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[6px] border border-slate-300 bg-white shadow-2xl animate-slideUp sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-[3px]"
+        className="flex max-h-[94dvh] w-full flex-col overflow-hidden desk-modal sm:max-h-[90dvh] sm:max-w-2xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-foil/50 px-5 pb-3 pt-4 sm:px-6">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 pb-3 pt-4 sm:px-6">
           <div className="min-w-0">
             <h2 id={id('title')} className="text-[20px] font-semibold text-slate-900">New member</h2>
             {initialValues && <p className="mt-0.5 text-[13px] text-slate-500">From an enquiry. Check the details before adding.</p>}
@@ -333,12 +358,12 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
                   : <span className="font-numeral text-[22px] text-slate-500" aria-hidden="true">{form.name.trim() ? form.name.trim()[0].toUpperCase() : '·'}</span>}
               </div>
               <div className="min-w-0 text-[13.5px]">
-                <label className={`${LINK} relative inline-flex min-h-10 cursor-pointer items-center has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foil`}>
+                <label className={`${LINK} relative inline-flex min-h-10 cursor-pointer items-center has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600`}>
                   {photoBusy ? 'Preparing photo…' : photo ? 'Change photo' : 'Add a photo'}
                   <input ref={photoInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} disabled={busy} className="sr-only" />
                 </label>
                 {photo
-                  ? <button type="button" onClick={() => { setPhoto(null); setPhotoPreview(''); photoInputRef.current?.focus(); }} className="ml-4 min-h-10 text-slate-500 underline decoration-1 underline-offset-4 hover:text-slate-900">Remove</button>
+                  ? <button type="button" onClick={() => { setPhoto(null); setPhotoPreview(''); photoInputRef.current?.focus(); }} className="ml-4 min-h-10 rounded-[8px] px-2 font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">Remove</button>
                   : <p className="text-[12.5px] text-slate-500">Optional. Helps the desk recognise them at check-in.</p>}
               </div>
             </div>
@@ -346,7 +371,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="min-w-0">
                 <label htmlFor={id('name')} className={LABEL}>Full name</label>
-                <input ref={nameRef} type="text" autoComplete="off" value={form.name}
+                <input ref={nameRef} type="text" autoComplete="off" maxLength={LIMITS.memberName} value={form.name}
                   onChange={(e) => set('name', e.target.value)} className={INPUT} {...fieldProps('name')} />
                 {fieldError('name')}
               </div>
@@ -357,7 +382,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
                   onChange={(e) => set('phone', cleanIndianPhone(e.target.value))}
                   className={`${INPUT} font-mono disabled:opacity-50`} {...fieldProps('phone')} />
                 <label className="mt-1.5 inline-flex min-h-8 cursor-pointer items-center gap-2 text-[13px] text-slate-600">
-                  <input type="checkbox" checked={form.noPhone} className="h-4 w-4 accent-[rgb(var(--foil))]"
+                  <input type="checkbox" checked={form.noPhone} className="h-4 w-4 accent-[rgb(var(--brand-600))]"
                     onChange={(e) => { set('noPhone', e.target.checked); if (e.target.checked) setErrors((p) => ({ ...p, phone: undefined })); }} />
                   They don’t have a phone
                 </label>
@@ -365,7 +390,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
               </div>
               <div className="min-w-0">
                 <label htmlFor={id('email')} className={LABEL}>Email</label>
-                <input type="email" autoComplete="off" value={form.email}
+                <input type="email" inputMode="email" autoComplete="off" maxLength={LIMITS.email} value={form.email}
                   onChange={(e) => set('email', e.target.value)} className={INPUT} {...fieldProps('email')} />
                 {fieldError('email')}
               </div>
@@ -374,10 +399,10 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
                 <div className="grid grid-cols-3 gap-2">
                   {GENDERS.map((g) => (
                     <label key={g}
-                      className={`relative flex h-10 cursor-pointer items-center justify-center rounded-[3px] border text-[14px] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foil ${
+                      className={`relative flex h-10 cursor-pointer items-center justify-center rounded-[10px] border text-[14px] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600 ${
                         form.gender === g
-                          ? 'border-foil bg-slate-200 font-semibold text-slate-900'
-                          : errors.gender ? 'border-oxblood text-slate-600 hover:bg-slate-200' : 'border-slate-300 text-slate-600 hover:bg-slate-200'
+                          ? 'border-brand-500 bg-slate-200 font-semibold text-slate-900'
+                          : errors.gender ? 'border-rose-300 text-slate-600 hover:bg-slate-200' : 'border-slate-300 text-slate-600 hover:bg-slate-200'
                       }`}>
                       <input type="radio" name={id('gender')} value={g} checked={form.gender === g}
                         onChange={() => set('gender', g)} className="sr-only" aria-invalid={errors.gender ? true : undefined} />
@@ -389,13 +414,13 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
               </fieldset>
               <div className="min-w-0">
                 <label htmlFor={id('dob')} className={LABEL}>Date of birth <span className="text-slate-500">(optional)</span></label>
-                <input type="date" max={today} value={form.dob}
+                <input type="date" min="1920-01-01" max={today} value={form.dob}
                   onChange={(e) => set('dob', e.target.value)} className={INPUT} {...fieldProps('dob')} />
                 {fieldError('dob')}
               </div>
               <div className="min-w-0">
                 <label htmlFor={id('address')} className={LABEL}>Area or address <span className="text-slate-500">(optional)</span></label>
-                <input type="text" autoComplete="off" value={form.address}
+                <input type="text" autoComplete="off" maxLength={LIMITS.address} value={form.address}
                   onChange={(e) => set('address', e.target.value)} className={INPUT} {...fieldProps('address')} />
                 {fieldError('address')}
               </div>
@@ -419,7 +444,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
                 </select>
                 {fieldError('plan')}
                 {pricingState === 'error' && (
-                  <p className="mt-1 text-[12.5px] text-oxblood">
+                  <p className="mt-1 text-[12.5px] text-rose-600">
                     Couldn’t load your plans.{' '}
                     <button type="button" onClick={() => setLoadTick((t) => t + 1)} className={`${LINK} min-h-8`}>Try again</button>
                   </p>
@@ -430,7 +455,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
               </div>
               <div className="min-w-0">
                 <label htmlFor={id('startDate')} className={LABEL}>Starts</label>
-                <input type="date" value={form.startDate}
+                <input type="date" value={form.startDate} min={startWindow?.min} max={startWindow?.max}
                   onChange={(e) => set('startDate', e.target.value)} className={INPUT} {...fieldProps('startDate')} />
                 {fieldError('startDate')}
               </div>
@@ -478,7 +503,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
               </div>
             </dl>
             {alreadyEnded && (
-              <p className="border-l-2 border-amber-500 pl-3 text-[13px] text-slate-700">
+              <p className="desk-note is-warn text-[13px] text-slate-700">
                 With this start date the plan has already ended. {firstName} will be added as lapsed.
               </p>
             )}

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { readDeployBrand, type DeployBrand } from './src/config/deployBrand';
 import { buildSeo } from './src/config/seo';
 import { brandIndexHtml, brandManifest, buildRobots, withoutAddressTags } from './scripts/brandHtml';
-import { buildRedirects, assertApiConfigured } from './scripts/hostingRedirects';
+import { buildRedirects, buildTomlRedirects, assertApiConfigured } from './scripts/hostingRedirects';
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
@@ -28,7 +28,12 @@ const seoPrerender = (brand: DeployBrand): Plugin => {
     if (failed) return;
     const { PAGE_SEO, SITE_URL, DEFAULT_OG_IMAGE } = buildSeo(brand);
     const dist = outDir;
-    fs.writeFileSync(path.join(dist, '_redirects'), buildRedirects({ API_PROXY_TARGET: process.env.API_PROXY_TARGET }));
+    const hosting = { API_PROXY_TARGET: process.env.API_PROXY_TARGET, NETLIFY_PROXY_SIGNATURE: process.env.NETLIFY_PROXY_SIGNATURE };
+    fs.writeFileSync(path.join(dist, '_redirects'), buildRedirects(hosting));
+    // Signed forward: Netlify signs only netlify.toml rules, and reads them after the build.
+    // Only on Netlify's builders (NETLIFY=true), so a local build never edits the file.
+    const tomlRules = buildTomlRedirects(hosting);
+    if (tomlRules && process.env.NETLIFY === 'true') fs.appendFileSync(path.join(__dirname, 'netlify.toml'), tomlRules);
     // This gym's installable apps (used whenever the backend's own manifest is not reachable) and robots.txt
     for (const [file, app] of [['manifest.json', 'public'], ['manifest-admin.json', 'admin'], ['manifest-member.json', 'member']] as const) {
       const p = path.join(dist, file);

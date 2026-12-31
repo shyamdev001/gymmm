@@ -193,6 +193,8 @@ const SettingsSchema = new mongoose.Schema({
       default: true
     }
   },
+  // Money the owner aims to collect each calendar month (0 = no target). Owner sets it; money staff see it.
+  monthlyTarget: { type: Number, default: 0, min: 0, max: 100000000 },
   // System Preferences
   systemPreferences: {
     currency: {
@@ -282,6 +284,16 @@ const SettingsSchema = new mongoose.Schema({
       sections: { type: [String], default: undefined },
       actions: { type: mongoose.Schema.Types.Mixed, default: undefined }
     }
+  },
+  // Check-in kiosk pairing (services/checkinGuard.js). Raising tokenVersion signs every
+  // paired kiosk out. The pairing code is kept only as an HMAC and never sent to clients.
+  kiosk: {
+    tokenVersion: { type: Number, default: 1 },
+    pairCodeHash: { type: String, default: null, select: false },
+    pairCodeExpiresAt: { type: Date, default: null, select: false },
+    pairCodeAttempts: { type: Number, default: 0, select: false },
+    pairedCount: { type: Number, default: 0 },
+    lastPairedAt: { type: Date, default: null }
   }
 }, {
   timestamps: true

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { AlertTriangle, Eye, EyeOff } from 'lucide-react';
 import SheetDialog from './Admin/SheetDialog';
 import { DialogTone, useDialogStore } from '../store/useDialogStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -12,7 +12,7 @@ const CONFIRM_BTN: Record<DialogTone, string> = {
   success: 'btn-primary',
   danger: 'btn-danger',
 };
-const BTN = 'min-h-11 w-full px-5 text-[15px] sm:w-auto';
+const BTN = 'min-h-11 w-full px-5 text-[14px] sm:w-auto';
 
 /** One question: a confirm (yes / no) or a prompt (a value). Remounted per question. */
 const Question: React.FC<{ active: Active; closeWith: (result: boolean | string | null) => void }> = ({ active, closeWith }) => {
@@ -68,14 +68,19 @@ const Question: React.FC<{ active: Active; closeWith: (result: boolean | string 
       onRequestClose={dismiss} initialFocusRef={initialFocusRef} footer={footer}
       describedBy={active.kind === 'confirm' || prompt?.message ? `${uid}-msg` : undefined}>
       {active.kind === 'confirm' ? (
-        <p id={`${uid}-msg`} className={`text-[15px] leading-relaxed text-slate-700 ${tone === 'danger' ? 'border-l-2 border-oxblood pl-4' : ''}`}>
-          {active.options.message}
-        </p>
+        tone === 'danger' ? (
+          <p id={`${uid}-msg`} className="desk-danger-note">
+            <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>{active.options.message}</span>
+          </p>
+        ) : (
+          <p id={`${uid}-msg`} className="text-[15px] leading-relaxed text-slate-700">{active.options.message}</p>
+        )
       ) : (
         <form id={`${uid}-form`} onSubmit={submit} noValidate className="space-y-4">
           {prompt?.message && <p id={`${uid}-msg`} className="text-[15px] leading-relaxed text-slate-700">{prompt.message}</p>}
           <div>
-            <label htmlFor={`${uid}-field`} className={prompt?.label ? 'mb-1.5 block text-[14px] font-medium text-slate-700' : 'sr-only'}>
+            <label htmlFor={`${uid}-field`} className={prompt?.label ? 'desk-label' : 'sr-only'}>
               {prompt?.label || active.options.title}
             </label>
             <div className="relative">
@@ -96,7 +101,7 @@ const Question: React.FC<{ active: Active; closeWith: (result: boolean | string 
                   setValue(e.target.value);
                   if (error) setError(null);
                 }}
-                className={`input-field min-h-11 text-[15px] ${prompt?.inputType === 'password' ? 'pr-12' : ''} ${prompt?.readOnly ? 'font-mono' : ''}`}
+                className={`input-field min-h-11 w-full px-3 text-[15px] ${prompt?.inputType === 'password' ? 'pr-12' : ''} ${prompt?.readOnly ? 'font-mono' : ''}`}
               />
               {prompt?.inputType === 'password' && (
                 <button type="button" onClick={() => setShowPassword((v) => !v)}
@@ -107,9 +112,9 @@ const Question: React.FC<{ active: Active; closeWith: (result: boolean | string 
               )}
             </div>
             {error ? (
-              <p id={`${uid}-error`} role="alert" className="mt-1.5 text-[13.5px] text-oxblood">{error}</p>
+              <p id={`${uid}-error`} role="alert" className="desk-error">{error}</p>
             ) : prompt?.hint ? (
-              <p id={`${uid}-hint`} className="mt-1.5 text-[13px] text-slate-500">{prompt.hint}</p>
+              <p id={`${uid}-hint`} className="desk-help">{prompt.hint}</p>
             ) : null}
           </div>
         </form>

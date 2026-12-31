@@ -8,6 +8,19 @@ const jwt = require('jsonwebtoken');
 const logger = require('../utils/logger');
 const { frontendUrl } = require('../config/urls');
 const { latestPaidEntry, paidOn } = require('../utils/membershipState');
+const { codeMatches, codeMatchesReceiptNo, verifyUrlOf, verifyUrlOfReceiptNo } = require('../utils/receiptCode');
+const { ensureReceiptNo, findByReceiptNo, isNewReceiptNo } = require('../utils/receiptNumber');
+
+const NO_PAYMENT_MESSAGE = 'No payment recorded yet. A receipt can be made once a payment is confirmed.';
+
+/** No confirmed payment: 400 with a plain message (an HTML page when opened from a link) */
+const sendNoPayment = (req, res) => {
+  const wantsHtml = !req.user && /text\/html/.test(String(req.headers?.accept || ''));
+  if (wantsHtml) {
+    return res.status(400).send(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>No receipt yet</title></head><body style="font-family:sans-serif;padding:32px;text-align:center"><h2>No receipt yet</h2><p>${NO_PAYMENT_MESSAGE}</p></body></html>`);
+  }
+  return res.status(400).json({ status: 'error', code: 'NO_PAYMENT', message: NO_PAYMENT_MESSAGE });
+};
 
 /**
  * Receipt numbers are RCP- + the last 8 hex chars of the member's ObjectId.
@@ -102,6 +115,7 @@ exports.downloadReceipt = async (req, res) => {
 
     res.send(pdfBuffer);
   } catch (error) {
+    if (error && error.code === 'NO_PAYMENT') return sendNoPayment(req, res);
     logger.error('Error serving receipt: %s', error.message);
     res.status(500).json({
       status: 'error',
@@ -171,6 +185,7 @@ exports.previewReceipt = async (req, res) => {
 
     res.send(pdfBuffer);
   } catch (error) {
+    if (error && error.code === 'NO_PAYMENT') return sendNoPayment(req, res);
     logger.error('Error serving receipt preview: %s', error.message);
     res.status(500).json({
       status: 'error',
@@ -220,6 +235,10 @@ exports.verifyReceipt = async (req, res) => {
   try {
     const { receiptNumber, userId } = req.query;
 
+    // Plain strings only (?receiptNumber[]=a used to crash .match: 500)
+    if ((receiptNumber !== undefined && typeof receiptNumber !== 'string') || (userId !== undefined && typeof userId !== 'string')) {
+      return res.status(400).json({ status: 'error', message: 'Please provide either receiptNumber or userId' });
+    }
     if (!receiptNumber && !userId) {
       return res.status(400).json({
         status: 'error',
@@ -228,16 +247,24 @@ exports.verifyReceipt = async (req, res) => {
     }
 
     let user = null;
+    let payment = null; // the one payment a per-payment receipt number names
     if (receiptNumber) {
-      const receiptMatch = receiptNumber.match(/^RCP-([A-Z0-9]{8})$/i);
+      const receiptMatch = receiptNumber.trim().match(/^RCP-([A-Z0-9]{8})$/i);
       if (!receiptMatch) {
         return res.status(400).json({
           status: 'error',
           message: 'Invalid receipt number format. Must be RCP-XXXXXXXX'
         });
       }
-      const receiptSuffix = receiptMatch[1].toLowerCase();
-      user = await findUserByReceiptSuffix(receiptSuffix);
+      // Per-payment number (RCP-1xxxxxxx) first; else the old per-member number
+      const byNo = isNewReceiptNo(`RCP-${receiptMatch[1]}`) ? await findByReceiptNo(`RCP-${receiptMatch[1]}`, { lean: false }) : null;
+      if (byNo) {
+        user = byNo.user;
+        payment = byNo.entry;
+      } else {
+        const receiptSuffix = receiptMatch[1].toLowerCase();
+        user = await findUserByReceiptSuffix(receiptSuffix);
+      }
     } else if (userId) {
       if (!mongoose.Types.ObjectId.isValid(userId)) {
         return res.status(400).json({
@@ -255,12 +282,15 @@ exports.verifyReceipt = async (req, res) => {
       });
     }
 
-    // Only mark authentic if payment status is confirmed and has paid
-    const isPaid = user.paymentStatus === 'confirmed';
+    // A per-payment number is authentic when THAT payment is confirmed; the old member number
+    // shows the latest paid payment and is authentic while the member's status is confirmed
+    const latestPayment = payment || latestPaidEntry(user.membershipHistory);
+    const isPaid = payment ? payment.paymentStatus === 'confirmed' : user.paymentStatus === 'confirmed';
 
-    const latestPayment = latestPaidEntry(user.membershipHistory);
-
-    const generatedReceiptNumber = `RCP-${user._id.toString().slice(-8).toUpperCase()}`;
+    let generatedReceiptNumber = `RCP-${user._id.toString().slice(-8).toUpperCase()}`;
+    if (latestPayment && latestPayment.paymentStatus === 'confirmed') {
+      try { generatedReceiptNumber = (await ensureReceiptNo(user._id, latestPayment)) || generatedReceiptNumber; } catch (_) { /* keep the member number */ }
+    }
     const memberId = `MEM-${user._id.toString().slice(-8).toUpperCase()}`;
     let paymentDate = latestPayment ? paidOn(latestPayment) : new Date(user.startDate || Date.now());
 
@@ -274,7 +304,10 @@ exports.verifyReceipt = async (req, res) => {
           amount: latestPayment?.amount || 0,
           paymentMode: latestPayment?.paymentMode || user.paymentMethod,
           transactionId: latestPayment?.transactionId || null,
-          isAuthentic: isPaid
+          isAuthentic: isPaid,
+          // The public check link (with its check code) staff can share with the member
+          verifyUrl: isNewReceiptNo(generatedReceiptNumber) ? verifyUrlOfReceiptNo(generatedReceiptNumber) : verifyUrlOf(user._id),
+          plan: latestPayment?.plan || user.plan
         },
         customer: {
           _id: user._id,
@@ -318,9 +351,38 @@ exports.verifyReceiptHtml = async (req, res) => {
     const esc = (v) => String(v || '').replace(/[<>&"']/g, '');
     const gymName = esc(brand.name);
     const gymUpper = esc(brand.shortName);
-    const rawReceiptNumber = req.params.receiptNumber || '';
-    const match = rawReceiptNumber.match(/^RCP-([A-Z0-9]{8})$/i);
-    
+    const rawReceiptNumber = String(req.params.receiptNumber || '');
+    // RCP-XXXXXXXX-CCCCCCCC: receipt number + check code (utils/receiptCode.js)
+    const full = rawReceiptNumber.match(/^(RCP-([0-9A-F]{8}))-([0-9A-F]{8})$/i);
+    const legacy = !full && /^RCP-[A-Z0-9]{8}$/i.test(rawReceiptNumber);
+
+    if (legacy) {
+      // Old link without a check code: it could be used to look up anyone's receipt
+      return res.status(410).send(`
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Receipt link out of date - ${gymName}</title>
+          <style>
+            body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: ${brand.colours.ink}; margin: 0; padding: 20px; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+            .card { background: white; border-radius: 16px; padding: 36px; text-align: center; max-width: 440px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); }
+            .status { background: #f59e0b; color: white; padding: 12px 24px; border-radius: 50px; font-weight: bold; margin: 16px 0; display: inline-block; }
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <h2>${gymUpper}</h2>
+            <div class="status">LINK OUT OF DATE</div>
+            <p>This receipt link is out of date. Please ask the gym to check the receipt or give you a new one.</p>
+          </div>
+        </body>
+        </html>
+      `);
+    }
+
+    const match = full;
     if (!match) {
       return res.status(400).send(`
         <!DOCTYPE html>
@@ -346,11 +408,21 @@ exports.verifyReceiptHtml = async (req, res) => {
       `);
     }
 
-    const cleanReceiptNumber = match[0].toUpperCase();
-    const receiptSuffix = match[1].toLowerCase();
+    const cleanReceiptNumber = match[1].toUpperCase();
+    const receiptSuffix = match[2].toLowerCase();
 
-    // Verify member exists directly in database query (one member instead of loading all)
-    const user = await findUserByReceiptSuffix(receiptSuffix, { lean: true });
+    // Per-payment number (RCP-1xxxxxxx) with its own check code first, else the old
+    // per-member number. A wrong check code looks exactly like an unknown receipt.
+    let user = null;
+    let payment = null;
+    if (isNewReceiptNo(cleanReceiptNumber) && codeMatchesReceiptNo(cleanReceiptNumber, match[3])) {
+      const byNo = await findByReceiptNo(cleanReceiptNumber);
+      if (byNo) { user = byNo.user; payment = byNo.entry; }
+    }
+    if (!user) {
+      const found = await findUserByReceiptSuffix(receiptSuffix, { lean: true });
+      user = found && codeMatches(found._id, match[3]) ? found : null;
+    }
 
     if (!user) {
       return res.status(404).send(`
@@ -377,9 +449,15 @@ exports.verifyReceiptHtml = async (req, res) => {
       `);
     }
 
-    const isPaid = user.paymentStatus === 'confirmed';
+    const isPaid = payment ? payment.paymentStatus === 'confirmed' : user.paymentStatus === 'confirmed';
     const memberName = (user.name || 'Member').replace(/[<>&"']/g, '');
-    const planName = (user.plan || 'Standard').replace(/[<>&"']/g, '');
+    const shownPlan = (payment && payment.plan) || user.plan;
+    const planName = (require('../utils/formatters').getPlanDisplayName(shownPlan) || shownPlan || 'Standard').replace(/[<>&"']/g, '');
+    // A per-payment receipt also shows that payment's amount and day
+    const paymentRows = payment
+      ? `<div class="info-row"><strong>Amount:</strong> Rs. ${Number(payment.amount || 0).toLocaleString('en-IN')}</div>
+            <div class="info-row"><strong>Paid on:</strong> ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }).format(paidOn(payment))}</div>`
+      : '';
 
     if (!isPaid) {
       return res.status(200).send(`
@@ -436,6 +514,7 @@ exports.verifyReceiptHtml = async (req, res) => {
             <div class="receipt-number">Receipt #: ${cleanReceiptNumber}</div>
             <div class="info-row"><strong>Member:</strong> ${memberName}</div>
             <div class="info-row"><strong>Plan:</strong> ${planName}</div>
+            ${paymentRows}
             <div class="info-row"><strong>Status:</strong> ${user.subscriptionStatus === 'active' ? 'Active' : 'Confirmed'}</div>
           </div>
           <div class="footer">

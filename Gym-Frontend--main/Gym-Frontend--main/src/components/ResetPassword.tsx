@@ -2,46 +2,26 @@ import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { API_BASE_URL } from '../config/urls';
-import { Dumbbell, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
+import { initialsOf } from './website/siteData';
 import { apiFetch } from '../utils/apiFetch';
 import { useBrand } from '../hooks/useBrand';
+import { passwordError } from '../utils/validate';
 
-// NavBar component
-function NavBar() {
-  const brand = useBrand();
-  return (
-    <nav className="bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 p-4">
-      <div className="container mx-auto flex justify-between items-center">
-        <div className="flex items-center space-x-2">
-          <Dumbbell className="text-brand-400" size={24} />
-          <span className="text-slate-900 text-2xl font-[820] [font-stretch:78%] cursor-default">
-            {brand.name}
-          </span>
-        </div>
-      </div>
-    </nav>
-  );
-}
+const PASSWORD_HINT = 'At least 8 characters, with letters and numbers.';
 
-// Footer component
-function Footer() {
-  const brand = useBrand();
-  return (
-    <footer className="bg-slate-950 border-t border-slate-800/80 text-slate-700 py-8 mt-auto">
-      <div className="container mx-auto px-4">
-        <div className="grid grid-cols-1 gap-8 text-sm">
-          <div>
-            <h3 className="text-base font-bold text-slate-900 mb-3">Contact Us</h3>
-            {brand.email && <p className="text-slate-600">Email: {brand.email}</p>}
-            {brand.phone && <p className="text-slate-600">Phone: {brand.phone}</p>}
-          </div>
-        </div>
-      </div>
-    </footer>
-  );
-}
+const INPUT_CLASS =
+  'site-input !pr-14 disabled:opacity-60';
+
+const PRIMARY_BUTTON_CLASS =
+  'site-btn site-btn-primary w-full';
+
+// 44px tall so it is easy to tap on a phone
+const EYE_BUTTON_CLASS =
+  'absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50';
 
 const ResetPassword: React.FC = () => {
+  const brand = useBrand();
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
   const [password, setPassword] = useState('');
@@ -51,23 +31,22 @@ const ResetPassword: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ password?: string; confirm?: string }>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setError('');
 
-    if (!password || !confirmPassword) {
-      setError('Please fill in all fields');
-      return;
-    }
-
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError('Passwords do not match');
+    // Same rule as the server (utils/passwordRule.js)
+    const pwBad = passwordError(password);
+    const next = {
+      password: pwBad ? (password ? PASSWORD_HINT : 'Enter a new password.') : undefined,
+      confirm: !confirmPassword ? 'Type the new password again.' : !pwBad && password !== confirmPassword ? 'The two passwords don’t match.' : undefined,
+    };
+    setFieldErrors(next);
+    if (next.password || next.confirm) {
+      document.getElementById(next.password ? 'reset-password' : 'reset-confirm')?.focus();
       return;
     }
 
@@ -116,123 +95,128 @@ const ResetPassword: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-900 flex flex-col">
-      <NavBar />
-      <main className="flex-grow flex items-center justify-center px-4 py-24">
-        <div className="w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-10 mx-auto">
-          <h2 className="text-3xl font-black text-center mb-8 text-slate-900 tracking-tight">Reset Password</h2>
+    <div className="flex min-h-screen flex-col bg-[rgb(var(--paper))] text-slate-900">
+      <header className="flex items-center gap-2.5 border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
+        {brand.logoUrl
+          ? <img src={brand.logoUrl} alt="" width={36} height={36} className="h-9 w-9 rounded-[9px] object-contain" />
+          : <span aria-hidden="true" className="site-logo-mark">{initialsOf(brand.name)}</span>}
+        <p className="text-[17px] font-bold">{brand.name}</p>
+        <span className="chip chip-mute ml-auto">Staff</span>
+      </header>
+      <main className="flex flex-grow items-center justify-center px-4 py-12 sm:py-16">
+        <div className="site-card enter mx-auto w-full max-w-[420px] p-6 sm:p-8">
+          <h1 className="text-[24px] font-bold tracking-[-0.02em]">Reset password</h1>
+          <p className="mt-1.5 mb-6 text-[14.5px] leading-relaxed text-slate-600">Choose a new password for your staff account.</p>
           {error && (
-            <div className="mb-6 p-4 bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl text-sm font-medium">
+            <p role="alert" className="site-note site-note-bad mb-5">
               {error}
-            </div>
+            </p>
           )}
           {success ? (
-            <div className="space-y-6">
-              <div className="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 rounded-xl">
-                <p className="font-semibold">Password reset successful!</p>
-                <p className="mt-1 text-sm text-emerald-400/90">Redirecting to login page...</p>
+            <div className="space-y-5">
+              <div role="status" className="site-note site-note-ok">
+                <p className="font-semibold">Password reset.</p>
+                <p className="mt-1 text-sm">Taking you to the sign-in page…</p>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate('/admin/login')}
-                className="w-full px-6 py-3.5 text-base font-bold text-brand-contrast rounded-xl shadow-lg shadow-brand-500/20 transition-all duration-200 bg-brand-500 hover:bg-brand-hover"
-              >
-                Go to Login
+              <button type="button" onClick={() => navigate('/admin/login')} className={PRIMARY_BUTTON_CLASS}>
+                Go to sign in
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="space-y-2">
-                <label className="block text-sm font-semibold text-slate-700">New Password</label>
+            <form onSubmit={handleSubmit} noValidate className="space-y-5">
+              <div>
+                <label htmlFor="reset-password" className="site-label">New password</label>
                 <div className="relative">
                   <input
+                    id="reset-password"
                     type={showPassword ? 'text' : 'password'}
                     required
-                    className="input-dark mt-1 block w-full px-4 py-3 pr-12"
+                    autoComplete="new-password"
+                    className={INPUT_CLASS}
                     value={password}
+                    aria-invalid={fieldErrors.password ? true : undefined}
+                    aria-describedby="reset-password-hint"
                     onChange={(e) => {
                       setError('');
+                      setFieldErrors((f) => ({ ...f, password: undefined }));
                       setPassword(e.target.value);
                     }}
                     disabled={isLoading}
                     placeholder="Enter new password"
                     minLength={8}
+                    maxLength={128}
                   />
                   <button
                     type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-600 hover:text-slate-900 focus:outline-none"
+                    className={EYE_BUTTON_CLASS}
                     disabled={isLoading}
                   >
-                    {showPassword ? (
-                      <EyeOff size={20} className="cursor-pointer" />
-                    ) : (
-                      <Eye size={20} className="cursor-pointer" />
-                    )}
+                    {showPassword ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
                   </button>
                 </div>
-                <p className="text-xs text-slate-600">Password must be at least 8 characters long</p>
+                <p id="reset-password-hint" className={`mt-1 text-[13px] ${fieldErrors.password ? 'text-oxblood' : 'text-slate-600'}`}>
+                  {fieldErrors.password || PASSWORD_HINT}
+                </p>
               </div>
-              <div className="space-y-2">
-                <label className="block text-sm font-semibold text-slate-700">Confirm Password</label>
+              <div>
+                <label htmlFor="reset-confirm" className="site-label">Confirm password</label>
                 <div className="relative">
                   <input
+                    id="reset-confirm"
                     type={showConfirmPassword ? 'text' : 'password'}
                     required
-                    className="input-dark mt-1 block w-full px-4 py-3 pr-12"
+                    autoComplete="new-password"
+                    className={INPUT_CLASS}
                     value={confirmPassword}
+                    aria-invalid={fieldErrors.confirm ? true : undefined}
+                    aria-describedby={fieldErrors.confirm ? 'reset-confirm-err' : undefined}
                     onChange={(e) => {
                       setError('');
+                      setFieldErrors((f) => ({ ...f, confirm: undefined }));
                       setConfirmPassword(e.target.value);
                     }}
                     disabled={isLoading}
-                    placeholder="Confirm new password"
+                    placeholder="Type it again"
                     minLength={8}
+                    maxLength={128}
                   />
                   <button
                     type="button"
+                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showConfirmPassword}
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-600 hover:text-slate-900 focus:outline-none"
+                    className={EYE_BUTTON_CLASS}
                     disabled={isLoading}
                   >
-                    {showConfirmPassword ? (
-                      <EyeOff size={20} className="cursor-pointer" />
-                    ) : (
-                      <Eye size={20} className="cursor-pointer" />
-                    )}
+                    {showConfirmPassword ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
                   </button>
                 </div>
+                {fieldErrors.confirm && <p id="reset-confirm-err" className="mt-1 text-[13px] text-oxblood">{fieldErrors.confirm}</p>}
               </div>
-              <button
-                type="submit"
-                disabled={isLoading}
-                className={`w-full px-6 py-3.5 text-base font-bold text-brand-contrast rounded-xl transition-all duration-200 shadow-lg shadow-brand-500/20 ${isLoading
-                  ? 'opacity-50 cursor-not-allowed bg-brand-500'
-                  : 'bg-brand-500 hover:bg-brand-hover'
-                }`}
-              >
+              <button type="submit" disabled={isLoading} className={PRIMARY_BUTTON_CLASS}>
                 {isLoading ? (
-                  <span className="flex items-center justify-center">
-                    <Loader2 className="animate-spin -ml-1 mr-2 h-4 w-4 text-brand-contrast" />
-                    Resetting...
-                  </span>
-                ) : 'Reset Password'}
+                  <><span className="btn-spinner" aria-hidden="true" />Resetting…</>
+                ) : 'Reset password'}
               </button>
-              <div className="text-center mt-4">
-                <button
-                  type="button"
-                  onClick={() => navigate('/admin/login')}
-                  className="text-sm text-slate-600 hover:text-slate-900 font-medium hover:underline focus:outline-none"
-                  disabled={isLoading}
-                >
-                  Back to Login
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/admin/login')}
+                className="block min-h-[44px] w-full text-center text-[13px] font-semibold text-slate-700 underline decoration-1 underline-offset-4 transition-colors hover:text-slate-900"
+                disabled={isLoading}
+              >
+                Back to sign in
+              </button>
             </form>
           )}
         </div>
       </main>
-      <Footer />
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-6 py-5 text-xs text-slate-600 sm:px-10">
+        <span>© {new Date().getFullYear()} {brand.name}</span>
+        {(brand.phone || brand.email) && <span className="truncate tabular-nums">{brand.phone ? `+91 ${brand.phone}` : brand.email}</span>}
+      </footer>
     </div>
   );
 };

@@ -1,11 +1,11 @@
 import React, { useEffect, useId, useState } from 'react';
-import { SnapFigure } from '../kit/Kit';
+import { FadeImg, TweenNumber } from './parts';
 
 /**
- * The member's pass (DESIGN.md, Studio): a card the desk can read from across the counter.
- * The top panel is the gym's colour while the membership runs and a soft grey once it has ended
- * or is paused; the days left are its one large figure. The seconds tick and a slow light moves
- * across the coloured panel, so a screenshot cannot pass for the live pass.
+ * The member's pass (DESIGN.md "Member app"): a card on the gym's own photo (a calm dark block
+ * when the gym has none) with the plan, the days left as the one big figure, how much of the
+ * plan is left, the end date and what renewing costs. The seconds tick, so a screenshot cannot
+ * pass for the live pass. Paused or ended passes turn grey and say so in words.
  */
 interface Props {
   name: string;
@@ -13,22 +13,29 @@ interface Props {
   memberId: string;
   daysLeft: number;
   endDate: string;
+  startDate?: string;
   state: 'active' | 'expiring' | 'expired';
   frozenAt?: string | null;
   isFrozen?: boolean;
+  gymName?: string;
+  /** The gym's own photo (Gallery → Home); none = neutral block */
+  photoUrl?: string | null;
+  /** What renewing the current plan costs, when known */
+  renewPrice?: number | null;
 }
 
 const longDate = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 const clockNow = () =>
   new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
 const daysWord = (n: number) => (n === 1 ? 'day' : 'days');
+const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
 const STATE_WORD = { active: 'Active', expiring: 'Ending soon', expired: 'Not active', paused: 'On hold' } as const;
 
-const LivePass: React.FC<Props> = ({ name, planLabel, memberId, daysLeft, endDate, state, isFrozen, frozenAt }) => {
+const LivePass: React.FC<Props> = ({ name, planLabel, memberId, daysLeft, endDate, startDate, state, isFrozen, frozenAt, gymName, photoUrl, renewPrice }) => {
   const nameId = useId();
   const [clock, setClock] = useState(clockNow);
 
@@ -40,53 +47,63 @@ const LivePass: React.FC<Props> = ({ name, planLabel, memberId, daysLeft, endDat
   const expired = state === 'expired';
   const serial = memberId.slice(-6).toUpperCase();
   const look = isFrozen ? 'paused' : state;
-  const dyed = look === 'active' || look === 'expiring';
+  const live = look === 'active' || look === 'expiring';
+
+  // How much of this plan is left (the bar), from its own start and end
+  const totalDays = startDate ? Math.max(1, Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 864e5)) : null;
+  const leftPct = totalDays && live ? Math.max(3, Math.min(100, Math.round((Math.max(0, daysLeft) / totalDays) * 100))) : 0;
 
   return (
-    <article aria-labelledby={nameId} className="overflow-hidden rounded-[22px] border border-[rgb(var(--surface-200))] bg-white shadow-[var(--sh-lg)]">
-      <div className={`relative isolate overflow-hidden px-5 pb-6 pt-5 ${dyed ? 'bg-brand-500 text-brand-contrast' : 'bg-[rgb(var(--surface-100))] text-slate-900'}`}>
-        {dyed && <span aria-hidden="true" className="pass-sheen" />}
-        <div className="flex items-center justify-between gap-3 text-[13px] font-semibold">
-          <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 ${dyed ? 'bg-brand-contrast/15' : 'bg-white text-slate-700'} ${look === 'expiring' ? '!bg-amber-50 !text-amber-700' : ''}`}>
-            <i aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${look === 'expiring' ? 'bg-amber-600' : dyed ? 'bg-current' : 'bg-slate-400'}`} />
-            {STATE_WORD[look]}
-          </span>
-          <span className={`tabular-nums ${dyed ? 'opacity-80' : 'text-slate-500'}`}><span className="sr-only">Membership number </span>No. {serial}</span>
-        </div>
-        <h1 id={nameId} className="mt-9 text-[24px] font-semibold leading-tight tracking-[-.01em]">
-          {name}
-          <span className={`mt-1 block text-[14px] font-medium tracking-normal ${dyed ? 'opacity-80' : 'text-slate-600'}`}>{planLabel}</span>
-        </h1>
-      </div>
-      <div className="px-5 pb-5 pt-6">
-        <div className="flex items-baseline gap-3">
-          {isFrozen ? (
-            <>
-              <strong className="font-numeral text-[56px] leading-[.9] text-slate-900">Paused</strong>
-              {frozenAt && <em className="text-[16px] not-italic font-medium text-slate-600">since {shortDate(frozenAt)}</em>}
-            </>
-          ) : expired ? (
-            <>
-              <span className="sr-only">{daysLeft === 0 ? 'Ended today' : `Ended ${Math.abs(daysLeft)} ${daysWord(Math.abs(daysLeft))} ago`}</span>
-              <strong aria-hidden="true" className="font-numeral text-[56px] leading-[.9] text-slate-900">Ended</strong>
-              <em aria-hidden="true" className="text-[16px] not-italic font-medium text-slate-600">
-                {daysLeft === 0 ? 'today' : `${Math.abs(daysLeft)} ${daysWord(Math.abs(daysLeft))} ago`}
-              </em>
-            </>
-          ) : (
-            <>
-              <strong className="font-numeral text-[112px] leading-[.78] text-slate-900"><SnapFigure value={daysLeft} /></strong>
-              <em className={`text-[18px] not-italic font-semibold ${state === 'expiring' ? 'text-amber-700' : 'text-slate-600'}`}>{daysWord(daysLeft)} left</em>
-            </>
-          )}
-        </div>
+    <article aria-labelledby={nameId} className={`m-pass photo-scrim side ${live ? '' : 'is-muted'}`}>
+      {photoUrl && <FadeImg src={photoUrl} alt="" decoding="async" />}
 
-        <p className="mt-6 flex justify-between gap-3 border-t border-[rgb(var(--surface-200))] pt-3.5 text-[14px]">
-          <span className="text-slate-500">{expired ? 'Ended on' : isFrozen ? 'Was valid until' : 'Valid until'}</span>
-          <b className="font-semibold text-slate-900">{longDate(endDate)}</b>
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0 truncate pt-0.5 text-[12.5px] font-medium text-white/85">
+          {gymName ? `${gymName} · ` : ''}{planLabel}
         </p>
-        <p className="mt-2.5 flex items-center gap-2 text-[13px] font-medium tabular-nums text-slate-500">
-          <i aria-hidden="true" className={`h-2 w-2 rounded-full ${expired || isFrozen ? 'bg-slate-300' : 'bg-emerald-600 motion-safe:animate-pulse'}`} />
+        <span className={`m-pass-chip ${look === 'expiring' ? 'is-warn' : look === 'expired' ? 'is-bad' : ''}`}>{STATE_WORD[look]}</span>
+      </div>
+
+      <div className="mt-4 flex items-baseline gap-2">
+        {isFrozen ? (
+          <>
+            <strong className="font-numeral text-[40px] leading-none">Paused</strong>
+            {frozenAt && <span className="text-[15px] font-medium text-white/80">since {shortDate(frozenAt)}</span>}
+          </>
+        ) : expired ? (
+          <>
+            <span className="sr-only">{daysLeft === 0 ? 'Ended today' : `Ended ${Math.abs(daysLeft)} ${daysWord(Math.abs(daysLeft))} ago`}</span>
+            <strong aria-hidden="true" className="font-numeral text-[40px] leading-none">Ended</strong>
+            <span aria-hidden="true" className="text-[15px] font-medium text-white/80">
+              {daysLeft === 0 ? 'today' : `${Math.abs(daysLeft)} ${daysWord(Math.abs(daysLeft))} ago`}
+            </span>
+          </>
+        ) : (
+          <>
+            <strong className="font-numeral text-[48px] leading-none"><TweenNumber value={daysLeft} /></strong>
+            <span className="text-[15px] font-medium text-white/85">{daysWord(daysLeft)} left</span>
+          </>
+        )}
+      </div>
+
+      {live && totalDays && (
+        <div className={`m-pass-bar mt-3 ${look === 'expiring' ? 'is-warn' : ''}`} role="img" aria-label={`${Math.max(0, daysLeft)} of ${totalDays} days left`}>
+          <i style={{ width: `${leftPct}%` }} />
+        </div>
+      )}
+
+      <p className="mt-2 text-[12.5px] text-white/85">
+        {expired ? 'Ended on' : isFrozen ? 'Was valid until' : 'Valid until'} <b className="font-semibold text-white">{longDate(endDate)}</b>
+        {renewPrice ? <> · renews at {inr(renewPrice)}</> : null}
+      </p>
+
+      <div className="mt-auto flex items-end justify-between gap-3 border-t border-white/15 pt-3">
+        <div className="min-w-0">
+          <h2 id={nameId} className="truncate text-[15px] font-semibold leading-tight text-white">{name}</h2>
+          <p className="text-[12px] tabular-nums text-white/70"><span className="sr-only">Membership number </span>No. {serial}</p>
+        </div>
+        <p className="flex shrink-0 items-center gap-2 text-[12px] font-medium tabular-nums text-white/80">
+          <i aria-hidden="true" className={live ? 'live-dot' : 'inline-block h-2 w-2 rounded-full bg-white/40'} />
           Live pass · <time>{clock}</time>
         </p>
       </div>

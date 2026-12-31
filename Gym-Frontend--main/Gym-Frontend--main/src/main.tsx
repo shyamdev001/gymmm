@@ -2,10 +2,13 @@ import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App.tsx';
-import '@fontsource-variable/anybody/wdth.css';
-import '@fontsource-variable/instrument-sans/wght.css';
+import '@fontsource-variable/inter/opsz.css';
 import './index.css';
 import './styles/studio.css';
+import './styles/website.css';
+import './styles/member.css';
+import './styles/staff.css';
+import './styles/desk.css';
 import { Toaster } from 'react-hot-toast';
 // Install overlays are only needed after an install tap: keep them out of the main bundle
 const InstallProgressOverlay = lazy(() => import('./components/InstallProgressOverlay'));

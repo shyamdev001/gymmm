@@ -7,54 +7,13 @@
        at build time from its env (scripts/brandHtml.ts, src/config/deployBrand.ts). -->
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <link rel="manifest" href="/manifest.json" />
-  <script>
-    // Pick the right installable app (Public / Admin / Member) before the browser reads the manifest
-    (function () {
-      var p = location.pathname, l = document.querySelector('link[rel="manifest"]');
-      if (p.indexOf('/admin') === 0) { l.href = '/manifest-admin.json'; window.__appTitle = __GYM_ADMIN_TITLE_JS__;
-        window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__adminInstallPrompt = e; });
-      }
-      else if (p === '/member' || p.indexOf('/member/') === 0) { l.href = '/manifest-member.json'; window.__appTitle = __GYM_MEMBER_TITLE_JS__;
-        window.__memberTheme = true;
-        // Catch the install prompt even if it fires before React mounts
-        window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__memberInstallPrompt = e; });
-      }
-      // Staff app, member app and kiosk are printed on the dark ink paper
-      window.__inkApp = p.indexOf('/admin') === 0 || p === '/member' || p.indexOf('/member/') === 0 || p.indexOf('/check-in') === 0;
-    })();
-  </script>
-  <meta name="theme-color" content="#0b1114" />
-  <script>
-    (function () {
-      var meta = document.querySelector('meta[name="theme-color"]');
-      var primary = '#2f5b50';
-      try {
-        var cached = localStorage.getItem('gym_theme_vars_v1');
-        if (cached) {
-          var data = JSON.parse(cached);
-          if (data && data.vars) {
-            var rootStyle = document.documentElement.style;
-            for (var key in data.vars) {
-              if (Object.prototype.hasOwnProperty.call(data.vars, key)) {
-                rootStyle.setProperty(key, data.vars[key]);
-              }
-            }
-          }
-          if (data && data.primaryHex) primary = data.primaryHex;
-          if (data && data.pwaMode) document.documentElement.dataset.pwaMode = data.pwaMode;
-        }
-      } catch (e) {}
-      if (meta) meta.content = window.__inkApp ? '#0b1114' : primary;
-    })();
-  </script>
+  <meta name="theme-color" content="#f6f7f9" />
 
   <!-- Apple iOS PWA Meta Tags -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="__GYM_NAME__" />
-  <script>if (window.__appTitle) document.querySelector('meta[name="apple-mobile-web-app-title"]').content = window.__appTitle;</script>
   <meta name="format-detection" content="telephone=no" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
 
@@ -63,6 +22,10 @@
   <meta name="description" content="__GYM_DESCRIPTION__" />
   <meta name="author" content="__GYM_NAME__" />
   <meta name="application-name" content="__GYM_NAME__" />
+  <!-- Picks the installable app before the browser reads the manifest, and applies the cached
+       theme (public/boot/head.js: a file, so the security policy can forbid inline scripts) -->
+  <link rel="manifest" href="/manifest.json" />
+  <script src="/boot/head.js"></script>
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <link rel="canonical" href="__SITE_HOME__" />
 
@@ -86,14 +49,7 @@
 
   <!-- BRAND_HEAD -->
 
-  <!-- Fonts: Preconnect to font domains -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Non-blocking font load using standard media-switch pattern (avoids CORS/preload mismatch warnings) -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;700;800;900&display=swap" media="print" onload="this.media='all'">
-  <noscript>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;700;800;900&display=swap">
-  </noscript>
+  <!-- No web-font links: the app bundles its own fonts (@fontsource in src/main.tsx) -->
   <!-- Member photos (each gym's own Cloudinary account) -->
   <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
   <link rel="dns-prefetch" href="https://res.cloudinary.com">
@@ -106,14 +62,15 @@
       This paints instantly before React JS downloads or boots, and is the LCP element.
     -->
     <div
-      style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background-color: #f8fafc; font-family: 'Inter', system-ui, sans-serif;">
-      <h1 style="font-size: 3rem; font-weight: 700; color: #0f172a; margin: 0; letter-spacing: -0.03em; text-align: center; padding: 0 1rem;">
+      style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background-color: #f6f7f9; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;">
+      <h1 style="font-size: 1.75rem; font-weight: 700; color: #16181d; margin: 0; letter-spacing: -0.02em; text-align: center; padding: 0 1rem;">
         __GYM_NAME__
       </h1>
       <div
-        style="margin-top: 2rem; width: 32px; height: 32px; border: 3px solid #e2e8f0; border-top-color: var(--brand-hex, #2f5b50); border-radius: 50%; animation: spin 1s linear infinite;">
+        style="margin-top: 1.25rem; width: 120px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--brand-hex, #2f5b50) 0 40%, #e6e8ec 40% 100%); background-size: 250% 100%; animation: bootbar 1.2s ease-in-out infinite;">
       </div>
       <style>
+        @keyframes bootbar { from { background-position: 100% 0; } to { background-position: -60% 0; } }
         @keyframes spin {
           to {
             transform: rotate(360deg);
@@ -124,32 +81,9 @@
         }
       </style>
     </div>
-    <script>
-      // Dark pages get a dark skeleton so there is no white flash: the ink paper for the staff app,
-      // member app and kiosk; the gym's dark tone for the home page
-      (function () {
-        var p = location.pathname;
-        var s = document.getElementById('root').firstElementChild;
-        var h = s.querySelector('h1'), ring = s.querySelector('div');
-        if (window.__inkApp) {
-          s.style.backgroundColor = '#0b1114';
-          h.style.color = '#edf0ea';
-          h.style.fontWeight = '600';
-          ring.style.borderColor = '#303a3e';
-          ring.style.borderTopColor = '#cbb27a';
-        } else if (p === '/') {
-          var rs = getComputedStyle(document.documentElement);
-          s.style.backgroundColor = rs.getPropertyValue('--surface-dark-hex').trim() || '#020617';
-          h.style.color = '#ffffff';
-          ring.style.borderColor = '#1e293b';
-          ring.style.borderTopColor = rs.getPropertyValue('--brand-hex').trim() || '#2f5b50';
-        } else {
-          return;
-        }
-        document.documentElement.style.backgroundColor = s.style.backgroundColor;
-      })();
-    </script>
   </div>
+  <!-- Dark skeleton for the dark apps (public/boot/skeleton.js) -->
+  <script src="/boot/skeleton.js"></script>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Loader2, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { FEATURES, readFeatures, type FeatureKey } from '../../config/features';
 import { uiConfirm } from '../../store/useDialogStore';
 
@@ -41,13 +41,8 @@ const Switch: React.FC<{
     onClick={() => { if (!disabled) onFlip(); }}
     className="group flex min-h-11 shrink-0 items-center gap-2.5 aria-disabled:cursor-wait aria-disabled:opacity-60"
   >
-    <span className="w-6 text-right text-[12.5px] text-slate-500" aria-hidden="true">{on ? 'On' : 'Off'}</span>
-    <span
-      aria-hidden="true"
-      className={`flex h-6 w-11 shrink-0 items-center rounded-[3px] border p-[3px] transition-colors duration-150 ${on ? 'justify-end border-brand-press bg-brand-500' : 'justify-start border-slate-300 bg-surface-100'}`}
-    >
-      <span className={`block h-4 w-4 rounded-[2px] ${on ? 'bg-brand-contrast' : 'bg-slate-400'}`} />
-    </span>
+    <span className="w-6 text-right text-[12.5px] font-medium text-slate-500" aria-hidden="true">{on ? 'On' : 'Off'}</span>
+    <span aria-hidden="true" className={`desk-switch ${on ? 'is-on' : ''}`} />
   </button>
 );
 
@@ -101,7 +96,7 @@ const GymLocation: React.FC<{ geofence?: Geofence; onSave: Props['onSave']; isSa
   };
 
   return (
-    <div className="mt-3 border-l-2 border-foil/50 pl-4">
+    <div className="mt-3 rounded-[12px] border border-slate-200 bg-slate-50/60 p-4">
       <div className="flex min-h-[60px] items-center justify-between gap-4 py-1">
         <div className="min-w-0">
           <p id={`${uid}-only`} className="text-[14.5px] text-slate-900">Fingerprint check-in only at the gym</p>
@@ -125,7 +120,7 @@ const GymLocation: React.FC<{ geofence?: Geofence; onSave: Props['onSave']; isSa
             value={distance}
             disabled={busy}
             onChange={(e) => onSave({ geofence: { radiusMeters: Number(e.target.value) } })}
-            className="min-h-11 rounded-[3px] border border-slate-300 bg-white px-3 text-[14px] text-slate-900"
+            className="input-field !min-h-10 h-10 w-auto px-3 text-[14px]"
           >
             {(DISTANCES.includes(distance) ? DISTANCES : [...DISTANCES, distance].sort((a, b) => a - b)).map((d) => (
               <option key={d} value={d}>{d} m</option>
@@ -139,11 +134,11 @@ const GymLocation: React.FC<{ geofence?: Geofence; onSave: Props['onSave']; isSa
 
       <button type="button" onClick={saveSpot} aria-disabled={busy}
         className="btn-outline mb-2 inline-flex min-h-11 items-center gap-2 px-4 aria-disabled:opacity-60">
-        {locating ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <MapPin size={16} strokeWidth={1.6} aria-hidden="true" />}
+        {locating ? <span className="btn-spinner" aria-hidden="true" /> : <MapPin size={16} strokeWidth={1.6} aria-hidden="true" />}
         {hasSpot ? 'Save this spot again' : 'Save this spot as the gym'}
       </button>
       <p role="status" className="text-[13px] text-slate-500">{locating ? 'Finding where you are…' : ''}</p>
-      {error && <p role="alert" className="mb-2 border-l-2 border-oxblood pl-3 text-[13.5px] text-slate-800">{error}</p>}
+      {error && <p role="alert" className="mb-2 desk-note is-bad text-[13.5px] text-slate-800">{error}</p>}
     </div>
   );
 };
@@ -154,24 +149,24 @@ const FeaturesSection: React.FC<Props> = ({ features, geofence, onSave, isSaving
   const on = readFeatures({ features });
 
   return (
-    <section className="panel-card" aria-labelledby={`${uid}-h`}>
-      <div className="border-b border-foil/50 px-5 pb-3 pt-5 sm:px-8">
-        <h2 id={`${uid}-h`} tabIndex={-1} className="text-[19px] font-semibold text-slate-900 outline-none">Features</h2>
+    <section className="desk-card" aria-labelledby={`${uid}-h`}>
+      <div className="border-b border-slate-200 px-5 pb-3.5 pt-4 sm:px-6">
+        <h2 id={`${uid}-h`} tabIndex={-1} className="text-[16px] font-semibold text-slate-900 outline-none">Features</h2>
         <p className="mt-0.5 max-w-[70ch] text-[13.5px] text-slate-500">
           Turn off what your gym doesn’t offer. It disappears from your website, the member app and the desk. Nothing already recorded is deleted, and turning it back on brings it all back.
         </p>
       </div>
 
-      <div className="px-5 pb-5 sm:px-8">
+      <div className="px-5 pb-5 sm:px-6">
         {GROUPS.map((group) => (
           <div key={group} role="group" aria-labelledby={`${uid}-${group}`} className="pt-5">
-            <h3 id={`${uid}-${group}`} className="text-[14px] font-semibold text-slate-700">{group}</h3>
-            <ul className="mt-1 divide-y divide-slate-200 border-y border-slate-200">
+            <h3 id={`${uid}-${group}`} className="text-[13px] font-semibold text-slate-500">{group}</h3>
+            <ul className="mt-2 divide-y divide-slate-100 overflow-hidden rounded-[12px] border border-slate-200">
               {FEATURES.filter((f) => f.group === group).map((f) => (
-                <li key={f.key} className="py-2.5">
+                <li key={f.key} className="px-4 py-2.5">
                   <div className="flex min-h-[40px] items-center justify-between gap-4">
                     <div className="min-w-0">
-                      <p id={`${uid}-${f.key}`} className="text-[14.5px] text-slate-900">{f.label}</p>
+                      <p id={`${uid}-${f.key}`} className="text-[14.5px] font-medium text-slate-900">{f.label}</p>
                       <p id={`${uid}-${f.key}-hint`} className="text-[13px] text-slate-500">{f.hint}</p>
                     </div>
                     <Switch on={on[f.key]} labelledBy={`${uid}-${f.key}`} describedBy={`${uid}-${f.key}-hint`} disabled={isSaving}

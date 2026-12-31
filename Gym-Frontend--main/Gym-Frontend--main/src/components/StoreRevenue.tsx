@@ -110,11 +110,11 @@ const StoreRevenue: React.FC = () => {
 
   const pending = <span className="text-[15px] font-normal text-slate-500">Working it out…</span>;
   const money = (n: number) => (known ? rupees(n) : failed ? '—' : pending);
-  const select = 'input-field min-h-11 w-auto py-0 pr-8';
-  const h2 = 'text-[19px] font-semibold text-slate-900';
+  const select = 'input-field min-h-10 w-auto py-0 pl-3 pr-8 text-[14px]';
+  const h2 = 'text-[15px] font-semibold text-slate-900';
 
   return (
-    <div className="animate-fadeIn space-y-8 pb-16">
+    <div className="enter space-y-5 pb-16">
       <AdminPageHeader
         title="Store sales"
         subtitle="What the store took in each month, and how it was paid."
@@ -134,19 +134,21 @@ const StoreRevenue: React.FC = () => {
 
       <section aria-labelledby={`${uid}-sum`} className="space-y-3">
         <h2 id={`${uid}-sum`} className={h2}>{period}</h2>
-        <dl className="grid grid-cols-1 border-y border-foil/50 sm:grid-cols-3 sm:divide-x sm:divide-slate-200">
-          <div className="py-4 sm:pr-6">
-            <dt className="text-[13.5px] text-slate-500">Took in</dt>
-            <dd className="mt-1 font-mono text-[26px] text-slate-900">{money(total)}</dd>
-            {known && <dd className="text-[13px] text-slate-500">{periodSales.length} {periodSales.length === 1 ? 'sale' : 'sales'}</dd>}
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="desk-card desk-kpi">
+            <dt className="k">Took in</dt>
+            <dd className="v">{money(total)}</dd>
+            {known && <dd className="s">{periodSales.length} {periodSales.length === 1 ? 'sale' : 'sales'}</dd>}
           </div>
-          <div className="border-t border-slate-200 py-4 sm:border-t-0 sm:px-6">
-            <dt className="text-[13.5px] text-slate-500">In cash</dt>
-            <dd className="mt-1 font-mono text-[26px] text-slate-900">{money(cash)}</dd>
+          <div className="desk-card desk-kpi">
+            <dt className="k">In cash</dt>
+            <dd className="v">{money(cash)}</dd>
+            {known && total > 0 && <dd className="s">{Math.round((cash / total) * 100)}% of the month</dd>}
           </div>
-          <div className="border-t border-slate-200 py-4 sm:border-t-0 sm:pl-6">
-            <dt className="text-[13.5px] text-slate-500">Online</dt>
-            <dd className="mt-1 font-mono text-[26px] text-slate-900">{money(online)}</dd>
+          <div className="desk-card desk-kpi">
+            <dt className="k">Online</dt>
+            <dd className="v">{money(online)}</dd>
+            {known && total > 0 && <dd className="s">{Math.round((online / total) * 100)}% of the month</dd>}
           </div>
         </dl>
         <p role="status" className="sr-only">
@@ -155,91 +157,103 @@ const StoreRevenue: React.FC = () => {
       </section>
 
       {failed ? (
-        <div role="alert" className="space-y-3 border-l-2 border-oxblood pl-4">
-          <p className="text-[14px] text-slate-800">Couldn’t load store sales. Check your connection, then try again.</p>
-          <button type="button" onClick={retry} className="btn-outline min-h-11 px-4">Try again</button>
+        <div role="alert" className="desk-card empty">
+          <p className="text-[14px] font-semibold text-slate-900">Couldn’t load store sales. Check your connection, then try again.</p>
+          <button type="button" onClick={retry} className="btn-outline press mt-3 min-h-11 px-4">Try again</button>
         </div>
       ) : !known ? (
-        <div className="space-y-2" aria-hidden="true">
+        <div className="desk-card space-y-2 p-4" aria-hidden="true">
           {[0, 1, 2].map((i) => <div key={i} className="skeleton h-14 w-full" />)}
         </div>
       ) : periodSales.length === 0 ? (
-        <p className="text-[14px] text-slate-700">No store payments came in during {period}.</p>
+        <div className="desk-card empty">
+          <p className="text-[15px] font-semibold text-slate-900">No store payments came in during {period}.</p>
+          <p className="mx-auto mt-1 max-w-sm text-[13px] text-slate-500">Pick another month above, or record a sale on the Store page.</p>
+        </div>
       ) : (
         <>
           {detailsFailed ? (
-            <div role="alert" className="space-y-3 border-l-2 border-oxblood pl-4">
+            <div role="alert" className="space-y-3 desk-note is-bad">
               <p className="text-[14px] text-slate-800">Couldn’t load the product list, so sales by category and best sellers aren’t shown.</p>
               <button type="button" onClick={retry} className="btn-outline min-h-11 px-4">Try again</button>
             </div>
           ) : !detailsKnown ? (
-            <div className="skeleton h-32 w-full" aria-hidden="true" />
+            <div className="desk-card p-4" aria-hidden="true"><div className="skeleton h-32 w-full" /></div>
           ) : (
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
-            <section aria-labelledby={`${uid}-cat`} className="space-y-3">
-              <h2 id={`${uid}-cat`} className={h2}>By category</h2>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <section aria-labelledby={`${uid}-cat`} className="desk-card space-y-4 p-5">
+              <div>
+                <h2 id={`${uid}-cat`} className={h2}>By category</h2>
+                <p className="mt-0.5 text-[13px] text-slate-500">Share of what the store took in.</p>
+              </div>
               {total > 0 ? (
                 <dl className="space-y-2">
                   {byCategory.map((c) => (
                     <div key={c.id} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_6rem] items-center gap-3 text-[14px]">
                       <dt className="truncate text-slate-700">{c.name}</dt>
-                      <dd aria-hidden="true" className="h-1.5 bg-slate-200">
-                        <div className="h-full bg-foil" style={{ width: `${Math.round((c.revenue / total) * 100)}%` }} />
+                      <dd aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100">
+                        <div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.round((c.revenue / total) * 100)}%` }} />
                       </dd>
-                      <dd className="text-right font-mono text-slate-900">{rupees(c.revenue)}</dd>
+                      <dd className="text-right font-numeral font-semibold tabular-nums text-slate-900">{rupees(c.revenue)}</dd>
                     </div>
                   ))}
                 </dl>
               ) : <p className="text-[14px] text-slate-500">Nothing sold in {period}.</p>}
             </section>
 
-            <section aria-labelledby={`${uid}-best`} className="space-y-3">
-              <h2 id={`${uid}-best`} className={h2}>Best sellers</h2>
+            <section aria-labelledby={`${uid}-best`} className="desk-card overflow-hidden">
+              <div className="desk-card-head">
+                <h2 id={`${uid}-best`} className={h2}>Best sellers</h2>
+                <p>By money taken in {period}.</p>
+              </div>
               {best.length > 0 ? (
-                <ol className="divide-y divide-slate-200 border-y border-slate-200">
+                <ol className="divide-y divide-slate-100">
                   {best.map((p) => (
-                    <li key={p.id} className="flex items-baseline justify-between gap-4 py-2.5">
+                    <li key={p.id} className="flex items-center justify-between gap-4 px-5 py-3">
                       <div className="min-w-0">
                         <p className="truncate text-[14.5px] font-semibold text-slate-900">{p.name}</p>
                         <p className="text-[13px] text-slate-500">{p.category} · {p.sold} sold</p>
                       </div>
-                      <span className="font-mono text-[15px] text-slate-900">{rupees(p.revenue)}</span>
+                      <span className="font-numeral text-[15px] font-semibold tabular-nums text-slate-900">{rupees(p.revenue)}</span>
                     </li>
                   ))}
                 </ol>
-              ) : <p className="text-[14px] text-slate-500">Nothing sold in {period}.</p>}
+              ) : <p className="px-5 py-6 text-[14px] text-slate-500">Nothing sold in {period}.</p>}
             </section>
           </div>
           )}
 
-          <section aria-labelledby={`${uid}-list`} className="space-y-3">
-            <h2 id={`${uid}-list`} className={h2}>Money received in {period}</h2>
+          <section aria-labelledby={`${uid}-list`} className="desk-card overflow-hidden">
+            <div className="desk-card-head">
+              <h2 id={`${uid}-list`} className={h2}>Money received in {period}</h2>
+              <p>Each payment, newest first. Part-payments count in the month they came in.</p>
+            </div>
             {periodSales.length === 0 ? (
-              <p className="text-[14px] text-slate-500">No payments came in during {period}.</p>
+              <p className="px-5 py-6 text-[14px] text-slate-500">No payments came in during {period}.</p>
             ) : (
               <>
-                <ul className="divide-y divide-slate-200 border-y border-slate-200">
+                <ul className="divide-y divide-slate-100">
                   {periodSales.slice(0, visible).map((s) => {
                     const days = s.receivedOn.map(shortDay).filter((v, i, a) => a.indexOf(v) === i).join(', ');
                     return (
-                      <li key={s._id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_auto]">
-                        <span className="hidden font-mono text-[13.5px] text-slate-500 sm:block">{days}</span>
+                      <li key={s._id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 px-5 py-3 transition-colors hover:bg-slate-50 sm:grid-cols-[4.5rem_minmax(0,1fr)_auto]">
+                        <span className="hidden text-[13.5px] tabular-nums text-slate-500 sm:block">{days}</span>
                         <div className="min-w-0">
                           <p className="truncate text-[14.5px] font-semibold text-slate-900">{s.member?.name || s.guestDetails?.name || 'Walk-in'}</p>
                           <p className="truncate text-[13px] text-slate-500">
-                            <span className="font-mono sm:hidden">{days} · </span>
+                            <span className="tabular-nums sm:hidden">{days} · </span>
                             {s.items.map((i) => `${i.productName || 'Item'}${i.quantity > 1 ? ` × ${i.quantity}` : ''}`).join(', ')} · {s.modes.join(' and ')}
                           </p>
                         </div>
-                        <span className="font-mono text-[15px] text-slate-900">{rupees(s.receivedInPeriod)}</span>
+                        <span className="font-numeral text-[15px] font-semibold tabular-nums text-slate-900">{rupees(s.receivedInPeriod)}</span>
                       </li>
                     );
                   })}
                 </ul>
                 {periodSales.length > visible && (
-                  <button type="button" onClick={() => setVisible((v) => v + 25)} className="btn-outline min-h-11 px-4">
+                  <div className="desk-modal-foot px-5 py-3"><button type="button" onClick={() => setVisible((v) => v + 25)} className="btn-outline press min-h-10 px-4">
                     Show more ({periodSales.length - visible} left)
-                  </button>
+                  </button></div>
                 )}
               </>
             )}

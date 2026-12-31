@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Download, Loader2, PauseCircle, PlayCircle, X, ZoomIn } from 'lucide-react';
+import { Download, Loader2, PauseCircle, PlayCircle, RefreshCw, X, ZoomIn } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
 import { toast } from 'react-hot-toast';
 import { User } from '../../types/user';
@@ -17,7 +17,15 @@ import {
   isSubscriptionExpiring,
   latestHistoryEntry,
 } from '../../utils/helpers';
-import StatusMark from '../pictogram/StatusMark';
+import { Avatar } from './AdminPageHeader';
+
+const CHIP_TONE = { ok: 'chip-ok', due: 'chip-warn', late: 'chip-bad', paused: 'chip-info', quiet: 'chip-mute' } as const;
+const StatusMark: React.FC<{ tone: keyof typeof CHIP_TONE; children: React.ReactNode }> = ({ tone, children }) => (
+  <span className={`chip ${CHIP_TONE[tone]}`}>{children}</span>
+);
+import { uiConfirm } from '../../store/useDialogStore';
+import { useCanDo } from '../../store/useAuthStore';
+import { STAFF_FREEZE_REASON } from '../../utils/freezeReason';
 
 interface UserViewModalProps {
   user: User | null;
@@ -25,10 +33,12 @@ interface UserViewModalProps {
   onRefresh?: () => void;
   /** Opens the full member page (all actions + history) */
   onOpenFullPage?: (user: User) => void;
+  /** Opens the renew form. Without it, "Renew" opens the full member page. */
+  onRenew?: (user: User) => void;
 }
 
 const TOOL =
-  'inline-flex min-h-10 items-center gap-1.5 rounded-[3px] px-2.5 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 disabled:opacity-40';
+  'inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold text-[rgb(var(--surface-600))] transition-colors hover:bg-[rgb(var(--surface-100))] hover:text-[rgb(var(--ink))] disabled:opacity-40';
 const RECENT_RENEWALS = 3;
 
 /** Keep Tab inside a container. */
@@ -47,9 +57,11 @@ const trapTab = (e: KeyboardEvent, box: HTMLElement | null) => {
  * Quick look at a member from any list: who they are, where they stand, how to reach them.
  * Everything else lives on the full member page.
  */
-const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh, onOpenFullPage }) => {
+const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh, onOpenFullPage, onRenew }) => {
   const features = useFeatures();
   const [isFreezing, setIsFreezing] = useState(false);
+  const canFreeze = useCanDo('freezeMember');
+  const canRenew = useCanDo('renewMember');
   const [isPhotoZoomed, setIsPhotoZoomed] = useState(false);
   const titleId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -118,6 +130,10 @@ const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh,
             : expiring ? <StatusMark tone="due">{daysLeft === 0 ? 'Ends today' : `Ends in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`}</StatusMark>
               : <StatusMark tone="ok">Current</StatusMark>;
   const alsoLapsed = isMember && expired && !user.isFrozen && (pendingRenewal || !isConfirmed);
+  // The server only pauses a paid membership that hasn't ended; an ended one is renewed instead
+  const showFreeze = isMember && canFreeze && (user.isFrozen || (isConfirmed && hasEndDate && !expired));
+  const renewTarget = onRenew ?? onOpenFullPage;
+  const showRenew = isMember && canRenew && !user.isFrozen && !pendingRenewal && (expired || !hasEndDate) && Boolean(renewTarget);
 
   // The amount actually stored on their latest payment, else the plan's list price
   const latestEntry = latestHistoryEntry(user.membershipHistory);
@@ -128,12 +144,22 @@ const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh,
   const moreRenewals = renewalsNewestFirst.length - recentRenewals.length;
 
   const handleToggleFreeze = async () => {
+    // Same question as the member page: one tap shouldn't pause a membership
+    const ok = await uiConfirm({
+      title: user.isFrozen ? 'Resume Membership' : 'Freeze Membership',
+      subtitle: user.name,
+      message: `Are you sure you want to ${user.isFrozen ? 'resume' : 'freeze'} ${user.name}'s membership?`,
+      confirmLabel: user.isFrozen ? 'Resume' : 'Freeze',
+      tone: user.isFrozen ? 'success' : 'brand',
+      icon: 'question',
+    });
+    if (!ok) return;
     try {
       setIsFreezing(true);
       const endpoint = user.isFrozen ? `/api/users/${user._id}/unfreeze` : `/api/users/${user._id}/freeze`;
       const res = await apiClient(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ reason: 'Admin paused via dashboard' })
+        body: JSON.stringify({ reason: STAFF_FREEZE_REASON })
       });
       const data = await res.json();
       if (res.ok) {
@@ -166,11 +192,11 @@ const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh,
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[6px] border border-slate-300 bg-white shadow-2xl animate-slideUp sm:max-h-[85dvh] sm:max-w-lg sm:rounded-[3px]"
+          className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-[rgb(var(--surface-200))] bg-[rgb(var(--paper-hi))] shadow-[var(--sh-2xl)] animate-slideUp sm:max-h-[85dvh] sm:max-w-lg sm:rounded-2xl"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Who */}
-          <div className="flex items-start gap-4 border-b border-foil/50 px-5 pb-4 pt-5">
+          <div className="flex items-start gap-4 border-b border-[rgb(var(--surface-200))] px-5 pb-4 pt-5">
             <button
               ref={photoButtonRef}
               type="button"
@@ -178,25 +204,20 @@ const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh,
               aria-label={`View ${user.name}'s photo`}
               className="group relative shrink-0 rounded-full"
             >
-              <img
-                src={photoUrl}
-                alt=""
-                className="h-16 w-16 rounded-full border border-foil/60 object-cover p-0.5"
-                onError={handleImageError}
-              />
-              <span className="absolute inset-0 flex items-center justify-center rounded-full bg-ink/40 text-slate-900 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true">
+              <Avatar name={user.name} photo={user.photo} size="lg" />
+              <span className="absolute inset-0 flex items-center justify-center rounded-full bg-ink/40 text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true">
                 <ZoomIn size={18} />
               </span>
             </button>
             <div className="min-w-0 flex-1">
-              <h2 id={titleId} className="break-words text-[20px] font-semibold leading-tight text-slate-900">{user.name}</h2>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13.5px]">
+              <h2 id={titleId} className="break-words text-[20px] font-semibold leading-tight text-[rgb(var(--ink))]">{user.name}</h2>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13.5px]">
                 {statusMark}
                 {alsoLapsed && <StatusMark tone="late">{lapsedText}</StatusMark>}
               </div>
               {isMember && (
-                <p className="mt-1 text-[13.5px] text-slate-600">
-                  {getPlanLabel(user.plan)} · <span className="font-mono text-slate-900">{displayAmount}</span>
+                <p className="mt-1 text-[13.5px] text-[rgb(var(--surface-600))]">
+                  {getPlanLabel(user.plan)} · <span className="st-num text-[rgb(var(--ink))]">{displayAmount}</span>
                 </p>
               )}
             </div>
@@ -207,74 +228,74 @@ const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh,
 
           <div className="flex-1 overflow-y-auto px-5 py-4">
             {user.isFrozen && (
-              <p className="mb-3 border-l-2 border-amber-500 pl-3 text-[13.5px] text-slate-700">
-                Frozen{user.frozenAt ? <> since <span className="font-mono">{formatDateDMY(user.frozenAt)}</span></> : ''}. Days don’t count down until it’s resumed.
+              <p className="st-note is-warn mb-3">
+                Frozen{user.frozenAt ? <> since <span className="st-num">{formatDateDMY(user.frozenAt)}</span></> : ''}. Days don’t count down until it’s resumed.
               </p>
             )}
 
-            <dl className="divide-y divide-slate-200 text-[14px]">
+            <dl className="divide-y divide-[rgb(var(--surface-100))] text-[14px]">
               <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-2.5">
-                <dt className="text-[13px] text-slate-500">Phone</dt>
+                <dt className="text-[13px] text-[rgb(var(--surface-500))]">Phone</dt>
                 <dd>
                   {user.phone
-                    ? <a href={`tel:${user.phone}`} className="-my-2 inline-flex min-h-10 items-center font-mono text-slate-900 underline decoration-slate-400 underline-offset-4 hover:decoration-foil">{user.phone}</a>
-                    : <span className="text-slate-500">Not given</span>}
+                    ? <a href={`tel:${user.phone}`} className="-my-2 inline-flex min-h-10 items-center st-num text-[rgb(var(--ink))] underline decoration-[rgb(var(--surface-300))] underline-offset-4 hover:decoration-brand-500">{user.phone}</a>
+                    : <span className="text-[rgb(var(--surface-500))]">Not given</span>}
                 </dd>
               </div>
               {user.email && (
                 <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-2.5">
-                  <dt className="text-[13px] text-slate-500">Email</dt>
-                  <dd className="break-all text-slate-700">{user.email}</dd>
+                  <dt className="text-[13px] text-[rgb(var(--surface-500))]">Email</dt>
+                  <dd className="break-all text-[rgb(var(--surface-700))]">{user.email}</dd>
                 </div>
               )}
               {isMember && (
                 <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-2.5">
-                  <dt className="text-[13px] text-slate-500">Membership</dt>
-                  <dd className="font-mono text-slate-900">{formatDateDMY(user.startDate)} – {formatDateDMY(user.endDate)}</dd>
+                  <dt className="text-[13px] text-[rgb(var(--surface-500))]">Membership</dt>
+                  <dd className="st-num text-[rgb(var(--ink))]">{formatDateDMY(user.startDate)} – {formatDateDMY(user.endDate)}</dd>
                 </div>
               )}
               {isMember && (
                 <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-2.5">
-                  <dt className="text-[13px] text-slate-500">Visits</dt>
-                  <dd className="text-slate-900">
+                  <dt className="text-[13px] text-[rgb(var(--surface-500))]">Visits</dt>
+                  <dd className="text-[rgb(var(--ink))]">
                     {attendanceStats
-                      ? <><span className="font-mono">{attendanceStats.monthDays}</span> this month <span className="text-slate-500">· <span className="font-mono">{attendanceStats.totalDays}</span> in all</span></>
-                      : <span className="text-slate-500">{attendanceFailed ? 'Couldn’t load' : '–'}</span>}
+                      ? <><span className="st-num">{attendanceStats.monthDays}</span> this month <span className="text-[rgb(var(--surface-500))]">· <span className="st-num">{attendanceStats.totalDays}</span> in all</span></>
+                      : <span className="text-[rgb(var(--surface-500))]">{attendanceFailed ? 'Couldn’t load' : '–'}</span>}
                   </dd>
                 </div>
               )}
               {isMember && features.checkinKiosk && (
                 <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-2.5">
-                  <dt className="text-[13px] text-slate-500">Kiosk PIN</dt>
-                  <dd className="text-slate-900">
-                    Last 4 of their phone, <span className="font-mono">{user.phone ? user.phone.slice(-4) : '—'}</span>
+                  <dt className="text-[13px] text-[rgb(var(--surface-500))]">Kiosk PIN</dt>
+                  <dd className="text-[rgb(var(--ink))]">
+                    Last 4 of their phone, <span className="st-num">{user.phone ? user.phone.slice(-4) : '—'}</span>
                   </dd>
                 </div>
               )}
               <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-2.5">
-                <dt className="text-[13px] text-slate-500">Address</dt>
-                <dd className="break-words text-slate-700">{user.address || '—'}</dd>
+                <dt className="text-[13px] text-[rgb(var(--surface-500))]">Address</dt>
+                <dd className="break-words text-[rgb(var(--surface-700))]">{user.address || '—'}</dd>
               </div>
             </dl>
 
             {isMember && recentRenewals.length > 0 && (
               <section aria-labelledby={`${titleId}-renewals`} className="mt-5">
-                <h3 id={`${titleId}-renewals`} className="border-b border-slate-300 pb-1.5 text-[13px] text-slate-500">
+                <h3 id={`${titleId}-renewals`} className="border-b border-[rgb(var(--surface-200))] pb-1.5 text-[13px] font-semibold text-[rgb(var(--ink))]">
                   Recent renewals
                 </h3>
-                <ol className="divide-y divide-slate-200">
+                <ol className="divide-y divide-[rgb(var(--surface-100))]">
                   {recentRenewals.map((r, i) => (
                     <li key={`${r.renewedAt || r.startDate}-${i}`} className="flex items-baseline justify-between gap-3 py-2 text-[13.5px]">
-                      <span className="min-w-0 text-slate-700">
+                      <span className="min-w-0 text-[rgb(var(--surface-700))]">
                         {getPlanLabel(r.plan)}{' '}
-                        <span className="font-mono text-[12.5px] text-slate-500">{formatDateDMY(r.startDate)} – {formatDateDMY(r.endDate)}</span>
+                        <span className="st-num text-[12.5px] text-[rgb(var(--surface-500))]">{formatDateDMY(r.startDate)} – {formatDateDMY(r.endDate)}</span>
                       </span>
-                      <span className="shrink-0 font-mono text-slate-900">₹{(r.newAmount || 0).toLocaleString('en-IN')}</span>
+                      <span className="shrink-0 st-num text-[rgb(var(--ink))]">₹{(r.newAmount || 0).toLocaleString('en-IN')}</span>
                     </li>
                   ))}
                 </ol>
                 {moreRenewals > 0 && (
-                  <p className="pt-1 text-[12.5px] text-slate-500">
+                  <p className="pt-1 text-[12.5px] text-[rgb(var(--surface-500))]">
                     {moreRenewals} older {moreRenewals === 1 ? 'renewal' : 'renewals'} on the full page.
                   </p>
                 )}
@@ -283,19 +304,24 @@ const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh,
           </div>
 
           {/* Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
-            {isMember ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[rgb(var(--surface-200))] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+            {showFreeze ? (
               <button type="button" onClick={handleToggleFreeze} disabled={isFreezing} className={`${TOOL} -ml-2.5`}>
                 {isFreezing ? <Loader2 size={15} className="animate-spin" aria-hidden="true" />
                   : user.isFrozen ? <PlayCircle size={15} aria-hidden="true" /> : <PauseCircle size={15} aria-hidden="true" />}
                 {user.isFrozen ? 'Resume membership' : 'Freeze membership'}
               </button>
             ) : <span />}
-            <div className="ml-auto flex items-center gap-2">
-              <button type="button" onClick={onClose} className="btn-outline min-h-11 px-4 py-2 text-[13px]">Close</button>
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              <button type="button" onClick={onClose} className="btn-outline st-btn-sm">Close</button>
               {onOpenFullPage && (
-                <button type="button" onClick={() => { onOpenFullPage(user); onClose(); }} className="btn-primary min-h-11 px-4 py-2 text-[13px]">
+                <button type="button" onClick={() => { onOpenFullPage(user); onClose(); }} className={`${showRenew ? 'btn-outline' : 'btn-primary'} st-btn-sm`}>
                   Open full page
+                </button>
+              )}
+              {showRenew && renewTarget && (
+                <button type="button" onClick={() => { renewTarget(user); onClose(); }} className="btn-primary st-btn-sm press">
+                  <RefreshCw size={15} aria-hidden="true" /> Renew
                 </button>
               )}
             </div>
@@ -314,7 +340,7 @@ const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh,
           onClick={() => setIsPhotoZoomed(false)}
         >
           <div className="flex w-full max-w-lg items-center justify-between pb-4" onClick={(e) => e.stopPropagation()}>
-            <p className="font-semibold text-slate-900">{user.name}</p>
+            <p className="font-semibold text-white">{user.name}</p>
             <div className="flex gap-1">
               <button type="button" onClick={() => setIsPhotoZoomed(false)} className={`${TOOL} min-w-11 min-h-11 justify-center`} aria-label="Close photo">
                 <X size={18} aria-hidden="true" />
@@ -334,7 +360,7 @@ const UserViewModal: React.FC<UserViewModalProps> = ({ user, onClose, onRefresh,
           <img
             src={fullPhotoUrl}
             alt={user.name}
-            className="max-h-[75vh] max-w-full rounded-[3px] object-contain"
+            className="max-h-[75vh] max-w-full rounded-lg object-contain"
             onError={handleImageError}
             onClick={(e) => e.stopPropagation()}
           />

@@ -1,6 +1,6 @@
 import { useUnsavedChanges } from '../../store/leaveGuard';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { SaveBar } from './SettingsPage';
 import { Settings as SettingsType } from '../../utils/apiClient';
 import { comparePlanKeys, getPlanDays, getPlanLabel, parseRupees, planKeyFor, planLengthDays } from '../../utils/helpers';
 
@@ -13,9 +13,9 @@ interface PlanPricingSectionProps {
 type Unit = 'days' | 'months' | 'years';
 const MAX_PRICE = 1_000_000;
 
-const INPUT = 'input-field h-10 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-oxblood';
-const LABEL = 'mb-1 block text-[13px] text-slate-600';
-const QUIET_LINK = 'min-h-10 text-[13px] text-slate-500 underline decoration-1 underline-offset-4 hover:text-slate-900 disabled:opacity-40';
+const INPUT = 'input-field !min-h-10 h-10 w-full min-w-0 px-3 text-base sm:text-[14px]';
+const LABEL = 'desk-label';
+const QUIET_LINK = 'min-h-10 rounded-[8px] px-2 text-[13px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40';
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
@@ -147,27 +147,27 @@ const PlanPricingSection: React.FC<PlanPricingSectionProps> = ({ planPricing, on
   ].filter(Boolean).join(', ');
 
   return (
-    <div className="panel-card">
-      <div className="border-b border-foil/50 px-5 pb-3 pt-5 sm:px-8">
-        <h2 className="text-[19px] font-semibold text-slate-900">Plans and prices</h2>
-        <p className="mt-0.5 max-w-[70ch] text-[13.5px] text-slate-500">
+    <div className="desk-card">
+      <div className="desk-card-head sm:px-6">
+        <h2>Plans and prices</h2>
+        <p className="max-w-[70ch]">
           What members can buy when they join or renew. A new price applies from the next join or renewal; members keep what they already paid.
         </p>
       </div>
 
       <fieldset disabled={isSaving} className="contents">
-        <form className="px-5 pt-4 sm:px-8" noValidate onSubmit={(e) => { e.preventDefault(); handleSave(); }} aria-label="Plan prices">
+        <form className="px-5 pt-2 sm:px-6" noValidate onSubmit={(e) => { e.preventDefault(); handleSave(); }} aria-label="Plan prices">
           <table className="w-full text-[14px]">
             <caption className="sr-only">Membership plans and their prices</caption>
             <thead>
-              <tr className="border-b border-slate-300 text-left text-[12.5px] text-slate-500">
+              <tr className="border-b border-slate-200 text-left text-[12px] text-slate-500">
                 <th scope="col" className="py-2 pr-3 font-semibold">Plan</th>
                 <th scope="col" className="w-32 py-2 pr-3 font-semibold sm:w-44">Price</th>
                 <th scope="col" className="hidden py-2 pr-3 font-semibold sm:table-cell">Works out to</th>
                 <th scope="col" className="w-px py-2"><span className="sr-only">Remove</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-slate-100">
               {keys.map((k) => {
                 const isRemoved = removed.includes(k);
                 const isNew = saved[k] === undefined;
@@ -179,10 +179,10 @@ const PlanPricingSection: React.FC<PlanPricingSectionProps> = ({ planPricing, on
                   <tr key={k}>
                     <th scope="row" className="py-3 pr-3 text-left align-top font-normal">
                       <span className={`text-[15px] ${unsellable ? '' : 'whitespace-nowrap'} ${isRemoved ? 'text-slate-500 line-through' : 'text-slate-900'}`}>{getPlanLabel(k)}</span>
-                      {isNew && <span className="ml-2 text-[12.5px] text-foil">New</span>}
+                      {isNew && <span className="chip chip-brand ml-2">New</span>}
                       {isRemoved && <p className="mt-0.5 text-[12.5px] text-slate-500">Will be removed when you save. Members on it keep their dates, but must pick another plan to renew.</p>}
                       {!isRemoved && unsellable && (
-                        <p className="mt-0.5 text-[12.5px] text-amber-500">No length in its name, so members can’t buy it. Add it again below with a length.</p>
+                        <p className="mt-0.5 text-[12.5px] text-amber-700">No length in its name, so members can’t buy it. Add it again below with a length.</p>
                       )}
                     </th>
                     <td className="py-2 pr-3 align-top">
@@ -205,7 +205,7 @@ const PlanPricingSection: React.FC<PlanPricingSectionProps> = ({ planPricing, on
                               className={`${INPUT} pl-7 text-right font-mono`}
                             />
                           </div>
-                          {errors[k] && <p id={id(`err-${k}`)} className="mt-1 text-[12.5px] text-oxblood">{errors[k]}</p>}
+                          {errors[k] && <p id={id(`err-${k}`)} className="desk-error !mt-1 text-[12.5px]">{errors[k]}</p>}
                           {!errors[k] && wasChanged && (
                             <p id={id(`was-${k}`)} className="mt-1 text-right text-[12.5px] text-slate-500">was <span className="font-mono">{rupees(saved[k])}</span></p>
                           )}
@@ -229,10 +229,10 @@ const PlanPricingSection: React.FC<PlanPricingSectionProps> = ({ planPricing, on
               )}
             </tbody>
           </table>
-          {errors._all && <p className="mt-2 text-[13px] text-oxblood" role="alert">{errors._all}</p>}
+          {errors._all && <p className="mt-2 text-[13px] text-rose-600" role="alert">{errors._all}</p>}
         </form>
 
-        <form onSubmit={handleAdd} noValidate className="mx-5 mt-6 border-t border-slate-300 pb-6 pt-4 sm:mx-8" aria-labelledby={id('addH')}>
+        <form onSubmit={handleAdd} noValidate className="mx-5 mt-4 rounded-[12px] bg-slate-50 p-4 sm:mx-6" aria-labelledby={id('addH')}>
           <h3 id={id('addH')} className="mb-3 text-[15px] font-semibold text-slate-900">Add a plan</h3>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-24">
@@ -263,7 +263,7 @@ const PlanPricingSection: React.FC<PlanPricingSectionProps> = ({ planPricing, on
             <button type="submit" disabled={!newCount || !newPrice} className="btn-outline px-4 disabled:opacity-50">Add to the list</button>
           </div>
           {addError
-            ? <p id={id('addErr')} className="mt-2 text-[12.5px] text-oxblood" role="alert">{addError.message}</p>
+            ? <p id={id('addErr')} className="desk-error" role="alert">{addError.message}</p>
             : <p className="mt-2 text-[12.5px] text-slate-500">
                 {newCount && Number(newCount) > 0
                   ? <>It will show as <span className="text-slate-700">{getPlanLabel(planKeyFor(Number(newCount), newUnit))}</span>. Save to put it on sale.</>
@@ -272,16 +272,10 @@ const PlanPricingSection: React.FC<PlanPricingSectionProps> = ({ planPricing, on
         </form>
       </fieldset>
 
-      <div className={`sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-b-2xl border-t bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8 ${isDirty ? 'border-foil/50' : 'border-slate-200'}`}>
-        <p className="mr-auto text-[13px] text-slate-500" aria-live="polite">
-          {isDirty ? `Not saved: ${summary}.` : 'Prices saved'}
-          {pendingAdd && <span className="text-amber-500"> The plan typed under “Add a plan” isn’t in the list yet.</span>}
-        </p>
-        {isDirty && <button type="button" onClick={undoAll} disabled={isSaving} className={QUIET_LINK}>Undo changes</button>}
-        <button type="button" onClick={handleSave} disabled={isSaving || !isDirty} className="btn-primary !min-h-11 px-5 disabled:opacity-50">
-          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {saving ? 'Saving…' : 'Save prices'}
-        </button>
+      <div className="px-5 pb-5 sm:px-6">
+        <SaveBar dirty={isDirty} summary={summary} savedLabel="Prices saved"
+          note={pendingAdd ? 'The plan typed under “Add a plan” isn’t in the list yet.' : undefined}
+          onDiscard={undoAll} onSave={handleSave} saving={saving} saveLabel="Save prices" disabled={isSaving} />
       </div>
     </div>
   );

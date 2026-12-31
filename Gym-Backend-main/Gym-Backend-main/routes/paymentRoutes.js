@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+require('../middleware/validId').guardIds(router);
 const {
   paymentKindOf,
   expireStalePayments,
@@ -16,11 +17,15 @@ const { protect, ownerOnly } = require('../middleware/auth');
 // Membership orders are created by registration and renewal on the server.)
 
 // Create payment for store sale
-router.post('/create-store', async (req, res) => {
+const { requireFeature } = require('../utils/features');
+const { rateLimit } = require('../middleware/rateLimiter');
+const storePayLimiter = rateLimit({ prefix: 'store_pay', windowMs: 15 * 60 * 1000, max: 20, message: 'Too many payment attempts. Please try again in a few minutes.' });
+router.post('/create-store', requireFeature('store'), storePayLimiter, async (req, res) => {
   try {
-    const { saleId, amount, customerName } = req.body;
-    if (!saleId) {
-      return res.status(400).json({ status: 'error', message: 'saleId required' });
+    const { saleId, amount } = req.body || {};
+    const customerName = typeof req.body?.customerName === 'string' ? req.body.customerName.slice(0, 80) : undefined;
+    if (!saleId || !require('mongoose').Types.ObjectId.isValid(String(saleId))) {
+      return res.status(400).json({ status: 'error', message: 'Order not found. Please try again from the shop.' });
     }
     const { payment } = await createStorePayment({ saleId, amount, customerName });
     return res.status(201).json({
@@ -37,11 +42,9 @@ router.post('/create-store', async (req, res) => {
       }
     });
   } catch (error) {
+    if (error.expose) return res.status(error.status || 400).json({ status: 'error', message: error.message });
     console.error('Create store payment error:', error);
-    return res.status(500).json({
-      status: 'error',
-      message: error.message || 'Failed to create payment'
-    });
+    return res.status(500).json({ status: 'error', message: 'Could not start the payment. Please try again.' });
   }
 });
 

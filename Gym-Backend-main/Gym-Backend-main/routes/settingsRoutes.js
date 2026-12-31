@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const settingsController = require('../controllers/settingsController');
 const { protect, requireAccess, filterSettingsForStaff, ownerOnlyFields } = require('../middleware/auth');
-const settingsWrite = [protect, requireAccess({ section: 'settings' }), ownerOnlyFields(['paymentSettings']), filterSettingsForStaff];
+const settingsWrite = [protect, requireAccess({ section: 'settings' }), ownerOnlyFields(['paymentSettings', 'monthlyTarget']), filterSettingsForStaff];
 
 // Public routes
 router.get('/pricing', settingsController.getPlanPricing);

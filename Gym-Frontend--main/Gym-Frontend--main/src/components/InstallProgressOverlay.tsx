@@ -144,25 +144,25 @@ const InstallProgressOverlay: React.FC = () => {
   const title = stage === 'installing' ? `Installing ${detail.appName}…` : stage === 'openHint' ? 'Open it from your home screen' : `${detail.appName} is installed`;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/70 p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[3px]">
       <div ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="install-overlay-title" aria-busy={stage === 'installing'}
-        className="relative w-full max-w-xs rounded-[2px] border border-slate-200 bg-white p-6 text-center outline-none" style={{ background: 'rgb(var(--paper-hi))' }}>
+        className="enter relative w-full max-w-xs rounded-[18px] border border-[rgb(var(--surface-200))] bg-white p-6 text-center shadow-[var(--sh-2xl)] outline-none" style={{ background: 'rgb(var(--paper-hi))' }}>
         {closable && (
-          <button type="button" onClick={close} aria-label="Close" className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center text-slate-500 hover:text-slate-900">
+          <button type="button" onClick={close} aria-label="Close" className="absolute right-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-[10px] text-slate-500 hover:bg-slate-100 hover:text-slate-900">
             <X size={18} aria-hidden="true" />
           </button>
         )}
 
         <img src={appIconSrc} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/icons/icon-192.png'; }}
-          className="mx-auto mb-5 h-16 w-16 rounded-[12px] object-contain" />
+          className="mx-auto mb-5 h-16 w-16 rounded-[16px] border border-[rgb(var(--surface-200))] object-contain" />
 
         <p id="install-overlay-title" className="text-[18px] font-semibold text-slate-900">{title}</p>
 
         {stage === 'installing' ? (
           <>
             <p className="mt-1 text-[14px] text-slate-500" aria-live="polite">{canClose ? 'Still working. You can close this; the app keeps installing.' : 'Adding the app to your home screen.'}</p>
-            <div className="mt-5 h-1 w-full overflow-hidden bg-slate-200" aria-hidden="true">
-              <div className="h-full w-1/3 bg-foil animate-[installbar_1.4s_ease-in-out_infinite] motion-reduce:animate-none" />
+            <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-[rgb(var(--surface-100))]" aria-hidden="true">
+              <div className="h-full w-1/3 rounded-full bg-brand-500 animate-[installbar_1.4s_ease-in-out_infinite] motion-reduce:animate-none" />
             </div>
             <style>{`@keyframes installbar{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
           </>
@@ -171,7 +171,7 @@ const InstallProgressOverlay: React.FC = () => {
             <p className="mt-2 text-[14px] leading-relaxed text-slate-600">
               Your phone is still setting it up. Go to your home screen or app drawer and tap the <b className="text-slate-900">{detail.appName}</b> icon.
             </p>
-            <button ref={primaryRef} type="button" onClick={close} className="mt-5 min-h-11 w-full rounded-[3px] border border-foil font-semibold text-slate-900 hover:bg-slate-100">OK</button>
+            <button ref={primaryRef} type="button" onClick={close} className="btn-primary press mt-5 min-h-11 w-full">OK</button>
           </>
         ) : (
           <>
@@ -179,8 +179,8 @@ const InstallProgressOverlay: React.FC = () => {
               Close this browser and tap the <b className="text-slate-900">{detail.appName}</b> icon on your home screen.
             </p>
             <p className="mt-2 text-[13px] text-slate-500">No icon yet? Give your phone a few seconds.</p>
-            <button ref={primaryRef} type="button" onClick={close} className="mt-5 min-h-11 w-full rounded-[3px] border border-foil font-semibold text-slate-900 hover:bg-slate-100">Got it</button>
-            <button type="button" onClick={close} className="mt-1 min-h-11 w-full text-[14px] text-slate-500 hover:text-slate-900">Keep using the browser</button>
+            <button ref={primaryRef} type="button" onClick={close} className="btn-primary press mt-5 min-h-11 w-full">Got it</button>
+            <button type="button" onClick={close} className="mt-1 min-h-11 w-full rounded-[10px] text-[14px] text-slate-500 hover:bg-slate-100 hover:text-slate-900">Keep using the browser</button>
           </>
         )}
       </div>

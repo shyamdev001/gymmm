@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
-import { Plus, Minus } from 'lucide-react';
+import { GlassWater, Plus, Minus } from 'lucide-react';
+import { TweenNumber } from './member/parts';
 import { toISTDateString } from '../utils/helpers';
 
 const storageKey = () => `member_habits_${toISTDateString(new Date())}`;
@@ -46,39 +47,36 @@ const MemberHabitsCard: React.FC<MemberHabitsCardProps> = ({ waterTarget = 8, pr
   const proteinId = useId();
 
   return (
-    <section aria-labelledby="habits-h">
-      <div className="flex items-baseline justify-between gap-3 border-b border-foil/50 pb-2">
-        <h2 id="habits-h" className="text-[16px] font-semibold text-slate-900">Today</h2>
-        <p className="text-[12.5px] text-slate-500">Starts fresh each morning</p>
+    <section aria-labelledby="habits-h" className="m-card">
+      <div className="m-head">
+        <h2 id="habits-h">Today</h2>
+        <p className="m-sub">Starts fresh each morning</p>
       </div>
 
-      <div className="border-b border-slate-200 py-3">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[14px] text-slate-800">
-            Water <span className="ml-1 text-[13px] tabular-nums text-slate-500">{habits.water} of {waterTarget} glasses</span>
-          </p>
-          <div className="flex">
-            <button type="button" onClick={() => setHabits((h) => ({ ...h, water: Math.max(0, h.water - 1) }))} aria-label="One glass less"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[3px] text-slate-600 hover:bg-slate-100 hover:text-slate-900">
-              <Minus size={16} aria-hidden="true" />
-            </button>
-            <button type="button" onClick={() => setHabits((h) => ({ ...h, water: Math.min(16, h.water + 1) }))} aria-label="One more glass"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[3px] border border-slate-300 text-slate-900 hover:border-slate-400">
-              <Plus size={16} aria-hidden="true" />
-            </button>
-          </div>
+      <div className="mt-3 flex items-center gap-3">
+        <span className="m-ico is-brand"><GlassWater size={18} aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[14px] font-medium text-slate-900">Water</p>
+          <p className="text-[12.5px] tabular-nums text-slate-500"><TweenNumber value={habits.water} /> of {waterTarget} glasses</p>
         </div>
-        {/* goal bar: a sky field fills a silver track up to today's count */}
-        <div className="relative mt-2 h-2 bg-[rgb(var(--paper-lo))]" role="img" aria-label={`${pct}% of today's water`}>
-          <div className="h-full bg-brand-500 transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${pct}%` }} />
+        <div className="flex gap-1.5">
+          <button type="button" onClick={() => setHabits((h) => ({ ...h, water: Math.max(0, h.water - 1) }))} aria-label="One glass less" className="m-icon-btn press">
+            <Minus size={16} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => setHabits((h) => ({ ...h, water: Math.min(16, h.water + 1) }))} aria-label="One more glass" className="m-icon-btn is-outline press">
+            <Plus size={16} aria-hidden="true" />
+          </button>
         </div>
       </div>
+      <div className="m-bar mt-3" role="img" aria-label={`${pct}% of today's water`}>
+        <i style={{ width: `${pct}%` }} />
+      </div>
 
-      <label htmlFor={proteinId} className="flex min-h-12 cursor-pointer items-center gap-3 py-2">
+      <label htmlFor={proteinId} className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 border-t border-[rgb(var(--surface-200))] pt-3">
         <input id={proteinId} type="checkbox" checked={habits.proteinDone} onChange={() => setHabits((h) => ({ ...h, proteinDone: !h.proteinDone }))}
-          className="h-[18px] w-[18px] shrink-0 accent-[rgb(var(--brand-500))]" />
+          className="h-5 w-5 shrink-0 accent-[rgb(var(--brand-500))]" />
         <span className={`text-[14px] ${habits.proteinDone ? 'text-slate-500 line-through decoration-slate-400' : 'text-slate-800'}`}>
-          Hit my protein goal{proteinGrams ? <span className="ml-1 font-mono text-[13px] text-slate-500">{proteinGrams} g</span> : null}
+          Hit my protein goal{proteinGrams ? <span className="ml-1 tabular-nums text-[13px] text-slate-500">{proteinGrams} g</span> : null}
         </span>
       </label>
     </section>

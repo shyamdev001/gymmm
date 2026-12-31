@@ -93,7 +93,8 @@ describe('a gym\'s own settings are taken literally', () => {
       const out = brandIndexHtml(html, readDeployBrand({ VITE_GYM_NAME: name }));
       expect(out.length).toBeLessThan(html.length * 2);
       expect(out).toContain(`<title>${name.replace(/&/g, "&amp;")}</title>`);
-      expect(out).toContain(`__appTitle = ${JSON.stringify(`${name} Admin`)}`);
+      // The home-screen app titles are made from this tag at run time (public/boot/head.js)
+      expect(out).toContain(`<meta name="application-name" content="${name.replace(/&/g, '&amp;')}" />`);
     }
   });
 

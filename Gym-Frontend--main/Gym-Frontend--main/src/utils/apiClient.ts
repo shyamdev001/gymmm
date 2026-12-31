@@ -350,8 +350,9 @@ export const addExpense = async (expense: Omit<Expense, '_id'>): Promise<Expense
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message || 'Failed to add expense');
+    const error = await response.json().catch(() => ({}));
+    // Keeps the server's `field`, so the form can show the message next to it
+    throw fieldErrorFrom(error, 'Failed to add expense');
   }
 
   const data = await response.json();
@@ -506,6 +507,7 @@ export const deleteMedia = async (id: string): Promise<void> => {
 };
 
 import { EffectivePermissions, StaffRoleName } from './permissions';
+import { fieldErrorFrom } from './validate';
 export type { EffectivePermissions, StaffRoleName };
 
 export interface StaffPermissionOverride {
@@ -528,8 +530,13 @@ export const listStaff = async () =>
   staffJson<{ data: StaffMember[]; me?: string }>(await apiClient('/api/staff', { method: 'GET' }), 'Failed to load staff');
 export const createStaff = async (body: { name: string; email: string; password: string; role: StaffRoleName }) =>
   staffJson<{ data: StaffMember }>(await apiClient('/api/staff', { method: 'POST', body: JSON.stringify(body) }), 'Failed to add staff');
-export const updateStaff = async (id: string, body: Partial<{ name: string; role: StaffRoleName; isActive: boolean; password: string }>) =>
-  staffJson<{ data: StaffMember }>(await apiClient(`/api/staff/${id}`, { method: 'PATCH', body: JSON.stringify(body) }), 'Failed to update staff');
+export const updateStaff = async (id: string, body: Partial<{ name: string; role: StaffRoleName; isActive: boolean; password: string }>) => {
+  const res = await staffJson<{ data: StaffMember; token?: string }>(await apiClient(`/api/staff/${id}`, { method: 'PATCH', body: JSON.stringify(body) }), 'Failed to update staff');
+  // Changing your own password ends your other sessions; the server sends this one a new token
+  // (and a new cookie), so carry on with it instead of being signed out
+  if (typeof res.token === 'string' && res.token) useAuthStore.setState({ token: res.token });
+  return res;
+};
 export const deleteStaff = async (id: string) =>
   staffJson<unknown>(await apiClient(`/api/staff/${id}`, { method: 'DELETE' }), 'Failed to delete staff');
 

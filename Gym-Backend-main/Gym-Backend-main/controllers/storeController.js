@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { actorOf } = require('../utils/actor');
 const Product = require('../models/Product');
 const ProductCategory = require('../models/ProductCategory');
 const StoreSale = require('../models/StoreSale');
@@ -10,6 +11,34 @@ const logger = require('../utils/logger');
 const { runInBackground } = require('../utils/background');
 const { clearCache } = require('../middleware/cache');
 const { istYearRange } = require('../utils/formatters');
+const v = require('../utils/validate');
+
+const MAX_STOCK = 100000;
+
+/**
+ * Product form fields, checked one by one (the whole body used to be saved as is, so
+ * isDeleted, createdAt or a 2-page description could be set from the form).
+ * partial: an edit, where only the fields sent are checked.
+ */
+const cleanProductFields = (body = {}, { partial = false } = {}) => {
+    const out = {};
+    const has = (k) => !partial || body[k] !== undefined;
+    if (has('name')) out.name = v.text(body.name, 'name', { label: 'Product name', max: 100, required: true, oneLine: true });
+    if (has('category')) {
+        if (typeof body.category !== 'string' || !mongoose.Types.ObjectId.isValid(body.category)) {
+            v.fail('category', 'Please choose a category.');
+        }
+        out.category = body.category;
+    }
+    if (has('description')) out.description = body.description === '' ? '' : v.text(body.description, 'description', { label: 'Description', max: 1000 });
+    if (has('price')) out.price = v.num(body.price, 'price', { label: 'Price', min: 0, max: 1000000, required: true });
+    if (has('discount')) out.discount = v.num(body.discount, 'discount', { label: 'Discount %', min: 0, max: 100 });
+    if (!partial) out.stockQuantity = v.num(body.stockQuantity, 'stockQuantity', { label: 'Stock', min: 0, max: MAX_STOCK, integer: true }) ?? 0;
+    if (has('minStockAlert')) out.minStockAlert = v.num(body.minStockAlert, 'minStockAlert', { label: 'Low-stock alert', min: 0, max: MAX_STOCK, integer: true });
+    if (has('status')) out.status = v.oneOf(body.status, 'status', ['active', 'inactive'], { label: 'Status' });
+    Object.keys(out).forEach((k) => out[k] === undefined && delete out[k]);
+    return out;
+};
 
 // Members list caches each member's store balance; clear it (and dashboard caches)
 // after any sale/payment change. Lazy require avoids a load-order cycle.
@@ -22,10 +51,17 @@ const clearBalanceCaches = () => {
 
 exports.createCategory = async (req, res) => {
     try {
-        const category = await ProductCategory.create(req.body);
-        clearCache('/api/store');
+        // Only the category's own fields (isActive/createdAt are not set from the form)
+        const body = req.body || {};
+        const category = await ProductCategory.create({
+            name: v.text(body.name, 'name', { label: 'Category name', max: 60, required: true, oneLine: true }),
+            description: v.text(body.description, 'description', { label: 'Description', max: 300 })
+        });
+        clearStoreCache();
         res.status(201).json({ success: true, data: category });
     } catch (error) {
+        if (v.sendInputError(res, error)) return;
+        if (error.code === 11000) return res.status(409).json({ success: false, field: 'name', error: 'A category with this name already exists.' });
         res.status(400).json({ success: false, error: error.message });
     }
 };
@@ -44,7 +80,7 @@ exports.getCategories = async (req, res) => {
 
 exports.createProduct = async (req, res) => {
     try {
-        let productData = { ...req.body };
+        const productData = cleanProductFields(req.body);
 
         // Handle Image Upload
         if (req.file) {
@@ -61,46 +97,64 @@ exports.createProduct = async (req, res) => {
         }
 
         const product = await Product.create(productData);
-        clearCache('/api/store');
+        clearStoreCache();
         res.status(201).json({ success: true, data: product });
     } catch (error) {
+        if (v.sendInputError(res, error)) return;
         res.status(400).json({ success: false, error: error.message });
     }
 };
 
 const NOT_DELETED = { isDeleted: { $ne: true }, image: { $not: /text=Deleted/ } };
 
+// "Units sold" per product (all-time, confirmed/completed orders). It only ranks popularity, so
+// it is kept in memory for 10 minutes instead of unwinding every sale on each product list.
+// Dropped with the store cache whenever this instance changes stock or orders.
+const SALES_STATS_TTL_MS = 10 * 60 * 1000;
+let salesStatsCache = null; // { at, map, pending }
+const loadSalesStats = async () => {
+    const now = Date.now();
+    if (salesStatsCache?.map && now - salesStatsCache.at < SALES_STATS_TTL_MS) return salesStatsCache.map;
+    if (salesStatsCache?.pending) return salesStatsCache.pending;
+    const pending = StoreSale.aggregate([
+        { $match: { orderStatus: { $in: ['confirmed', 'completed'] } } },
+        { $unwind: '$items' },
+        { $group: { _id: '$items.product', totalSold: { $sum: '$items.quantity' } } }
+    ]).then((rows) => {
+        const map = new Map(rows.filter((r) => r._id).map((r) => [String(r._id), r.totalSold]));
+        salesStatsCache = { at: Date.now(), map };
+        return map;
+    }).catch((err) => {
+        salesStatsCache = null; // retry on the next request
+        throw err;
+    });
+    salesStatsCache = { ...(salesStatsCache || {}), pending };
+    return pending;
+};
+function clearStoreCache() {
+    clearCache('/api/store');
+    salesStatsCache = null;
+}
+exports._resetSalesStatsCache = () => { salesStatsCache = null; };
+
 exports.getProducts = async (req, res) => {
     try {
-        await require('../services/paymentService').releaseExpiredStoreOrders().catch(() => {});
+        // Releasing stale reserved orders is housekeeping (also run by the cron): never make the
+        // product list wait for it
+        Promise.resolve()
+            .then(() => require('../services/paymentService').releaseExpiredStoreOrders())
+            .catch((err) => logger.warn('releaseExpiredStoreOrders failed: %s', err?.message));
         // Deleted products never come back, including ones deleted before isDeleted existed
         // (those were marked only by the placeholder image)
-        const query = { ...NOT_DELETED, ...(req.query.includeInactive === 'true' ? {} : { status: 'active' }) };
+        // Hidden products only on the staff route (req.staffList); the public list is active only
+        const query = { ...NOT_DELETED, ...(req.staffList ? {} : { status: 'active' }) };
         const products = await Product.find(query).populate('category').lean();
 
-        // Calculate purchasing behavior stats (Ratings based on Sales)
-        // We look at confirmed and completed sales
-        const salesStats = await StoreSale.aggregate([
-            { $match: { orderStatus: { $in: ['confirmed', 'completed'] } } },
-            { $unwind: '$items' },
-            {
-                $group: {
-                    _id: '$items.product',
-                    totalSold: { $sum: '$items.quantity' },
-                    uniqueBuyers: { $sum: 1 }
-                }
-            }
-        ]);
-
-        const statsMap = {};
-        salesStats.forEach(stat => {
-            statsMap[stat._id.toString()] = stat;
-        });
+        const soldById = await loadSalesStats();
 
         // Attach stats to products (purely sales / popularity without fabricated star reviews)
         const productsWithStats = products.map(product => {
-            const stats = statsMap[product._id.toString()] || { totalSold: 0, uniqueBuyers: 0 };
-            const totalSold = stats.totalSold;
+            const totalSold = soldById.get(String(product._id)) || 0;
 
             return {
                 ...product,
@@ -119,15 +173,9 @@ exports.getProducts = async (req, res) => {
     }
 };
 
-const MAX_STOCK = 100000;
-const PRODUCT_EDIT_FIELDS = ['name', 'category', 'description', 'price', 'discount', 'minStockAlert', 'status'];
-
 exports.updateProduct = async (req, res) => {
     try {
-        const updateData = {};
-        for (const key of PRODUCT_EDIT_FIELDS) {
-            if (req.body[key] !== undefined) updateData[key] = req.body[key];
-        }
+        const updateData = cleanProductFields(req.body, { partial: true });
 
         // Stock is changed as a DIFFERENCE from the count the form showed, so units sold
         // while the form was open are not written back. Without previousStockQuantity the
@@ -196,9 +244,10 @@ exports.updateProduct = async (req, res) => {
             }
             return res.status(404).json({ success: false, error: 'Product not found' });
         }
-        clearCache('/api/store');
+        clearStoreCache();
         res.status(200).json({ success: true, data: product });
     } catch (error) {
+        if (v.sendInputError(res, error)) return;
         res.status(400).json({ success: false, error: error.message });
     }
 };
@@ -229,7 +278,7 @@ exports.deleteProduct = async (req, res) => {
         product.isDeleted = true;
         product.image = 'https://placehold.co/600x400?text=Deleted'; // Set to deleted placeholder
         await product.save();
-        clearCache('/api/store');
+        clearStoreCache();
 
         res.status(200).json({ success: true, data: {} });
     } catch (error) {
@@ -243,6 +292,9 @@ exports.deleteProduct = async (req, res) => {
 const CHECKOUT_MAX_LINES = 20;
 const CHECKOUT_MAX_QTY = 50;
 const CHECKOUT_MAX_OPEN = 3;
+// Total units in one guest order: an unpaid order holds stock for 30 minutes, so big ones
+// (20 lines x 50) let a script keep the shelf "sold out"
+const CHECKOUT_MAX_UNITS = 10;
 // Errors meant for the buyer; anything else gets a generic message (no internals)
 const checkoutError = (message) => Object.assign(new Error(message), { expose: true });
 
@@ -278,14 +330,30 @@ exports.createSale = async (req, res) => {
     if (items.some((it) => Number(it.quantity) > CHECKOUT_MAX_QTY)) {
         return res.status(400).json({ success: false, error: `At most ${CHECKOUT_MAX_QTY} of one item per order` });
     }
+    if (!isAdmin && items.reduce((n, it) => n + Number(it.quantity), 0) > CHECKOUT_MAX_UNITS) {
+        return res.status(400).json({ success: false, error: `At most ${CHECKOUT_MAX_UNITS} items per online order. For more, please order at the front desk.` });
+    }
     const fields = { customerName: [customerName, 80], customerEmail: [customerEmail, 120], customerPhone: [customerPhone, 20] };
     for (const [key, [value, max]] of Object.entries(fields)) {
         if (value !== undefined && value !== null && (typeof value !== 'string' || value.length > max)) {
             return res.status(400).json({ success: false, error: `Invalid ${key}` });
         }
     }
-    const phoneKey = (customerPhone || '').trim();
-    const emailKey = (customerEmail || '').trim().toLowerCase();
+    if (paymentMode !== undefined && paymentMode !== null && paymentMode !== '' && !['cash', 'online'].includes(paymentMode)) {
+        return res.status(400).json({ success: false, field: 'paymentMode', error: 'Payment mode must be cash or online' });
+    }
+    // One form for the phone/email the buyer typed, so the open-orders limit and the
+    // members list match them ("+91 98765 43210" == "9876543210")
+    let phoneKey = (customerPhone || '').trim();
+    let emailKey = (customerEmail || '').trim().toLowerCase();
+    if (phoneKey) {
+        phoneKey = normalizePhone(phoneKey);
+        if (!phoneKey) return res.status(400).json({ success: false, field: 'customerPhone', error: 'Phone number must be a valid 10-digit mobile number.' });
+    }
+    if (emailKey) {
+        emailKey = normalizeEmail(emailKey);
+        if (!emailKey) return res.status(400).json({ success: false, field: 'customerEmail', error: 'Please enter a valid email address.' });
+    }
     if (!isAdmin) {
         if (!phoneKey && !emailKey) {
             return res.status(400).json({ success: false, error: 'Please give a phone number or email' });
@@ -377,8 +445,8 @@ exports.createSale = async (req, res) => {
         } else {
             // For public checkout, always record as guest details
             guestDetails = {
-                name: customerName || 'Store Customer',
-                email: customerEmail ? customerEmail.trim().toLowerCase() : undefined,
+                name: (customerName || '').trim() || 'Store Customer',
+                email: emailKey || undefined,
                 phone: phoneKey || undefined
             };
         }
@@ -401,13 +469,19 @@ exports.createSale = async (req, res) => {
                 sale: newSale._id,
                 amount: finalSafePaidAmount,
                 paymentMode: paymentMode || 'cash',
-                receivedBy: 'System'
+                // Paid at the counter when the sale was made: the staff member who made it
+                receivedBy: (req.user && req.user.name) || 'System',
+                receivedById: actorOf(req)?.id
             }], { session });
         }
 
         await session.commitTransaction();
         clearBalanceCaches(); // store balances shown in the members list changed
-        clearCache('/api/store'); // stock changed: drop the cached product list
+        clearStoreCache(); // stock changed: drop the cached product list
+        require('../services/staffNotify').notifyStaff('store_order', {
+            id: String(newSale._id), name: guestDetails?.name || 'A member',
+            items: saleItems.reduce((n, i) => n + (Number(i.quantity) || 1), 0), amount: totalAmount
+        });
         res.status(201).json({ success: true, data: newSale });
 
     } catch (error) {
@@ -427,12 +501,22 @@ exports.createSale = async (req, res) => {
     }
 };
 
+const MAX_SALES_PAGE = 500;
 exports.getSales = async (req, res) => {
     try {
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 0; // 0 = no limit (backwards compat)
+        const page = Math.max(1, parseInt(req.query.page) || 1);
+        const lightweight = req.query.lightweight === 'true';
+        // view=revenue: what Store Revenue aggregates (items + payment mode), no populates
+        const revenueView = req.query.view === 'revenue';
+        // limit 0 = every row, kept only for the lean views (revenue / lightweight totals need the
+        // whole year). The populated full list is always paged: at most MAX_SALES_PAGE per answer.
+        let limit = Math.min(MAX_SALES_PAGE, Math.max(0, parseInt(req.query.limit) || 0));
+        if (limit === 0 && !revenueView && !lightweight) limit = MAX_SALES_PAGE;
         const skip = (page - 1) * limit;
         const year = parseInt(req.query.year) || 0;
+        if (year && (year < 2000 || year > 2100)) {
+            return res.status(400).json({ success: false, field: 'year', error: 'Year must be a 4-digit year.' });
+        }
 
         // Build query filter
         const query = {};
@@ -444,9 +528,6 @@ exports.getSales = async (req, res) => {
         }
 
         // Build query chain
-        const lightweight = req.query.lightweight === 'true';
-        // view=revenue: what Store Revenue aggregates (items + payment mode), no populates
-        const revenueView = req.query.view === 'revenue';
         // Revenue belongs to the date money was received (SalePayment.paymentDate), not the
         // order date: also include older sales that received a payment during this year.
         if (revenueView && yearRange) {
@@ -521,6 +602,7 @@ exports.getSales = async (req, res) => {
 };
 
 const { settleOpenPaymentsManually } = require('../services/paymentService');
+const { normalizePhone, normalizeEmail } = require('../utils/contact');
 
 exports.addPayment = async (req, res) => {
     const session = await mongoose.startSession();
@@ -533,7 +615,12 @@ exports.addPayment = async (req, res) => {
         if (!Number.isFinite(amount) || amount <= 0) {
             throw new Error('Payment amount must be a positive number');
         }
-        if (!mongoose.Types.ObjectId.isValid(saleId)) throw new Error('Invalid sale id');
+        if (amount > 10000000) throw new Error('Payment amount is too large');
+        if (!['cash', 'online'].includes(paymentMode)) throw new Error('Payment mode must be cash or online');
+        if (notes !== undefined && notes !== null && (typeof notes !== 'string' || notes.length > 500)) {
+            throw new Error('Notes must be text of at most 500 characters');
+        }
+        if (typeof saleId !== 'string' || !mongoose.Types.ObjectId.isValid(saleId)) throw new Error('Invalid sale id');
 
         const sale = await StoreSale.findById(saleId).populate('member').session(session);
         if (!sale) throw new Error('Sale not found');
@@ -553,7 +640,9 @@ exports.addPayment = async (req, res) => {
             amount,
             paymentMode,
             notes,
-            receivedBy: 'Admin'
+            // Who took the money
+            receivedBy: (req.user && req.user.name) || 'Admin',
+            receivedById: actorOf(req)?.id
         }], { session });
 
         // Update Sale Totals
@@ -658,7 +747,7 @@ exports.rejectSale = async (req, res) => {
 
         await session.commitTransaction();
         clearBalanceCaches(); // store balances shown in the members list changed
-        clearCache('/api/store'); // stock restored
+        clearStoreCache(); // stock restored
         res.status(200).json({ success: true, data: sale });
     } catch (error) {
         if (session.inTransaction()) await session.abortTransaction();

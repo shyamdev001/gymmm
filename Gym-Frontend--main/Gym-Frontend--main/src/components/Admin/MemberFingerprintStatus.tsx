@@ -63,7 +63,7 @@ const MemberFingerprintStatus: React.FC<Props> = ({ memberId, memberName }) => {
     return (
       <span className="flex flex-wrap items-center gap-x-3">
         <span className="text-slate-600">Couldn’t load this.</span>
-        <button type="button" onClick={() => void load()} className="min-h-11 text-[13.5px] text-slate-900 underline decoration-slate-400 underline-offset-4 hover:decoration-foil">Try again</button>
+        <button type="button" onClick={() => void load()} className="min-h-11 text-[13.5px] text-slate-900 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-400">Try again</button>
       </span>
     );
   }
@@ -79,7 +79,7 @@ const MemberFingerprintStatus: React.FC<Props> = ({ memberId, memberName }) => {
         <span className="mt-0.5 block text-[12.5px] text-slate-500">
           {isOwner ? 'New phone? Reset it, then they set it up again.' : 'New phone? The owner can reset it.'}
         </span>
-        {error && <span role="alert" className="mt-1 block text-[12.5px] text-oxblood">{error}</span>}
+        {error && <span role="alert" className="mt-1 block text-[12.5px] text-rose-600">{error}</span>}
       </span>
       {isOwner && (
         <button type="button" onClick={reset} aria-disabled={busy} className="btn-outline min-h-11 shrink-0 px-4 aria-disabled:opacity-60">

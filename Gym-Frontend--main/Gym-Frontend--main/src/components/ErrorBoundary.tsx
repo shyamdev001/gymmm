@@ -38,50 +38,43 @@ class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       const {
-        fallbackTitle = 'Section encountered an error',
-        fallbackSubtitle = 'A problem occurred while rendering this component. You can retry without reloading the whole application.',
+        fallbackTitle = 'This part of the page didn’t load',
+        fallbackSubtitle = 'Nothing you saved is lost. Try again, and if it keeps happening, reload the page.',
         showHomeButton = false,
       } = this.props;
 
       return (
-        <div className="w-full my-4 p-6 sm:p-8 bg-white rounded-2xl border border-rose-200/80 shadow-sm text-center flex flex-col items-center justify-center animate-fadeIn">
-          <div className="w-14 h-14 rounded-2xl bg-rose-50 flex items-center justify-center text-rose-600 mb-4 border border-rose-100">
-            <AlertTriangle className="w-7 h-7" />
+        <div role="alert" className="enter mx-auto my-4 w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8">
+          <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-xl bg-rose-50 text-rose-600">
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           </div>
-
-          <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight mb-2">
-            {fallbackTitle}
-          </h3>
-          <p className="text-xs sm:text-sm text-slate-500 max-w-md mb-6 leading-relaxed">
-            {fallbackSubtitle}
-          </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={this.handleReset}
-              className="btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Try Again
-            </button>
-
+          <h3 className="mb-1.5 text-[17px] font-semibold text-slate-900">{fallbackTitle}</h3>
+          <p className="mx-auto mb-6 max-w-md text-[14px] leading-relaxed text-slate-500">{fallbackSubtitle}</p>
+          <div className="flex flex-col-reverse justify-center gap-2 sm:flex-row">
             {showHomeButton && (
               <button
                 type="button"
                 onClick={() => (window.location.href = '/')}
-                className="btn-outline inline-flex items-center gap-2 px-5 py-2.5 text-xs"
+                className="btn-outline inline-flex min-h-11 items-center justify-center gap-2 px-5 text-[14px]"
               >
-                <Home className="w-4 h-4" />
+                <Home className="h-4 w-4" aria-hidden="true" />
                 Go to Homepage
               </button>
             )}
+            <button
+              type="button"
+              onClick={this.handleReset}
+              className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 px-5 text-[14px]"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Try again
+            </button>
           </div>
 
           {process.env.NODE_ENV !== 'production' && this.state.error && (
-            <details className="mt-6 text-left w-full max-w-lg bg-slate-50 p-3 rounded-xl border border-slate-200 text-[11px] text-slate-600 font-mono overflow-auto max-h-32">
-              <summary className="font-bold cursor-pointer text-slate-700">Debug Info</summary>
-              <pre className="mt-2 whitespace-pre-wrap">{this.state.error.stack || this.state.error.message}</pre>
+            <details className="mx-auto mt-6 max-h-40 w-full max-w-lg overflow-auto rounded-[10px] border border-slate-200 bg-slate-50 p-3 text-left text-[12px] text-slate-600">
+              <summary className="cursor-pointer font-semibold text-slate-700">Technical details</summary>
+              <pre className="mt-2 whitespace-pre-wrap font-mono">{this.state.error.stack || this.state.error.message}</pre>
             </details>
           )}
         </div>

@@ -304,7 +304,7 @@ export const getDarkSafeAccentHex = (primaryHex: string, darkBgHex: string): str
 /** The deep reference paper the in-app brand ramp is checked against (kept for contrast checks). */
 export const INK_PAPER_HEX = '#0b1114';
 /** The product's near-white ground (src/styles/studio.css), for the phone's status bar. */
-export const LABEL_PAPER_HEX = '#fafaf9';
+export const LABEL_PAPER_HEX = '#f6f7f9';
 const INK_TEXT_HEX = '#edf0ea';
 const INK_DARK_TEXT_HEX = '#0b1114';
 

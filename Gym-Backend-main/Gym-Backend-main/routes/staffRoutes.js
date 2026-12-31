@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+require('../middleware/validId').guardIds(router);
 const staff = require('../controllers/staffController');
 const { protect, ownerOnly, requireAccess } = require('../middleware/auth');
 

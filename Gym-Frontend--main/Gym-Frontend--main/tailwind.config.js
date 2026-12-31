@@ -62,10 +62,10 @@ export default {
         },
       },
       fontFamily: {
-        numeral: ['"Anybody Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['"Instrument Sans Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['"Anybody Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        sans: ['"Instrument Sans Variable"', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', 'sans-serif'],
+        numeral: ['"Inter Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"Inter Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Inter Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"Inter Variable"', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', 'sans-serif'],
       },
       borderRadius: {
         sm: 'var(--r-sm, 0.125rem)', DEFAULT: 'var(--r-md, 0.25rem)', md: 'var(--r-md, 0.375rem)', lg: 'var(--r-lg, 0.5rem)',

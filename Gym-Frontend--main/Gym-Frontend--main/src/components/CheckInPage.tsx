@@ -1,7 +1,7 @@
 import { useSEO } from '../hooks/useSEO';
 import React, { useState, useRef, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { Camera, Delete, QrCode } from 'lucide-react';
+import { Camera, Check, Clock3, Delete, PowerOff, QrCode, Smartphone, X } from 'lucide-react';
 import SheetDialog from './Admin/SheetDialog';
 import type { Html5Qrcode } from 'html5-qrcode';
 import { compressImage } from '../utils/imageCompressor';
@@ -12,7 +12,8 @@ import { useBrand } from '../hooks/useBrand';
 import { useFeatures } from '../hooks/useFeatures';
 import { useGymInfoStore } from '../store/useGymInfoStore';
 import { isFeatureOff } from '../config/features';
-import { Reflective } from './kit/Kit';
+import KioskDoorCode from './kiosk/KioskDoorCode';
+import { getKioskToken, setKioskToken, clearKioskToken, kioskHeaders, isKioskUnpaired, doorParam } from '../utils/kiosk';
 
 const endedOn = (d: unknown) => {
   const t = typeof d === 'string' || d instanceof Date ? new Date(d) : null;
@@ -34,6 +35,29 @@ const waitForElement = (id: string, timeoutMs = 3000) =>
     check();
   });
 
+type Tone = 'ok' | 'warn' | 'bad';
+
+/** The full-screen answer: tinted page, a face or an icon, one big line, the reason, Done */
+const ResultScreen = ({ tone, label, role = 'status', ms, stamp, children }: {
+  tone: Tone; label?: string; role?: 'status' | 'alert'; ms: number; stamp: number; children: React.ReactNode;
+}) => (
+  <section role={role} aria-label={label} className={`kiosk-result ${tone}`}>
+    {children}
+    <p className="kiosk-result-foot">This screen clears by itself in a few seconds.</p>
+    <span key={stamp} aria-hidden="true" className="kiosk-countdown" style={{ animationDuration: `${ms}ms` }} />
+  </section>
+);
+
+const Face = ({ user }: { user?: any }) => (user?.photo
+  ? <img src={user.photo} alt="" className="kiosk-result-photo" />
+  : <span aria-hidden="true" className="kiosk-result-photo kiosk-result-initials">{(user?.name || 'W').charAt(0).toUpperCase()}</span>);
+
+const Badge = ({ tone }: { tone: Tone }) => (
+  <span aria-hidden="true" className={`kiosk-result-icon ${tone}`}>
+    {tone === 'ok' ? <Check size={56} strokeWidth={2.6} /> : tone === 'warn' ? <Clock3 size={52} strokeWidth={2.2} /> : <X size={56} strokeWidth={2.6} />}
+  </span>
+);
+
 const CheckInPage: React.FC = () => {
   const brand = useBrand();
   const features = useFeatures();
@@ -52,13 +76,74 @@ const CheckInPage: React.FC = () => {
     return () => window.clearInterval(id);
   }, [kioskOff]);
   useSEO({ canonicalPath: '/check-in' });
+
+  // A phone that scanned the live entrance code with its own camera lands here: send it on
+  // to the member app, which checks the member in with that code.
+  const [forwarding] = useState(() => {
+    const door = doorParam();
+    if (!door) return false;
+    window.location.replace(`/member?door=${encodeURIComponent(door)}`);
+    return true;
+  });
+
+  // Is this screen the gym's paired kiosk? Only a paired screen can check anyone in.
+  // A screen holding a key opens straight on the keypad (no wait at 6 am); the key is checked
+  // in the background and every punch is checked again by the server anyway.
+  const [paired, setPaired] = useState<'yes' | 'no'>(() => (getKioskToken() ? 'yes' : 'no'));
+  const markUnpaired = () => { clearKioskToken(); setPaired('no'); };
+  useEffect(() => {
+    if (!getKioskToken()) return;
+    let cancelled = false;
+    apiFetch(`${API_BASE_URL}/api/attendance/kiosk/session`, { headers: kioskHeaders() })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        if (!cancelled && isKioskUnpaired(res.status, body)) markUnpaired();
+      })
+      .catch(() => { /* offline: stay on the keypad */ });
+    return () => { cancelled = true; };
+  }, []);
+  const [pairCode, setPairCode] = useState('');
+  const [pairing, setPairing] = useState(false);
+  const [pairError, setPairError] = useState('');
+  const submitPairCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pairing) return; // a double tap must not use the one-time code twice
+    if (!/^\d{6}$/.test(pairCode)) {
+      setPairError(pairCode ? `That code has ${pairCode.length} digits. It needs 6.` : 'Enter the 6-digit code from the staff app.');
+      document.getElementById('kiosk-pair-code')?.focus();
+      return;
+    }
+    setPairing(true);
+    setPairError('');
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/api/attendance/kiosk/pair`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: pairCode, label: 'Check-in kiosk' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok && body.kioskToken) {
+        setKioskToken(body.kioskToken);
+        setPairCode('');
+        setPaired('yes');
+        toast.success('This screen is now the gym’s check-in kiosk.');
+      } else {
+        setPairError(body.message || 'That didn’t work. Ask staff for a new code.');
+      }
+    } catch {
+      setPairError('No connection. Check the Wi-Fi and try again.');
+    } finally {
+      setPairing(false);
+    }
+  };
+
   const [identifier, setIdentifier] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const loadingRef = useRef(false); // blocks a second tap or Enter before the first answer
   const [targetLength, setTargetLength] = useState<number>(4);
   const [collisionHint, setCollisionHint] = useState<string | null>(null);
   const [statusResult, setStatusResult] = useState<{
-    type: 'success' | 'already' | 'error' | 'collision';
+    type: 'success' | 'already' | 'error' | 'collision' | 'denied';
     message: string;
     user?: any;
   } | null>(null);
@@ -80,7 +165,7 @@ const CheckInPage: React.FC = () => {
   const keyboardFocusRef = useRef(false); // true when focus was moved with Tab, false after a tap
   const [, setTick] = useState(0); // keeps the corner clock current
   useEffect(() => {
-    const id = window.setInterval(() => setTick((n) => n + 1), 30000);
+    const id = window.setInterval(() => setTick((n) => n + 1), 15000);
     return () => window.clearInterval(id);
   }, []);
   const scannerRef = useRef<Html5Qrcode | null>(null);
@@ -246,7 +331,7 @@ const CheckInPage: React.FC = () => {
     try {
       const response = await apiFetch(`${API_BASE_URL}/api/attendance/public-check-in`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...kioskHeaders() },
         body: JSON.stringify({ identifier: targetId }),
       });
 
@@ -255,6 +340,18 @@ const CheckInPage: React.FC = () => {
       if (isFeatureOff(response.status, data)) {
         setServerOff(true);
         setIdentifier('');
+        return;
+      }
+
+      if (isKioskUnpaired(response.status, data)) {
+        setIdentifier('');
+        markUnpaired();
+        return;
+      }
+
+      // Ended plan, unconfirmed join or paused: nothing recorded, the front desk was told
+      if (data.status === 'denied') {
+        setStatusResult({ type: 'denied', message: data.message, user: data.user });
         return;
       }
 
@@ -315,7 +412,7 @@ const CheckInPage: React.FC = () => {
 
   // Hardware keyboard (many kiosks have one): digits, Backspace, Escape, Enter
   const keyStateRef = useRef({ identifier, targetLength, statusResult, blocked: false });
-  keyStateRef.current = { identifier, targetLength, statusResult, blocked: isScanningQR || !!photoModalUserId };
+  keyStateRef.current = { identifier, targetLength, statusResult, blocked: isScanningQR || !!photoModalUserId || paired !== 'yes' || forwarding };
   const actionsRef = useRef({ handleReset, handleClear, submitCheckIn });
   actionsRef.current = { handleReset, handleClear, submitCheckIn };
   useEffect(() => {
@@ -417,10 +514,16 @@ const CheckInPage: React.FC = () => {
 
       const response = await apiFetch(`${API_BASE_URL}/api/attendance/upload-photo`, {
         method: 'POST',
+        headers: kioskHeaders(),
         body: formData,
       });
 
       const data = await response.json();
+      if (isKioskUnpaired(response.status, data)) {
+        closePhotoModal();
+        markUnpaired();
+        return;
+      }
       if (!response.ok) {
         if ([401, 403, 409, 410].includes(response.status)) {
           // the photo link has expired or was used: start again from the digits
@@ -456,116 +559,174 @@ const CheckInPage: React.FC = () => {
   const daysLeft = typeof u?.daysLeft === 'number' ? u.daysLeft : null;
   // Ended plans get their own screen on a first check-in and on a repeat one alike
   const lapsed = (result?.type === 'success' || result?.type === 'already') && daysLeft !== null && daysLeft < 0;
+  // How long the result stays up (the bar along the bottom runs down over the same time)
+  const resultMs = result?.type === 'success' && !lapsed ? 4000 : 8000;
   const initial = (brand.name || '?').trim().charAt(0).toUpperCase();
-  const timeNow = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
-  // Shape only: digits add tabular figures, Clear stays at reading size
-  // pressed-rubber patches: a firm bottom edge that the press sinks into
-  const KEY = 'flex h-[72px] items-center justify-center rounded-[8px] border border-slate-300 bg-white font-numeral text-slate-900 shadow-[inset_0_-3px_0_rgb(var(--surface-300))] transition-[transform,box-shadow,background-color] duration-75 hover:bg-slate-50 active:translate-y-[2px] active:shadow-[inset_0_-1px_0_rgb(var(--surface-300))] motion-reduce:transition-none';
-  const DIGIT = `${KEY} text-[28px] font-medium tabular-nums`;
+  const now = new Date();
+  const timeNow = now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+  const dateNow = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
+  const firstName = (u?.name || '').trim().split(/\s+/)[0] || '';
+  const planName = u?.plan ? getPlanLabel(u.plan) : '';
+
+  const doneButton = (label = 'Done') => (
+    <button ref={resultButtonRef} type="button" onClick={handleReset} className="kiosk-done press">{label}</button>
+  );
 
   return (
-    <main className="flex min-h-[100dvh] select-none flex-col items-center px-4 py-4 sm:px-5 sm:py-8">
+    <main className="kiosk select-none">
       <p className="sr-only" aria-live="polite">{announce}</p>
-      <header className="w-full max-w-md">
-        <div className="flex items-center gap-3 pb-3">
-          {brand.logoUrl ? <img src={brand.logoUrl} alt="" className="h-10 w-10 object-contain" /> : (
-            <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-[2px] bg-brand-500 text-[19px] font-semibold leading-none text-brand-contrast">{initial.toUpperCase()}</span>
-          )}
-          <h1 className="text-[20px] font-[820] tracking-[-0.02em] [font-stretch:78%] text-slate-900">{brand.name}</h1>
-          <p className="ml-auto text-[15px] font-medium tabular-nums text-slate-600" aria-hidden="true">{timeNow}</p>
+      <header className="kiosk-top">
+        {brand.logoUrl
+          ? <img src={brand.logoUrl} alt="" className="kiosk-logo" />
+          : <span aria-hidden="true" className="kiosk-logo-fallback">{initial}</span>}
+        <div className="min-w-0">
+          <h1 className="kiosk-gym truncate">{brand.name}</h1>
+          <p className="kiosk-gym-sub">Member check-in</p>
         </div>
-        <Reflective wide arrive />
+        <div className="ml-auto text-right" aria-hidden="true">
+          <p className="kiosk-clock">{timeNow}</p>
+          <p className="kiosk-date">{dateNow}</p>
+        </div>
       </header>
 
-      <div className="relative mt-4 flex w-full max-w-md flex-1 flex-col justify-center px-4 py-5 sm:mt-6 sm:px-8 sm:py-10">
-        {kioskOff ? (
-          <section aria-labelledby="kiosk-off-h" className="space-y-3 text-center">
-            <h2 id="kiosk-off-h" className="text-[24px] font-semibold leading-tight text-slate-900">Check-in here is turned off</h2>
-            <p className="text-[16px] text-slate-700">Please check in at the front desk.</p>
+      <div className="kiosk-main">
+        {forwarding ? (
+          <p role="status" className="kiosk-sub text-center">Opening the member app…</p>
+        ) : kioskOff ? (
+          <section aria-labelledby="kiosk-off-h" className="kiosk-card kiosk-narrow enter text-center">
+            <span aria-hidden="true" className="kiosk-icon-tile mx-auto"><PowerOff size={28} /></span>
+            <h2 id="kiosk-off-h" className="kiosk-title mt-5">Check-in here is turned off</h2>
+            <p className="kiosk-sub mt-3">Please check in at the front desk.</p>
+          </section>
+        ) : paired === 'no' ? (
+          <section aria-labelledby="pair-h" className="kiosk-card kiosk-narrow enter">
+            <div>
+              <h2 id="pair-h" className="kiosk-title">Checking in?</h2>
+              <p className="kiosk-sub mt-3">Use the member app on your phone, or the check-in screen at the gym’s front desk.</p>
+              <a href="/member" className="btn-primary press mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2 text-[17px]">
+                <Smartphone size={20} aria-hidden="true" /> Open the member app
+              </a>
+            </div>
+            <form onSubmit={submitPairCode} className="mt-8 space-y-3 border-t border-slate-200 pt-7" noValidate>
+              <h3 className="text-[17px] font-semibold text-slate-900">Staff: make this screen the kiosk</h3>
+              <p className="text-[15px] leading-relaxed text-slate-600">The owner opens Attendance in the staff app and taps <span className="font-semibold text-slate-900">Set up a kiosk</span>. Type the 6-digit code here.</p>
+              <label htmlFor="kiosk-pair-code" className="sr-only">Pairing code</label>
+              <input id="kiosk-pair-code" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" enterKeyHint="go" required maxLength={6} value={pairCode}
+                onChange={(e) => { setPairCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setPairError(''); }}
+                aria-invalid={Boolean(pairError)} aria-describedby={pairError ? 'kiosk-pair-err' : undefined}
+                className="input-field kiosk-pair-input" placeholder="000000" />
+              {pairError && <p id="kiosk-pair-err" role="alert" className="desk-error text-[15px]">{pairError}</p>}
+              <button type="submit" aria-disabled={pairing} className="btn-outline press inline-flex min-h-14 w-full items-center justify-center gap-2 text-[16px] aria-disabled:opacity-70">
+                {pairing && <span className="btn-spinner" aria-hidden="true" />}
+                {pairing ? 'Setting up…' : 'Set up this screen'}
+              </button>
+            </form>
           </section>
         ) : result ? (
           lapsed ? (
-            <section role="status" aria-label="Membership has ended" className="space-y-6 border-l-2 border-oxblood pl-5">
-              <h2 className="text-[28px] font-semibold leading-tight text-slate-900">
-                {u?.name ? `${u.name}, your membership has ended` : 'Your membership has ended'}
-              </h2>
-              <p className="text-[16px] text-slate-700">
-                {u?.plan ? `Your ${getPlanLabel(u.plan).replace(/\s*plan$/i, '')} plan ` : 'It '}ended{endedOn(u?.endDate) ? <> on <span className="font-mono text-slate-900">{endedOn(u?.endDate)}</span></> : null}.
+            <ResultScreen ms={resultMs} stamp={resultAtRef.current} tone="warn" label="Membership has ended">
+              <Badge tone="warn" />
+              <h2>{u?.name ? `${u.name}, your membership has ended` : 'Your membership has ended'}</h2>
+              <p className="kiosk-result-line">
+                {u?.plan ? `Your ${getPlanLabel(u.plan).replace(/\s*plan$/i, '')} plan ` : 'It '}ended{endedOn(u?.endDate) ? <> on <b className="font-semibold">{endedOn(u?.endDate)}</b></> : null}.
               </p>
-              <p className="text-[16px] text-slate-900">Please see the front desk to renew before you train.</p>
-              <button ref={resultButtonRef} type="button" onClick={handleReset} className="btn-outline min-h-14 w-full text-[16px]">Done</button>
-              <p className="text-[13px] text-slate-500">This screen clears by itself in a few seconds.</p>
-            </section>
+              <p className="kiosk-result-help">Please see the front desk to renew before you train.</p>
+              {doneButton()}
+            </ResultScreen>
           ) : result.type === 'success' ? (
-            <section role="status" aria-label="Checked in" className="space-y-6 text-center">
-              {u?.photo
-                ? <img src={u.photo} alt="" className="mx-auto h-28 w-28 rounded-[2px] object-cover" />
-                : <span aria-hidden="true" className="dye mx-auto grid h-28 w-28 place-items-center rounded-[6px] text-[48px] font-[850] [font-stretch:78%]">{(u?.name || 'W').charAt(0).toUpperCase()}</span>}
-              <div>
-                <p className="text-[15px] text-slate-500">Checked in at <span className="font-mono text-slate-700">{timeNow}</span></p>
-                <h2 className="mt-1 text-[34px] font-[820] leading-tight tracking-[-0.02em] [font-stretch:78%] text-slate-900">{u?.name || 'Welcome'}</h2>
-                {u?.plan && <p className="mt-1 text-[15px] text-slate-600">{getPlanLabel(u.plan)}</p>}
-              </div>
-              {daysLeft !== null && (daysLeft === 0 ? (
-                <p className="text-[20px] font-semibold text-amber-500">Your membership ends today</p>
-              ) : (
-                <p className={`stitch mx-auto flex w-48 flex-col items-center justify-center rounded-[6px] py-5 ${daysLeft <= 7 ? 'border-2 border-amber-500 bg-white text-amber-600' : 'dye stitch-on-dye'}`}>
-                  <span className="block font-numeral text-[68px] leading-none">{daysLeft}</span>
-                  <span className="mt-1 block text-[15px] font-bold [font-stretch:78%]">day{daysLeft === 1 ? '' : 's'} left</span>
-                </p>
-              ))}
-              <button ref={resultButtonRef} type="button" onClick={handleReset} className="btn-outline min-h-14 w-full text-[16px]">Done</button>
-              <p className="text-[13px] text-slate-500">This screen clears by itself in a few seconds.</p>
-            </section>
+            <ResultScreen ms={resultMs} stamp={resultAtRef.current} tone="ok" label="Checked in">
+              <span className="kiosk-face-wrap">
+                <Face user={u} />
+                <span aria-hidden="true" className="kiosk-face-tick"><Check size={26} strokeWidth={3} /></span>
+              </span>
+              <p className="kiosk-result-line">{firstName ? `Welcome, ${firstName}` : 'Welcome'} · checked in at {timeNow}</p>
+              <h2>{u?.name || 'Welcome'}</h2>
+              {(planName || daysLeft !== null) && (
+                <div className="kiosk-result-facts">
+                  {planName && <span className="kiosk-fact">{planName}</span>}
+                  {daysLeft !== null && (daysLeft === 0 ? (
+                    <span className="kiosk-fact is-warn"><b>Your membership ends today</b></span>
+                  ) : (
+                    <span className={`kiosk-fact ${daysLeft <= 7 ? 'is-warn' : ''}`}><b>{daysLeft}</b> day{daysLeft === 1 ? '' : 's'} left</span>
+                  ))}
+                </div>
+              )}
+              {daysLeft !== null && daysLeft >= 0 && daysLeft <= 7 && (
+                <p className="kiosk-result-help">Renew at the front desk or in the member app to keep training.</p>
+              )}
+              {doneButton()}
+            </ResultScreen>
+          ) : result.type === 'denied' ? (
+            <ResultScreen ms={resultMs} stamp={resultAtRef.current} tone="bad" role="alert" label="Can’t check in yet">
+              <Badge tone="bad" />
+              <h2>{u?.name ? `${u.name}, please see the front desk` : 'Please see the front desk'}</h2>
+              <p className="kiosk-result-line">{result.message}</p>
+              <p className="kiosk-result-help">Nothing was recorded. The front desk can help you.</p>
+              {doneButton()}
+            </ResultScreen>
           ) : result.type === 'already' ? (
-            <section role="status" aria-label="Already checked in today" className="space-y-6 border-l-2 border-amber-500 pl-5">
-              <h2 className="text-[26px] font-semibold text-slate-900">You’re already checked in today</h2>
-              {result.message && <p className="text-[15px] text-slate-600">{result.message}</p>}
-              <button ref={resultButtonRef} type="button" onClick={handleReset} className="btn-outline min-h-14 w-full text-[16px]">Done</button>
-            </section>
+            <ResultScreen ms={resultMs} stamp={resultAtRef.current} tone="ok" label="Already checked in today">
+              {u ? <Face user={u} /> : <Badge tone="ok" />}
+              <h2>You’re already checked in today</h2>
+              {result.message && <p className="kiosk-result-line">{result.message}</p>}
+              <p className="kiosk-result-help">Have a good workout. There’s no need to check in again.</p>
+              {doneButton()}
+            </ResultScreen>
           ) : (
-            <section role="alert" className="space-y-6 border-l-2 border-oxblood pl-5">
-              <h2 className="text-[26px] font-semibold text-slate-900">Couldn’t check you in</h2>
-              <p className="text-[15px] text-slate-700">{result.message}</p>
-              <button ref={resultButtonRef} type="button" onClick={handleReset} className="btn-outline min-h-14 w-full text-[16px]">Try again</button>
-            </section>
+            <ResultScreen ms={resultMs} stamp={resultAtRef.current} tone="bad" role="alert">
+              <Badge tone="bad" />
+              <h2>Couldn’t check you in</h2>
+              <p className="kiosk-result-line">{result.message}</p>
+              <p className="kiosk-result-help">Check the digits and try again. The front desk can help.</p>
+              {doneButton('Try again')}
+            </ResultScreen>
           )
         ) : (
-          <div className="space-y-6">
-            <div className="space-y-3 text-center">
-              <h2 className="mx-auto max-w-[18ch] text-[28px] font-[780] leading-[1.08] tracking-[-0.02em] [font-stretch:78%] text-slate-900">{prompt}</h2>
-              {collisionHint && <p className="text-[15px] text-amber-500">{collisionHint}</p>}
-            </div>
+          <div className="kiosk-stage enter">
+            <section aria-labelledby="kiosk-prompt" className="kiosk-card kiosk-pad-card">
+              <div className="text-center">
+                <h2 id="kiosk-prompt" className="kiosk-title kiosk-prompt">{prompt}</h2>
+                {collisionHint && <p className="kiosk-hint mt-2">{collisionHint}</p>}
+              </div>
 
-            <div aria-hidden="true" className={`flex justify-center ${slots > 6 ? 'gap-1.5 sm:gap-3' : 'gap-3'}`}>
-              {Array.from({ length: slots }, (_, k) => (
-                <span key={k} className={`flex h-16 items-end justify-center border-b-2 pb-2 font-mono leading-none text-slate-900 ${slots > 6 ? 'w-[22px] text-[24px] sm:w-9 sm:text-[30px]' : 'w-12 text-[34px]'} ${
-                  k < identifier.length ? 'border-foil' : k === identifier.length ? 'border-slate-500' : 'border-slate-300'}`}>
-                  {identifier[k] || ''}
-                </span>
-              ))}
-            </div>
-            <p className="text-center text-[13px] text-slate-500" aria-live="polite">{identifier.length} of {targetLength} digits</p>
+              <div aria-hidden="true" className={`kiosk-slots ${slots > 6 ? 'is-long' : ''}`}>
+                {Array.from({ length: slots }, (_, k) => (
+                  <span key={k} className={k < identifier.length ? 'is-filled' : k === identifier.length ? 'is-next' : ''}>
+                    {identifier[k] || ''}
+                  </span>
+                ))}
+              </div>
+              <p className="kiosk-count" aria-live="polite">{identifier.length} of {targetLength} digits</p>
 
-            <div className="grid grid-cols-3 gap-3" role="group" aria-label="Number keys">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
-                <button key={digit} type="button" onClick={() => handleKeyPress(digit)} className={DIGIT}>{digit}</button>
-              ))}
-              <button type="button" onClick={handleClear} className={`${KEY} text-[17px] font-medium text-slate-600`}>Clear</button>
-              <button type="button" onClick={() => handleKeyPress('0')} className={DIGIT}>0</button>
-              <button type="button" onClick={handleDelete} aria-label="Delete the last digit" className={`${KEY} text-slate-600`}>
-                <Delete size={26} aria-hidden="true" />
+              <div className="kiosk-pad" role="group" aria-label="Number keys">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                  <button key={digit} type="button" onClick={() => handleKeyPress(digit)} className="kiosk-key">{digit}</button>
+                ))}
+                <button type="button" onClick={handleClear} className="kiosk-key is-quiet">Clear</button>
+                <button type="button" onClick={() => handleKeyPress('0')} className="kiosk-key">0</button>
+                <button type="button" onClick={handleDelete} aria-label="Delete the last digit" className="kiosk-key is-quiet">
+                  <Delete size={28} aria-hidden="true" />
+                </button>
+              </div>
+
+              <button type="button" onClick={() => { if (ready) submitCheckIn(); }} aria-disabled={!ready} aria-busy={isLoading || undefined}
+                className={`kiosk-go ${ready || isLoading ? 'is-ready' : ''}`}>
+                {isLoading && <span className="btn-spinner" aria-hidden="true" />}
+                {isLoading ? 'Checking in…' : 'Check in'}
               </button>
-            </div>
+            </section>
 
-            <button type="button" onClick={() => { if (ready) submitCheckIn(); }} aria-disabled={!ready}
-              className={`${ready || isLoading ? 'btn-primary' : 'inline-flex cursor-not-allowed items-center justify-center rounded-[6px] bg-[rgb(var(--heather))] font-bold text-slate-500'} min-h-16 w-full text-[18px]`}>
-              {isLoading ? 'Checking in…' : 'Check in'}
-            </button>
-
-            <button type="button" onClick={() => { if (!isLoading) startQRScanner(); }} className="btn-outline min-h-12 w-full">
-              <QrCode size={18} aria-hidden="true" /> Show my QR code instead
-            </button>
+            <aside className="kiosk-aside" aria-label="Other ways to check in">
+              {features.checkinQr && <KioskDoorCode onUnpaired={markUnpaired} />}
+              <button type="button" onClick={() => { if (!isLoading) startQRScanner(); }} className="kiosk-alt press">
+                <span aria-hidden="true" className="kiosk-icon-tile is-small"><QrCode size={22} /></span>
+                <span className="min-w-0 text-left">
+                  <b className="block">Show my QR code instead</b>
+                  <span className="block text-[14px] font-normal text-slate-500">Hold the member app’s code up to this camera.</span>
+                </span>
+              </button>
+              <p className="kiosk-help-line">Stuck? The front desk can check you in.</p>
+            </aside>
           </div>
         )}
       </div>
@@ -573,7 +734,7 @@ const CheckInPage: React.FC = () => {
       {isScanningQR && (
         <SheetDialog title="Show your QR code" subtitle="Open My QR code in the member app and hold it up to this camera." onRequestClose={() => void stopQRScanner()}
           footer={<button type="button" onClick={() => void stopQRScanner()} className="btn-outline min-h-12 w-full">Type my digits instead</button>}>
-          <div className="relative mx-auto flex min-h-[280px] max-w-[320px] items-center justify-center overflow-hidden rounded-[4px] border border-slate-200 bg-ink">
+          <div className="relative mx-auto flex min-h-[280px] max-w-[340px] items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-ink">
             <div id="kiosk-qr-reader" className="w-full" />
           </div>
         </SheetDialog>
@@ -590,24 +751,28 @@ const CheckInPage: React.FC = () => {
             <div className="space-y-2">
               {photoPreview ? (
                 <>
-                  <button ref={takePhotoRef} type="button" onClick={handleUploadPhotoAndCheckIn} aria-disabled={isUploadingPhoto} className="btn-primary min-h-14 w-full aria-disabled:opacity-60">
+                  <button ref={takePhotoRef} type="button" onClick={handleUploadPhotoAndCheckIn} aria-disabled={isUploadingPhoto} className="btn-primary inline-flex min-h-14 w-full items-center justify-center gap-2 text-[16px] aria-disabled:opacity-70">
+                    {isUploadingPhoto && <span className="btn-spinner" aria-hidden="true" />}
                     {isUploadingPhoto ? 'Checking in…' : 'Use this photo and check in'}
                   </button>
                   <button type="button" onClick={() => { if (!isUploadingPhoto) fileInputRef.current?.click(); }} className="btn-outline min-h-12 w-full">Take it again</button>
                 </>
               ) : (
-                <button ref={takePhotoRef} type="button" onClick={() => { if (!isUploadingPhoto) fileInputRef.current?.click(); }} aria-disabled={isUploadingPhoto} className="btn-primary min-h-14 w-full aria-disabled:opacity-60">
-                  <Camera size={18} aria-hidden="true" /> {isUploadingPhoto ? 'Preparing photo…' : 'Take a photo'}
+                <button ref={takePhotoRef} type="button" onClick={() => { if (!isUploadingPhoto) fileInputRef.current?.click(); }} aria-disabled={isUploadingPhoto} className="btn-primary inline-flex min-h-14 w-full items-center justify-center gap-2 text-[16px] aria-disabled:opacity-70">
+                  {isUploadingPhoto ? <span className="btn-spinner" aria-hidden="true" /> : <Camera size={18} aria-hidden="true" />} {isUploadingPhoto ? 'Preparing photo…' : 'Take a photo'}
                 </button>
               )}
-              <button type="button" onClick={() => { if (!isUploadingPhoto) closePhotoModal(); }} className="min-h-11 w-full text-[14px] text-slate-500 hover:text-slate-900">Cancel</button>
+              <button type="button" onClick={() => { if (!isUploadingPhoto) closePhotoModal(); }} className="min-h-11 w-full rounded-[10px] text-[14px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">Cancel</button>
             </div>
           }
         >
           {photoPreview ? (
-            <img src={photoPreview} alt="Your photo" className="mx-auto h-40 w-40 rounded-full border border-foil/60 object-cover" />
+            <img src={photoPreview} alt="Your photo" className="mx-auto h-44 w-44 rounded-full border-4 border-white object-cover shadow-lg" />
           ) : (
-            <p className="text-[14px] text-slate-600">Look straight at the camera, in good light.</p>
+            <div className="flex items-center gap-4 rounded-xl bg-slate-50 p-4">
+              <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white text-slate-600 shadow-sm"><Camera size={22} /></span>
+              <p className="text-[15px] text-slate-600">Look straight at the camera, in good light.</p>
+            </div>
           )}
           <input type="file" accept="image/*" capture="user" ref={fileInputRef} onChange={handlePhotoSelect} className="hidden" tabIndex={-1} aria-hidden="true" />
         </SheetDialog>

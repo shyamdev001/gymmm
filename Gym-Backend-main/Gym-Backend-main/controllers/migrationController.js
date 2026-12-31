@@ -113,7 +113,7 @@ exports.backfillMembershipHistory = async (req, res) => {
     });
   } catch (error) {
     logger.error('Join backfill failed: %s', error.message);
-    res.status(500).json({ status: 'error', message: 'Adding join records failed: ' + error.message });
+    res.status(500).json({ status: 'error', message: 'Adding join records failed. Please try again.' });
   }
 };
 
@@ -136,7 +136,8 @@ exports.getMigrationStatus = async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ status: 'error', message: error.message });
+    console.error('migrationController failed:', error);
+    res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -277,7 +278,7 @@ exports.backfillPaidAt = async (req, res) => {
     });
   } catch (error) {
     logger.error('paidAt backfill failed', { message: error.message, stack: error.stack });
-    res.status(500).json({ status: 'error', message: 'Backfill failed: ' + error.message });
+    res.status(500).json({ status: 'error', message: 'Backfill failed. Please try again.' });
   }
 };
 
@@ -373,7 +374,7 @@ exports.getDataHealth = async (req, res) => {
     res.status(200).json({ status: 'success', data: report });
   } catch (error) {
     logger.error('Data health scan failed', { message: error.message, stack: error.stack });
-    res.status(500).json({ status: 'error', message: 'Data health scan failed: ' + error.message });
+    res.status(500).json({ status: 'error', message: 'Data health scan failed. Please try again.' });
   }
 };
 
@@ -405,6 +406,6 @@ exports.repairDataHealth = async (req, res) => {
     res.status(200).json({ status: 'success', data: { durationsFixed, membersFixed, after: report } });
   } catch (error) {
     logger.error('Data health repair failed', { message: error.message, stack: error.stack });
-    res.status(500).json({ status: 'error', message: 'Data health repair failed: ' + error.message });
+    res.status(500).json({ status: 'error', message: 'Data health repair failed. Please try again.' });
   }
 };

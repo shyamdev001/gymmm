@@ -168,3 +168,20 @@ describe('PT: assigning a package', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
+
+describe('PT: package form checks', () => {
+  test('sessions must be a whole number from 1 to 500 and a price can\u2019t be negative', async () => {
+    render(<PTSection users={members} />);
+    await userEvent.click(await screen.findByRole('button', { name: /assign package/i }));
+    const dialog = screen.getByRole('dialog', { name: /assign a pt package/i });
+    const sessions = within(dialog).getByLabelText(/^sessions$/i);
+    await userEvent.clear(sessions);
+    await userEvent.type(sessions, '501');
+    await userEvent.type(within(dialog).getByLabelText(/price/i), '-5');
+    await userEvent.click(within(dialog).getByRole('button', { name: /^assign package$/i }));
+    expect(sessions).toHaveAttribute('aria-invalid', 'true');
+    expect(sessions).toHaveAccessibleDescription(/1 to 500/i);
+    expect(within(dialog).getByLabelText(/price/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.some((c) => c.init.method === 'POST')).toBe(false);
+  });
+});

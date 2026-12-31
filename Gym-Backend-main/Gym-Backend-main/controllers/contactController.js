@@ -3,15 +3,28 @@ const Contact = require('../models/Contact');
 const { sendEmail, createContactAdminEmail, createContactUserEmail } = require('../services/emailService');
 
 const validator = require('validator');
+const { normalizePhone } = require('../utils/contact');
+
+// Follow-ups: a real date, not before 2000 and at most 2 years ahead
+const followUpDate = (raw) => {
+    if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return null;
+    if (d < new Date('2000-01-01T00:00:00Z') || d.getTime() > Date.now() + 2 * 366 * 86400000) return null;
+    return d;
+};
 
 // @desc    Submit contact form
 // @route   POST /api/contact
 // @access  Public
 exports.submitContactForm = async (req, res) => {
     try {
-        const { name, email, phone, subject, message } = req.body;
+        const { name, email, phone, subject, message } = req.body || {};
+        const isText = (x) => typeof x === 'string';
 
-        if (!name || !email || !message) {
+        // Text only: an object or array used to be saved as "[object Object]"
+        if (!isText(name) || !name.trim() || !isText(email) || !email.trim() || !isText(message) || !message.trim() ||
+            (subject !== undefined && subject !== null && !isText(subject))) {
             return res.status(400).json({
                 success: false,
                 error: 'Name, valid email, and message are required.'
@@ -27,10 +40,17 @@ exports.submitContactForm = async (req, res) => {
         }
 
         // Sanitize strings to avoid email header injection and spam abuse
-        const cleanName = String(name).slice(0, 100).replace(/[\r\n]/g, ' ');
-        const cleanSubject = String(subject || 'General Inquiry').slice(0, 100).replace(/[\r\n]/g, ' ');
-        const cleanMessage = String(message).slice(0, 2000);
-        const cleanPhone = phone ? String(phone).slice(0, 20) : '';
+        const cleanName = name.trim().slice(0, 100).replace(/[\r\n]/g, ' ');
+        const cleanSubject = ((subject || '').trim() || 'General Inquiry').slice(0, 100).replace(/[\r\n]/g, ' ');
+        const cleanMessage = message.trim().slice(0, 2000);
+        // Optional; when given it must be a real mobile number (stored as 10 digits)
+        let cleanPhone = '';
+        if (phone !== undefined && phone !== null && String(phone).trim() !== '') {
+            cleanPhone = (typeof phone === 'string' || typeof phone === 'number') ? normalizePhone(phone) : null;
+            if (!cleanPhone) {
+                return res.status(400).json({ success: false, field: 'phone', error: 'Phone number must be a valid 10-digit mobile number.' });
+            }
+        }
 
         // Create contact record
         const contact = await Contact.create({
@@ -39,6 +59,9 @@ exports.submitContactForm = async (req, res) => {
             phone: cleanPhone,
             subject: cleanSubject,
             message: cleanMessage
+        });
+        require('../services/staffNotify').notifyStaff('inquiry', {
+            id: String(contact._id), name: cleanName, subject: cleanSubject, visit: /^visit request/i.test(cleanSubject || '')
         });
 
         runInBackground('contact form emails', async () => {
@@ -124,7 +147,7 @@ exports.getInquiries = async (req, res) => {
             filter.status = { $nin: ['joined', 'closed'] };
         }
         if (SOURCES.includes(source)) filter.source = source;
-        const q = clean(req.query.q, 60);
+        const q = typeof req.query.q === 'string' ? clean(req.query.q, 60) : '';
         if (q) {
             const rx = new RegExp(escapeRegex(q), 'i');
             filter.$or = [{ name: rx }, { email: rx }, { phone: rx }, { subject: rx }, { message: rx }];
@@ -158,18 +181,26 @@ exports.getInquirySummary = async (req, res) => {
 // @access  Private (Admin)
 exports.createLead = async (req, res) => {
     try {
-        const name = clean(req.body.name, 100);
-        const phone = clean(req.body.phone, 20).replace(/[^\d+\s-]/g, '');
-        const email = clean(req.body.email, 120).toLowerCase();
-        if (!name) return res.status(400).json({ success: false, error: 'Name is required.' });
+        const body = req.body || {};
+        for (const key of ['name', 'phone', 'email', 'subject', 'message', 'adminNote']) {
+            if (body[key] !== undefined && body[key] !== null && typeof body[key] !== 'string' && typeof body[key] !== 'number') {
+                return res.status(400).json({ success: false, field: key, error: `${key === 'adminNote' ? 'Note' : key[0].toUpperCase() + key.slice(1)} must be text.` });
+            }
+        }
+        const name = clean(body.name, 100);
+        const rawPhone = clean(body.phone, 20);
+        const phone = rawPhone ? normalizePhone(rawPhone) : '';
+        const email = clean(body.email, 120).toLowerCase();
+        if (!name) return res.status(400).json({ success: false, field: 'name', error: 'Name is required.' });
+        if (phone === null) return res.status(400).json({ success: false, field: 'phone', error: 'Phone number must be a valid 10-digit mobile number.' });
         if (!phone && !email) return res.status(400).json({ success: false, error: 'Add a phone number or email so you can follow up.' });
         if (email && !validator.isEmail(email)) return res.status(400).json({ success: false, error: 'Please enter a valid email.' });
         const source = SOURCES.includes(req.body.source) && req.body.source !== 'website' ? req.body.source : 'walk-in';
 
         let followUpAt = null;
         if (req.body.followUpAt) {
-            followUpAt = new Date(req.body.followUpAt);
-            if (isNaN(followUpAt.getTime())) return res.status(400).json({ success: false, error: 'Invalid follow-up date.' });
+            followUpAt = followUpDate(req.body.followUpAt);
+            if (!followUpAt) return res.status(400).json({ success: false, field: 'followUpAt', error: 'Pick a follow-up date within the next 2 years.' });
         }
 
         const lead = await Contact.create({
@@ -203,13 +234,18 @@ exports.updateInquiryStatus = async (req, res) => {
             if (!STATUSES.includes(req.body.status)) return res.status(400).json({ success: false, error: 'Invalid status' });
             update.status = req.body.status;
         }
-        if (req.body.adminNote !== undefined) update.adminNote = String(req.body.adminNote || '').trim().slice(0, 1000);
+        if (req.body.adminNote !== undefined) {
+            if (req.body.adminNote !== null && typeof req.body.adminNote !== 'string') {
+                return res.status(400).json({ success: false, field: 'adminNote', error: 'Note must be text.' });
+            }
+            update.adminNote = String(req.body.adminNote || '').trim().slice(0, 1000);
+        }
         if (req.body.followUpAt !== undefined) {
             if (req.body.followUpAt === null || req.body.followUpAt === '') {
                 update.followUpAt = null;
             } else {
-                const d = new Date(req.body.followUpAt);
-                if (isNaN(d.getTime())) return res.status(400).json({ success: false, error: 'Invalid follow-up date' });
+                const d = followUpDate(req.body.followUpAt);
+                if (!d) return res.status(400).json({ success: false, field: 'followUpAt', error: 'Pick a follow-up date within the next 2 years.' });
                 update.followUpAt = d;
             }
         }

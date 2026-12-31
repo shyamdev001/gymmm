@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Lock } from 'lucide-react';
 import { useAuthStore, type StaffInfo } from '../store/useAuthStore';
 import { apiClient } from '../utils/apiClient';
 
@@ -125,20 +126,24 @@ const SessionExpiredDialog = ({ onSignOut, onResumed, onDifferentUser }: Props) 
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-ink/80 p-4">
+    <div className="desk-backdrop fixed inset-0 z-[1000] flex items-end justify-center sm:items-center sm:p-4">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-sm rounded-[6px] border border-slate-300 bg-white p-6 text-slate-900 shadow-2xl"
+        aria-describedby={`${titleId}-d`}
+        className="desk-modal w-full max-w-[400px] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-slate-900 sm:pb-6"
       >
-        <h2 id={titleId} className="border-b border-foil/50 pb-3 text-[18px] font-semibold">Your session has ended</h2>
-        <p className="mt-3 text-[14px] text-slate-600">Sign in again to carry on. Nothing on this screen is lost.</p>
+        <span aria-hidden="true" className="mb-4 grid h-10 w-10 place-items-center rounded-xl bg-slate-100 text-slate-600">
+          <Lock size={18} />
+        </span>
+        <h2 id={titleId} className="text-[18px] font-semibold leading-tight">Your session has ended</h2>
+        <p id={`${titleId}-d`} className="mt-1.5 text-[14px] leading-relaxed text-slate-500">Sign in again to carry on. Nothing on this screen is lost.</p>
 
-        <form onSubmit={submit} className="mt-4 space-y-3">
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium">Email</span>
+        <form onSubmit={submit} className="mt-5 space-y-3.5">
+          <label className="block">
+            <span className="desk-label">Email</span>
             <input
               ref={emailRef}
               type="email"
@@ -146,11 +151,11 @@ const SessionExpiredDialog = ({ onSignOut, onResumed, onDifferentUser }: Props) 
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="input-field min-h-11 w-full px-3 text-base"
+              className="input-field min-h-11 w-full px-3 text-[15px]"
             />
           </label>
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium">Password</span>
+          <label className="block">
+            <span className="desk-label">Password</span>
             <input
               ref={passwordRef}
               type="password"
@@ -158,23 +163,26 @@ const SessionExpiredDialog = ({ onSignOut, onResumed, onDifferentUser }: Props) 
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="input-field min-h-11 w-full px-3 text-base"
+              aria-invalid={error ? true : undefined}
+              className="input-field min-h-11 w-full px-3 text-[15px]"
             />
           </label>
 
           {error && (
-            <p role="alert" className="text-[14px] text-oxblood">{error}</p>
+            <p role="alert" className="desk-error">{error}</p>
           )}
 
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <button type="button" onClick={signOut} className="min-h-11 px-1 text-[14px] text-slate-600 underline underline-offset-4 hover:text-slate-900">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <button type="button" onClick={signOut} className="btn-outline min-h-11 px-4 text-[14px] sm:border-0 sm:bg-transparent sm:px-1 sm:shadow-none sm:text-slate-600 sm:hover:bg-transparent sm:hover:text-slate-900">
               Sign out
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="btn-primary min-h-11 px-5 disabled:opacity-60"
+              aria-busy={busy || undefined}
+              className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 px-5 disabled:opacity-80"
             >
+              {busy && <span className="btn-spinner" aria-hidden="true" />}
               {busy ? 'Signing in…' : 'Sign in'}
             </button>
           </div>

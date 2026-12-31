@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import SheetDialog from './SheetDialog';
 
 /**
@@ -29,7 +30,7 @@ export const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onCon
       onRequestClose={onClose}
       initialFocusRef={signOut}
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} className="btn-outline min-h-11 px-4">Cancel</button>
           <button ref={signOut} type="button" onClick={onConfirm} className="btn-primary min-h-11 px-5">Sign out</button>
         </div>
@@ -71,7 +72,7 @@ export const ConfirmActionPopup: React.FC<ConfirmActionPopupProps> = ({ confirmA
         onRequestClose={onCancel}
         initialFocusRef={cancelBtn}
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button ref={cancelBtn} type="button" onClick={onCancel} className="btn-outline min-h-11 px-4">Cancel</button>
             {/* Focus starts on Cancel: a held or repeated Enter must not mark money received */}
             <button type="button" onClick={() => onProceed(undefined)} className="btn-primary min-h-11 px-5">Payment received</button>
@@ -88,22 +89,25 @@ export const ConfirmActionPopup: React.FC<ConfirmActionPopupProps> = ({ confirmA
       title={`Delete ${who}?`}
       onRequestClose={onCancel}
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={onCancel} className="btn-outline min-h-11 px-4">Cancel</button>
           <button type="button" onClick={() => onProceed(reason)} className="btn-danger min-h-11 px-5">Delete member</button>
         </div>
       }
     >
       <div className="space-y-4 text-[14px]">
-        <p className="text-slate-700">They’re removed from your members and their photo is deleted. This can’t be undone.</p>
-        <fieldset className="space-y-1">
+        <p className="desk-danger-note">
+          <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <span>They’re removed from your members and their photo is deleted. This can’t be undone.</span>
+        </p>
+        <fieldset className="space-y-2">
           <legend className="mb-1 font-semibold text-slate-900">Why are they being deleted?</legend>
           {REASONS.map((r) => (
             <label key={r.value}
-              className="flex min-h-11 cursor-pointer items-start gap-3 rounded-[3px] px-2 py-2 hover:bg-slate-200 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-foil">
+              className="flex min-h-11 cursor-pointer items-start gap-3 rounded-[10px] border border-slate-200 px-3 py-2.5 transition-colors hover:bg-slate-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-500/5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-600">
               <input type="radio" name={`${uid}-reason`} value={r.value} checked={reason === r.value}
                 onChange={() => setReason(r.value)} aria-labelledby={`${uid}-${r.value}-label`} aria-describedby={`${uid}-${r.value}`}
-                className="mt-1 h-4 w-4 shrink-0 accent-[rgb(var(--foil))] !outline-none" />
+                className="mt-1 h-4 w-4 shrink-0 accent-[rgb(var(--brand-600))] !outline-none" />
               <span>
                 <span id={`${uid}-${r.value}-label`} className="block font-semibold text-slate-900">{r.label}</span>
                 <span id={`${uid}-${r.value}`} className="block text-[13px] text-slate-500">{r.note}</span>

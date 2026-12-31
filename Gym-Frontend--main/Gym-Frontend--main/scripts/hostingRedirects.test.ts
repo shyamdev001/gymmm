@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildRedirects, assertApiConfigured } from './hostingRedirects';
+import { buildRedirects, buildTomlRedirects, assertApiConfigured } from './hostingRedirects';
 
 describe('hosting redirects (Netlify _redirects), generated per gym at build time', () => {
   test('with API_PROXY_TARGET the site forwards /api and the app manifests to that gym\'s backend', () => {
@@ -39,5 +39,44 @@ describe('hosting redirects (Netlify _redirects), generated per gym at build tim
     expect(() => assertApiConfigured({ VITE_API_URL: 'https://api.g.in' })).not.toThrow();
     // Vercel cannot use the Netlify forward: it needs VITE_API_URL
     expect(() => assertApiConfigured({ API_PROXY_TARGET: 'https://api.g.in', VERCEL: '1' })).toThrow(/VITE_API_URL/);
+  });
+});
+
+describe('signed forward (NETLIFY_PROXY_SIGNATURE set): rules go to netlify.toml, /api signed', () => {
+  const env = { API_PROXY_TARGET: 'https://api.mygym.in/', NETLIFY_PROXY_SIGNATURE: 'secret-value' };
+
+  test('the /api rule is signed with the env var NAME (never the secret), in order, ending with the page fallback', () => {
+    const toml = buildTomlRedirects(env);
+    expect(toml).not.toContain('secret-value');
+    const blocks = toml.split('[[redirects]]').slice(1);
+    expect(blocks).toHaveLength(5);
+    expect(blocks[0]).toContain('from = "/api/*"');
+    expect(blocks[0]).toContain('to = "https://api.mygym.in/api/:splat"');
+    expect(blocks[0]).toContain('force = true');
+    expect(blocks[0]).toContain('signed = "NETLIFY_PROXY_SIGNATURE"');
+    expect(blocks.slice(1).join('')).not.toContain('signed');
+    expect(blocks[4]).toContain('from = "/*"');
+    expect(blocks[4]).not.toContain('force');
+  });
+
+  test('_redirects then holds no rules, so its page fallback can never catch /api first', () => {
+    expect(buildRedirects(env)).not.toMatch(/^\//m);
+  });
+
+  test('without the signature nothing changes: _redirects as before, nothing for netlify.toml', () => {
+    expect(buildTomlRedirects({ API_PROXY_TARGET: 'https://api.mygym.in' })).toBe('');
+    expect(buildRedirects({ API_PROXY_TARGET: 'https://api.mygym.in' })).toContain('/api/*  https://api.mygym.in/api/:splat  200!');
+    expect(buildTomlRedirects({ NETLIFY_PROXY_SIGNATURE: 'x' })).toBe('');
+  });
+
+  test('the appended rules are valid TOML next to the file\'s own settings', () => {
+    const toml = fs.readFileSync(path.join(__dirname, '..', 'netlify.toml'), 'utf8') + buildTomlRedirects(env);
+    // Every [[redirects]] block has exactly one from/to/status
+    const blocks = toml.split('[[redirects]]').slice(1).map((b) => b.split(/\n\[/)[0]);
+    for (const b of blocks) {
+      expect(b.match(/^\s*from = /gm)).toHaveLength(1);
+      expect(b.match(/^\s*to = /gm)).toHaveLength(1);
+      expect(b.match(/^\s*status = 200$/gm)).toHaveLength(1);
+    }
   });
 });

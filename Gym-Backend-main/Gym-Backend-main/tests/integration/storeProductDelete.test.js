@@ -20,7 +20,8 @@ const make = async (overrides = {}) => {
   return Product.create({ name: 'Whey', category: cat._id, price: 2000, stockQuantity: 5, ...overrides });
 };
 const listAll = async () => {
-  const res = await callController(storeController.getProducts, { query: { includeInactive: 'true' } });
+  // The staff route (/products/all) marks the request; the public one never lists hidden items
+  const res = await callController(storeController.getProducts, { query: {}, staffList: true });
   return res.body.data.map((p) => String(p._id));
 };
 
@@ -34,6 +35,12 @@ test('a deleted product is not listed again, even with hidden products included'
 test('a hidden (switched off) product is still listed for staff', async () => {
   const p = await make({ status: 'inactive' });
   assert.ok((await listAll()).includes(String(p._id)));
+});
+
+test('LOOPHOLE: the public list never shows hidden products, even when asked to', async () => {
+  const p = await make({ status: 'inactive' });
+  const res = await callController(storeController.getProducts, { query: { includeInactive: 'true' } });
+  assert.ok(!res.body.data.map((x) => String(x._id)).includes(String(p._id)));
 });
 
 test('products deleted before this change (placeholder image) stay hidden too', async () => {

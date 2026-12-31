@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest';
 import type { User } from '../types/user';
-import { buildWorklist, whenText, reminderText, firstName, arrivalMarks, takenBetween, waLink, bookCounts, activeByPlan, usualSoFar, usualLine, STRIP_MINUTES } from './dashboardWork';
+import { buildWorklist, whenText, reminderText, firstName, arrivalMarks, takenBetween, waLink, bookCounts, activeByPlan, isActiveMember, usualSoFar, usualLine, STRIP_MINUTES } from './dashboardWork';
 
 // End of an IST calendar day, stored the way the server stores it (UTC instant)
 const endOn = (ymd: string) => new Date(`${ymd}T18:29:59.999Z`).toISOString();
@@ -165,5 +165,26 @@ describe('the usual day', () => {
 
   test('before 5 am it does not count people who have not arrived yet', () => {
     expect(usualLine(usual, 0, false, true)).toBeNull();
+  });
+});
+
+describe('isActiveMember (shared by the dashboard and Reports)', () => {
+  const today = '2026-03-10';
+  const m = (over: Record<string, unknown>) => ({ _id: 'x', name: 'X', endDate: '2026-03-20T00:00:00.000Z', paymentStatus: 'confirmed', ...over }) as never;
+  test('a member whose plan has not ended is active, the end day included', () => {
+    expect(isActiveMember(m({}), today)).toBe(true);
+    expect(isActiveMember(m({ endDate: '2026-03-10T15:00:00.000Z' }), today)).toBe(true);
+  });
+  test('frozen, lapsed, deleted and guests are not active', () => {
+    expect(isActiveMember(m({ isFrozen: true }), today)).toBe(false);
+    expect(isActiveMember(m({ endDate: '2026-03-09T10:00:00.000Z' }), today)).toBe(false);
+    expect(isActiveMember(m({ isDeleted: true }), today)).toBe(false);
+    expect(isActiveMember(m({ isGuest: true }), today)).toBe(false);
+  });
+  test('bookCounts.active uses the same rule', () => {
+    const users = [m({}), m({ isFrozen: true }), m({ endDate: '2026-03-01T00:00:00.000Z' }), m({ paymentStatus: 'pending' })];
+    const c = bookCounts(users, today);
+    expect(c.active).toBe(users.filter((u) => isActiveMember(u, today)).length);
+    expect(c).toMatchObject({ active: 2, frozen: 1, lapsed: 1, unpaid: 1 });
   });
 });

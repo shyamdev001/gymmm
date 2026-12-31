@@ -61,11 +61,39 @@ const generateReceipt = async (user) => {
     secret,
     { expiresIn: '30d' }
   );
+  // Number the payment now (when it is confirmed and its receipt link is made)
+  try {
+    const paid = latestPaidEntry(user.membershipHistory);
+    if (paid) await require('../utils/receiptNumber').ensureReceiptNo(user._id, paid);
+  } catch (e) {
+    console.warn('Receipt number not assigned yet:', e.message);
+  }
   return `/api/receipt/download/${user._id.toString()}?token=${token}`;
 };
 
 // Function to generate PDF on-demand for download
+/** Thrown when a member has no confirmed payment: there is nothing to give a receipt for. */
+class NoPaymentError extends Error {
+  constructor() {
+    super('No payment recorded yet. A receipt can be made once a payment is confirmed.');
+    this.code = 'NO_PAYMENT';
+    this.statusCode = 400;
+  }
+}
+
+/** The money still owed: the latest pending entry (an unpaid renewal / registration), if any. */
+const amountDueEntry = (user) => {
+  const h = user.membershipHistory || [];
+  for (let i = h.length - 1; i >= 0; i--) {
+    if (h[i] && h[i].paymentStatus === 'pending' && Number(h[i].amount) > 0) return h[i];
+  }
+  return null;
+};
+
 const generateReceiptForDownload = async (user) => {
+  // A receipt is proof of a payment: never print plan price as "paid" for a member who hasn't paid
+  const receiptPayment = latestPaidEntry(user && user.membershipHistory);
+  if (!receiptPayment) throw new NoPaymentError();
   try {
     console.log('📄 Generating ONE-PAGE receipt PDF (updated compact version)...');
     const brand = await getBranding();
@@ -180,14 +208,18 @@ const generateReceiptForDownload = async (user) => {
     let yPos = headerHeight + 25; // More spacing after header
     
     // Receipt Info Box - Professional card design
-    const receiptNumber = `RCP-${user._id.toString().slice(-8).toUpperCase()}`;
+    // One number per payment (atomic counter); falls back to the old per-member number if the
+    // counter can't be reached, so a receipt is never blocked by it
+    let receiptNumber = `RCP-${user._id.toString().slice(-8).toUpperCase()}`;
+    try {
+      receiptNumber = (await require('../utils/receiptNumber').ensureReceiptNo(user._id, receiptPayment)) || receiptNumber;
+    } catch (e) {
+      console.warn('Receipt number not assigned, using member number:', e.message);
+    }
     const memberId = `MEM-${user._id.toString().slice(-8).toUpperCase()}`;
-    
-    // Try to get payment date from membership history, otherwise use current date
-    // Use Indian Standard Time (IST) timezone for all date/time formatting
-    let paymentDate = new Date();
-    const receiptPayment = latestPaidEntry(user.membershipHistory);
-    if (receiptPayment) paymentDate = paidOn(receiptPayment);
+
+    // Date of the payment this receipt is for, in IST
+    const paymentDate = paidOn(receiptPayment);
     
     // Format date and time in Indian Standard Time (IST)
     const currentDate = paymentDate.toLocaleDateString('en-GB', {
@@ -370,10 +402,10 @@ const generateReceiptForDownload = async (user) => {
       });
     // Retrieve the exact amount the member paid / had locked at registration or renewal
     // The paid amount only: an unpaid renewal must never print as money received
-    const latestHistory = latestPaidEntry(user.membershipHistory);
-
-    const amount = latestHistory ? latestHistory.amount : await getPlanAmountAsync(user.plan);
+    const amount = Number(receiptPayment.amount) || 0;
     const formattedAmount = formatIndianPrice(amount);
+    // A pay QR only when money is still owed (an unpaid renewal), for that amount
+    const dueEntry = amountDueEntry(user);
 
     // Real status instead of a hardcoded 'Active' (frozen / expired / pending payment)
     const pdfDaysLeft = user.endDate ? istDaysLeft(user.endDate) : -1;
@@ -424,14 +456,16 @@ const generateReceiptForDownload = async (user) => {
     const totalContentWidth = doc.page.width - (pageMargin * 2);
     const columnWidth = (totalContentWidth - columnSpacing) / 2;
     const leftColumnX = pageMargin;
-    const rightColumnX = pageMargin + columnWidth + columnSpacing;
+    // Nothing owed: no QR, the amount box sits in the middle
+    const rightColumnX = dueEntry ? pageMargin + columnWidth + columnSpacing : pageMargin + (totalContentWidth - columnWidth) / 2;
     const sectionHeight = 160; // Increased height for better balance
 
-    // Left Column - Payment QR Code (if available)
-    try {
+    // Left Column - Payment QR Code for the amount still due (only when something is due)
+    if (dueEntry) try {
+      const dueAmount = Number(dueEntry.amount);
       const upiIntent = buildUpiIntent(brand, {
-        amount: amount,
-        note: `${brand.name} ${getPlanDisplayName(user.plan)} - ${user.name}`
+        amount: dueAmount,
+        note: `${brand.name} ${getPlanDisplayName(dueEntry.plan || user.plan)} - ${user.name}`
       });
       
       const paymentQRCodeDataURL = await QRCode.toDataURL(upiIntent, {
@@ -459,7 +493,7 @@ const generateReceiptForDownload = async (user) => {
         .fontSize(10)
         .fillColor(onAccent)
         .font('Helvetica-Bold')
-        .text('PAYMENT QR CODE', leftColumnX, yPos + 9, { 
+        .text(`PAY ${formatIndianPrice(dueAmount).toUpperCase()} DUE`, leftColumnX, yPos + 9, { 
           align: 'center', 
           width: columnWidth 
         });
@@ -476,7 +510,7 @@ const generateReceiptForDownload = async (user) => {
         .fontSize(8)
         .fillColor(darkGray)
         .font('Helvetica')
-        .text('Scan to pay via UPI', leftColumnX, qrFooterY, { 
+        .text('Scan to pay the amount due via UPI', leftColumnX, qrFooterY, { 
           align: 'center', 
           width: columnWidth 
         });
@@ -531,8 +565,8 @@ const generateReceiptForDownload = async (user) => {
     const badgeY = amountY + 35;
     const badgeHeight = 28;
     const badgePadding = 20;
-    // Badge reflects the real payment state (Helvetica has no ✓ glyph, so plain text)
-    const paymentConfirmed = (user.paymentStatus || 'confirmed') === 'confirmed';
+    // The amount shown is a confirmed payment (Helvetica has no ✓ glyph, so plain text)
+    const paymentConfirmed = true;
     doc
       .rect(rightColumnX + badgePadding, badgeY, columnWidth - (badgePadding * 2), badgeHeight)
       .fill(paymentConfirmed ? successColor : '#f59e0b');
@@ -552,7 +586,7 @@ const generateReceiptForDownload = async (user) => {
       .fontSize(9)
       .fillColor(darkGray)
       .font('Helvetica')
-      .text(`Payment: ${user.paymentMethod === 'online' ? 'Online' : 'Cash'}`, 
+      .text(`Payment: ${(receiptPayment.paymentMode || user.paymentMethod) === 'online' ? 'Online' : 'Cash'}`, 
             rightColumnX, paymentMethodY, { 
               align: 'center', 
               width: columnWidth 
@@ -639,11 +673,19 @@ const generateReceiptForDownload = async (user) => {
     const disclaimerSpacing = 16;
     const disclaimerY = addressY + disclaimerSpacing;
     const disclaimerBottomPadding = 10;
+    // Public check link (it carries a check code: receipt numbers alone are guessable)
+    const receiptCode = require('../utils/receiptCode');
+    const verifyUrl = require('../utils/receiptNumber').isNewReceiptNo(receiptNumber)
+      ? receiptCode.verifyUrlOfReceiptNo(receiptNumber)
+      : receiptCode.verifyUrlOf(user._id);
+    const hasVerifyUrl = /^https?:\/\//.test(verifyUrl);
     doc
-      .fontSize(8)
+      .fontSize(hasVerifyUrl ? 7 : 8)
       .fillColor(darkGray)
       .font('Helvetica')
-      .text('This is a computer-generated receipt. No signature required.', 0, disclaimerY, { align: 'center' });
+      .text(hasVerifyUrl
+        ? `Computer-generated receipt, no signature required. Verify it at ${verifyUrl}`
+        : 'This is a computer-generated receipt. No signature required.', 0, disclaimerY, { align: 'center' });
     
     // Verify footer content fits within allocated height
     const footerContentBottom = disclaimerY + disclaimerBottomPadding;
@@ -1169,4 +1211,4 @@ const generateAllMembersPDF = async (users) => {
   }
 };
 
-module.exports = { generateReceipt, generateReceiptForDownload, generateAllMembersPDF, loadLogo };
+module.exports = { generateReceipt, generateReceiptForDownload, generateAllMembersPDF, loadLogo, NoPaymentError, amountDueEntry };

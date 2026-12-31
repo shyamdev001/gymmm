@@ -208,8 +208,13 @@ exports.assignPlan = async (req, res) => {
 
     let validTill = null;
     if (req.body.validTill) {
-      validTill = new Date(req.body.validTill);
+      validTill = typeof req.body.validTill === 'string' ? new Date(req.body.validTill) : new Date(NaN);
       if (isNaN(validTill.getTime())) return bad(res, 'Invalid "valid till" date');
+      // Defaults to the member's end date, which may be past for an expired member; a typo
+      // year (20266) is refused
+      if (validTill < new Date('2000-01-01T00:00:00Z') || validTill.getTime() > Date.now() + 5 * 366 * 86400000) {
+        return bad(res, '"Valid till" must be a date within the next 5 years.');
+      }
     }
     const template = isId(req.body.templateId) ? req.body.templateId : null;
 
@@ -266,6 +271,11 @@ exports.adminPlanPdf = async (req, res) => {
     if (!isId(req.params.planId)) return bad(res, 'Invalid plan id');
     const plan = await MemberPlan.findById(req.params.planId).lean();
     if (!plan) return bad(res, 'Plan not found', 404);
+    // A trainer limited to assigned members may only print those members' plans
+    const trainerId = require('../utils/permissions').limitedTrainerId(req.user);
+    if (trainerId && !(await User.exists({ _id: plan.user, assignedTrainer: trainerId }))) {
+      return bad(res, 'This member is not assigned to you.', 403);
+    }
     if (!plan.sections?.length) return bad(res, 'This plan is an uploaded file. Open the attached file instead.', 409);
     const user = await User.findById(plan.user).select('name').lean();
     const buf = await generatePlanPDF(plan, user);

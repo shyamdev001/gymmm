@@ -2,7 +2,8 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, Phone, RefreshCw, Search } from 'lucide-react';
 import { useFeatures } from '../../hooks/useFeatures';
 import { User, hasPendingRenewal } from '../../types/user';
-import { getDaysLeft, getPhotoUrl, getPlanLabel, handleImageError } from '../../utils/helpers';
+import { getDaysLeft, getPlanLabel } from '../../utils/helpers';
+import { Avatar } from './AdminPageHeader';
 
 const MemberPlansPanel = React.lazy(() => import('./plans/MemberPlansPanel'));
 
@@ -17,7 +18,7 @@ interface Props {
   onRetry?: () => void;
 }
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
+const LINK = 'st-link';
 const SEARCH_FROM = 6; // with fewer members a search box is just clutter
 
 const longDate = (d?: string) => {
@@ -45,7 +46,7 @@ const standing = (u: User): { text: string; tone: Tone } => {
   return d;
 };
 const last10 = (v: string) => v.replace(/\D/g, '').slice(-10);
-const TONE: Record<Tone, string> = { ok: 'text-slate-500', due: 'text-amber-500', off: 'text-oxblood' };
+const TONE: Record<Tone, string> = { ok: 'chip chip-mute', due: 'chip chip-warn', off: 'chip chip-bad' };
 
 const TrainerMembersSection: React.FC<Props> = ({ users, usersState = 'ready', onRetry }) => {
   const features = useFeatures();
@@ -97,21 +98,21 @@ const TrainerMembersSection: React.FC<Props> = ({ users, usersState = 'ready', o
   if (open) {
     const st = standing(open);
     return (
-      <div className="max-w-4xl space-y-6 pb-12 animate-tabFade">
+      <div className="max-w-4xl space-y-5 pb-12">
         <button type="button" onClick={() => setOpenId(null)}
-          className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-[3px] px-2 text-[13.5px] font-semibold text-slate-600 hover:bg-slate-200 hover:text-slate-900">
+          className="st-link -ml-1 min-h-11 gap-1 px-1 text-[14px]">
           <ChevronLeft size={16} aria-hidden="true" /> My members
         </button>
-        <header className="flex items-center gap-4 border-b border-foil/50 pb-5">
-          <img src={getPhotoUrl(open.photo)} onError={handleImageError} alt="" className="h-16 w-16 shrink-0 rounded-[2px] object-cover" />
+        <header className="st-card flex items-center gap-4 p-4 sm:p-5">
+          <Avatar name={open.name} photo={open.photo} size="lg" />
           <div className="min-w-0 space-y-0.5">
-            <h1 ref={nameRef} tabIndex={-1} className="truncate text-[22px] font-semibold text-slate-900 outline-none">{open.name}</h1>
-            <p className="text-[13.5px] text-slate-600">
-              {getPlanLabel(open.plan)} · <span className={TONE[st.tone]}>{st.text}</span>
+            <h1 ref={nameRef} tabIndex={-1} className="st-page-title truncate">{open.name}</h1>
+            <p className="flex flex-wrap items-center gap-1.5 text-[13.5px] text-[rgb(var(--surface-600))]">
+              {getPlanLabel(open.plan)} <span aria-hidden="true">·</span> <span className={TONE[st.tone]}>{st.text}</span>
             </p>
             {open.phone && (
               <a href={`tel:${open.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${open.name}, ${open.phone}`}
-                className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-[3px] px-1 font-mono text-[13.5px] text-slate-700 hover:text-slate-900">
+                className="st-num -ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-[13.5px] text-[rgb(var(--surface-700))] hover:text-brand-700">
                 <Phone size={14} aria-hidden="true" /> {open.phone}
               </a>
             )}
@@ -121,7 +122,7 @@ const TrainerMembersSection: React.FC<Props> = ({ users, usersState = 'ready', o
           <React.Suspense fallback={<div role="status" className="space-y-2"><span className="sr-only">Loading plans…</span><span aria-hidden="true" className="skeleton block h-24" /></div>}>
             <MemberPlansPanel userId={String(open._id)} memberName={open.name} memberEmail={open.email} endDate={open.endDate} />
           </React.Suspense>
-        ) : <p className="py-4 text-[14px] text-slate-500">Diet and workout plans are turned off at this gym.</p>}
+        ) : <p className="st-card px-4 py-6 text-[14px] text-[rgb(var(--surface-500))]">Diet and workout plans are turned off at this gym.</p>}
       </div>
     );
   }
@@ -132,27 +133,27 @@ const TrainerMembersSection: React.FC<Props> = ({ users, usersState = 'ready', o
     : 'Members the owner or front desk has assigned to you.';
 
   return (
-    <div className="max-w-4xl space-y-5 pb-12 animate-tabFade">
+    <div className="max-w-4xl space-y-5 pb-12">
       <header className="space-y-1">
-        <h1 ref={listHeading} tabIndex={-1} className="text-[22px] font-semibold text-slate-900 outline-none">My members</h1>
-        <p className="text-[13.5px] text-slate-500">{summary}</p>
+        <h1 ref={listHeading} tabIndex={-1} className="st-page-title">My members</h1>
+        <p className="st-page-sub">{summary}</p>
       </header>
-      <p aria-live="polite" className={notice ? 'border-l-2 border-amber-500 pl-3 text-[14px] text-slate-800' : 'sr-only'}>{notice}</p>
+      <p aria-live="polite" className={notice ? 'st-note is-warn' : 'sr-only'}>{notice}</p>
 
       {usersState === 'ready' && (users.length >= SEARCH_FROM || q !== '') && (
         <div role="search" className="relative max-w-sm">
           <label htmlFor={`${uid}-q`} className="sr-only">Search your members</label>
-          <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[rgb(var(--surface-400))]" />
           <input id={`${uid}-q`} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or phone"
             autoComplete="off" className="input-field h-11 w-full pl-9 text-base sm:text-[14px]" />
         </div>
       )}
 
       {usersState === 'loading' && users.length === 0 && (
-        <div role="status" className="divide-y divide-slate-200 border-t border-foil/50">
+        <div role="status" className="st-card st-rows">
           <span className="sr-only">Loading your members…</span>
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} aria-hidden="true" className="flex items-center gap-3 py-3">
+            <div key={i} aria-hidden="true" className="flex items-center gap-3 px-4 py-3">
               <span className="skeleton h-11 w-11 shrink-0 rounded-full" />
               <span className="flex-1 space-y-2"><span className="skeleton block h-3.5 w-40 max-w-full" /><span className="skeleton block h-3 w-28" /></span>
             </div>
@@ -161,9 +162,9 @@ const TrainerMembersSection: React.FC<Props> = ({ users, usersState = 'ready', o
       )}
 
       {usersState === 'error' && users.length === 0 && (
-        <div className="border-l-2 border-amber-500 pl-4">
-          <p className="text-[14px] font-semibold text-slate-900">Couldn't load your members.</p>
-          <p className="text-[13.5px] text-slate-600">Check the connection, then try again.</p>
+        <div className="st-card empty">
+          <b>Couldn't load your members.</b>
+          <p className="text-[13.5px]">Check the connection, then try again.</p>
           {onRetry && (
             <button type="button" onClick={onRetry} className={`mt-1 inline-flex min-h-11 items-center gap-1.5 text-[13.5px] ${LINK}`}>
               <RefreshCw size={14} aria-hidden="true" /> Try again
@@ -173,32 +174,31 @@ const TrainerMembersSection: React.FC<Props> = ({ users, usersState = 'ready', o
       )}
 
       {usersState === 'ready' && users.length === 0 && (
-        <p className="border-t border-foil/50 pt-4 text-[14px] text-slate-600">
+        <p className="st-card empty text-[14px]">
           No members are assigned to you yet. The owner or front desk can assign one from the member’s page.
         </p>
       )}
 
       {users.length > 0 && (list.length === 0 ? (
-        <p className="border-t border-foil/50 pt-4 text-[14px] text-slate-600">No member matches “{q.trim()}”.</p>
+        <p className="st-card empty text-[14px]">No member matches “{q.trim()}”.</p>
       ) : (
-        <ul aria-label="Your members" className="divide-y divide-slate-200 border-t border-foil/50">
+        <ul aria-label="Your members" className="st-card st-rows overflow-hidden">
           {list.map((u) => {
             const st = standing(u);
             return (
               <li key={u._id}>
                 <button type="button" data-member={u._id}
                   onClick={() => { returnTo.current = String(u._id); openName.current = u.name; setNotice(''); setOpenId(String(u._id)); }}
-                  className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-[3px] px-2 py-3 text-left transition-colors hover:bg-slate-200">
-                  <img src={getPhotoUrl(u.photo)} onError={handleImageError} alt="" loading="lazy"
-                    className="h-11 w-11 shrink-0 rounded-[2px] object-cover" />
+                  className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[rgb(var(--surface-50))]">
+                  <Avatar name={u.name} photo={u.photo} size="md" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-slate-900">{u.name}</span>
-                    <span className="block text-[13px]">
-                      <span className="text-slate-500">{getPlanLabel(u.plan)} · </span>
+                    <span className="st-who-name">{u.name}</span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px]">
+                      <span className="text-[rgb(var(--surface-500))]">{getPlanLabel(u.plan)}</span>
                       <span className={TONE[st.tone]}>{st.text}</span>
                     </span>
                   </span>
-                  <ChevronLeft size={16} aria-hidden="true" className="shrink-0 rotate-180 text-slate-500" />
+                  <ChevronLeft size={16} aria-hidden="true" className="shrink-0 rotate-180 text-[rgb(var(--surface-400))]" />
                 </button>
               </li>
             );

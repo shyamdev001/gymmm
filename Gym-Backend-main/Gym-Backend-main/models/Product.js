@@ -38,7 +38,9 @@ const ProductSchema = new mongoose.Schema({
     },
     image: {
         type: String,
-        default: 'https://placehold.co/600x400?text=Product'
+        // Empty = no photo: the app shows its own local placeholder (works offline; no
+        // outside image service). Legacy deleted products still match /text=Deleted/.
+        default: ''
     },
     status: {
         type: String,

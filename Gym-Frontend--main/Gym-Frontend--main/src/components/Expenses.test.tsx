@@ -13,6 +13,7 @@ const fan = { _id: 'e2', title: 'Fan repair', amount: 1500, category: 'Maintenan
 const sale = { _id: 's1', orderStatus: 'completed', paidAmount: 2000, paymentMode: 'cash', createdAt: '2026-03-10T06:00:00.000Z', payments: [] };
 
 let expenseReply: () => Response;
+let ptReply: () => Response;
 let calls: { url: string; init: RequestInit }[];
 
 beforeEach(() => {
@@ -22,9 +23,11 @@ beforeEach(() => {
   confirm.uiConfirm.mockReset();
   calls = [];
   expenseReply = () => json({ status: 'success', data: { expenses: [rent, fan] } });
+  ptReply = () => json({ status: 'success', year: 2026, data: [] });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     calls.push({ url: String(url), init });
     if (String(url).includes('/api/store/sales')) return json({ success: true, data: [sale] });
+    if (String(url).includes('/api/pt/commissions')) return ptReply();
     if (init.method === 'POST') return json({ status: 'success', data: { expense: { _id: 'e3' } } }, 201);
     if (init.method === 'DELETE') return json({ status: 'success' });
     return expenseReply();
@@ -50,6 +53,26 @@ describe('Expenses', () => {
     expect(within(summary).getByText(/memberships ₹10,000 · store ₹2,000/i)).toBeInTheDocument();
     expect(screen.getByText('Rent', { selector: 'dt' })).toBeInTheDocument();
     expect(screen.getByText('Fan repair')).toBeInTheDocument();
+  });
+
+  test('PT packages sold in the month count as income (other months do not)', async () => {
+    ptReply = () => json({ status: 'success', year: 2026, data: [
+      { _id: 'p1', date: '2026-03-15T06:00:00.000Z', amount: 3000, paymentMode: 'cash' },
+      { _id: 'p2', date: '2026-04-02T06:00:00.000Z', amount: 9000, paymentMode: 'cash' },
+    ] });
+    show();
+    const summary = await screen.findByRole('region', { name: 'March 2026' });
+    expect(await within(summary).findByText('₹15,000')).toBeInTheDocument(); // 10,000 + 2,000 store + 3,000 PT
+    expect(within(summary).getByText(/memberships ₹10,000 · store ₹2,000 · PT ₹3,000/i)).toBeInTheDocument();
+    expect(within(summary).getByText('₹10,500')).toBeInTheDocument(); // left over after 4,500 spent
+  });
+
+  test('if PT money fails to load, income is not shown as complete', async () => {
+    ptReply = () => json({ status: 'error', message: 'down' }, 500);
+    show();
+    const summary = await screen.findByRole('region', { name: 'March 2026' });
+    expect(await screen.findByText(/some income didn’t load/i)).toBeInTheDocument();
+    expect(within(summary).queryByText('₹12,000')).not.toBeInTheDocument();
   });
 
   test("while income is loading, what's left isn't guessed", async () => {
@@ -124,5 +147,40 @@ describe('Expenses', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Fan repair, 12 Mar' }));
     expect(confirm.uiConfirm).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringMatching(/fan repair/i) }));
     expect(calls.find((c) => c.init.method === 'DELETE')?.url).toMatch(/\/api\/expenses\/e2$/);
+  });
+});
+
+describe('Expenses: server answers', () => {
+  test('a refusal about one field is shown next to that field', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+      calls.push({ url: String(url), init });
+      if (String(url).includes('/api/store/sales')) return json({ success: true, data: [sale] });
+    if (String(url).includes('/api/pt/commissions')) return ptReply();
+      if (init.method === 'POST') return json({ status: 'error', field: 'title', message: 'Title must be on one line.' }, 400);
+      return expenseReply();
+    }));
+    show();
+    await screen.findByText('Fan repair');
+    await userEvent.click(screen.getByRole('button', { name: /add an expense/i }));
+    const dialog = screen.getByRole('dialog', { name: /add an expense/i });
+    await userEvent.type(within(dialog).getByLabelText(/what was it for/i), 'Electricity');
+    await userEvent.type(within(dialog).getByLabelText(/amount/i), '2400');
+    await userEvent.click(within(dialog).getByRole('button', { name: /save expense/i }));
+    const title = within(dialog).getByLabelText(/what was it for/i);
+    expect(await within(dialog).findByText(/one line/i)).toBeInTheDocument();
+    expect(title).toHaveAttribute('aria-invalid', 'true');
+    expect(title).toHaveFocus();
+  });
+
+  test('an amount above the server cap is refused before sending', async () => {
+    show();
+    await screen.findByText('Fan repair');
+    await userEvent.click(screen.getByRole('button', { name: /add an expense/i }));
+    const dialog = screen.getByRole('dialog', { name: /add an expense/i });
+    await userEvent.type(within(dialog).getByLabelText(/what was it for/i), 'Typo');
+    await userEvent.type(within(dialog).getByLabelText(/amount/i), '240000000');
+    await userEvent.click(within(dialog).getByRole('button', { name: /save expense/i }));
+    expect(within(dialog).getByLabelText(/amount/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.some((c) => c.init.method === 'POST')).toBe(false);
   });
 });

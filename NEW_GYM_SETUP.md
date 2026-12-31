@@ -75,7 +75,9 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 - leave `BASE_URL`, WhatsApp and the optional extras empty for now
 
 **Never change the signing keys after launch**: members would be signed out and emailed receipt
-and renewal links would stop working.
+and renewal links would stop working. The "Verify this receipt" link printed on receipts also
+carries a check code made from `JWT_SECRET`; receipts printed before this check code existed show
+"This receipt link is out of date" online, and staff can still look them up under **Verify Receipt**.
 
 Deploy, then copy the address shown at the top of the service page (it ends in `.onrender.com`).
 That is the **server address** used below. Open `<server address>/api/health`: it should say
@@ -119,9 +121,26 @@ npm run create-owner -- owner@ironsidefitness.in --reset
 5. **Deploys → Lock to stop auto publishing.** New code is still built on every push, but each
    gym's site only changes when you publish it (see *Updating every gym*).
 
-> The forward has one trade-off: the server sees Netlify's address instead of each visitor's,
-> so visitors arriving through the same Netlify edge share the per-address limits (for example
-> 10 online joins per hour). Fine for one gym's traffic; tell us if real sign-ups get blocked.
+#### Signed forward (recommended): each visitor gets their own limits
+
+Without this, the server sees Netlify's address instead of each visitor's, so visitors arriving
+through the same Netlify edge share the per-address limits (for example 10 online joins per hour,
+the sign-in lockouts). With it, Netlify signs every forwarded request and the server uses the
+visitor's real address, but only when the signature checks out.
+
+1. Make one random value on your own computer (never paste it into chat or email):
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+2. Netlify → Site configuration → **Environment variables** → add `NETLIFY_PROXY_SIGNATURE` with
+   that value (scopes: all, so both the build and the forward can read it).
+3. Render → the service → **Environment** → add `NETLIFY_PROXY_SIGNATURE` with **the same value**,
+   and save (Render restarts the server).
+4. Netlify → **Deploys → Trigger deploy** (the build writes the signed forward into
+   `netlify.toml`), then publish that deploy if the site is locked.
+5. Check: the site and sign-in at `/admin` work as before. Nothing breaks if the two values
+   differ or one side is missing: the server then simply keeps using Netlify's address.
+
+Leave the variable unset on both sides if the gym uses Vercel or calls the server directly. The
+server never trusts Netlify's visitor-address header unless the request is signed with this value.
 
 ### Vercel (if the gym prefers it)
 

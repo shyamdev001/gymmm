@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Mail, MessageCircle, Phone, Plus, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react';
 import { useHasAction } from '../../store/useAuthStore';
@@ -9,7 +10,7 @@ import {
 import { useBrand } from '../../hooks/useBrand';
 import { uiConfirm, useDialogStore } from '../../store/useDialogStore';
 import { setLeaveGuard } from '../../store/leaveGuard';
-import { cleanIndianPhone } from '../../utils/helpers';
+import { cleanIndianPhone, todayIST } from '../../utils/helpers';
 import { firstName, waLink } from '../../utils/dashboardWork';
 
 type FilterId = 'open' | 'unread' | 'followup' | 'replied' | 'joined' | 'closed';
@@ -26,17 +27,17 @@ const STATUS_WORD: Record<InquiryStatus, string> = {
   unread: 'New', read: 'Seen', replied: 'Replied', joined: 'Joined', closed: 'Not interested',
 };
 const STATUS_TONE: Record<InquiryStatus, string> = {
-  unread: 'text-foil font-semibold', read: 'text-slate-500', replied: 'text-slate-500', joined: 'text-emerald-500', closed: 'text-slate-500',
+  unread: 'text-brand-700 font-semibold', read: 'text-slate-500', replied: 'text-slate-500', joined: 'text-emerald-500', closed: 'text-slate-500',
 };
 const SOURCE_LABEL: Record<InquirySource, string> = {
   website: 'Website', 'walk-in': 'Walk-in', phone: 'Phone call', instagram: 'Instagram', referral: 'Referral', other: 'Other',
 };
 
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
-const TOOL = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[3px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
-const INPUT = 'input-field h-11 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-oxblood';
-const LABEL = 'mb-1 block text-[13px] text-slate-600';
-const CONTACT = 'inline-flex min-h-11 max-w-full items-center gap-2 rounded-[3px] border border-slate-300 px-3.5 text-[13.5px] font-semibold text-slate-800 transition-colors hover:border-foil';
+const LINK = 'font-semibold text-brand-700 underline decoration-brand-500/30 decoration-1 underline-offset-4 hover:decoration-brand-500';
+const TOOL = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900';
+const INPUT = 'input-field h-11 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-rose-500';
+const LABEL = 'desk-label';
+const CONTACT = 'inline-flex min-h-11 max-w-full items-center gap-2 rounded-[10px] border border-slate-300 px-3.5 text-[13.5px] font-semibold text-slate-800 transition-colors hover:border-slate-400';
 
 // ---------------------------------------------------------------- dates (IST)
 
@@ -278,7 +279,7 @@ const InboxSection: React.FC<Props> = ({ onCountsChange, onConvertToMember, upda
     if (!counts) return load === 'error' ? 'Not loaded' : 'Loading…';
     const parts: React.ReactNode[] = [];
     if (counts.unread) parts.push(<span key="n"><span className="font-mono text-slate-900">{counts.unread}</span> new</span>);
-    if (counts.followUpDue) parts.push(<span key="f"><span className="font-mono text-oxblood">{counts.followUpDue}</span> to follow up today</span>);
+    if (counts.followUpDue) parts.push(<span key="f"><span className="font-mono text-rose-600">{counts.followUpDue}</span> to follow up today</span>);
     if (!parts.length) return 'Nothing new to answer';
     return parts.reduce<React.ReactNode[]>((acc, p, i) => (i ? [...acc, ', ', p] : [p]), []);
   })();
@@ -296,7 +297,7 @@ const InboxSection: React.FC<Props> = ({ onCountsChange, onConvertToMember, upda
   })();
 
   return (
-    <div className="space-y-6 pb-12 animate-tabFade">
+    <div className="space-y-6 pb-12 enter">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 ref={headingRef} tabIndex={-1} className="text-[22px] font-semibold text-slate-900 outline-none">Inquiries</h1>
@@ -315,7 +316,7 @@ const InboxSection: React.FC<Props> = ({ onCountsChange, onConvertToMember, upda
 
       {/* Filters and search */}
       <div className="flex flex-col gap-3 border-b border-slate-200 lg:flex-row lg:items-end lg:justify-between">
-        <div className="no-scrollbar -mb-px flex gap-6 overflow-x-auto" role="group" aria-label="Show">
+        <div className="desk-tabs border-b-0" role="group" aria-label="Show">
           {FILTERS.map((f) => {
             const n = countFor(f.id);
             const active = filter === f.id;
@@ -326,12 +327,12 @@ const InboxSection: React.FC<Props> = ({ onCountsChange, onConvertToMember, upda
                 aria-pressed={active}
                 onClick={() => changeFilter(f.id)}
                 className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b text-[14px] transition-colors focus-visible:-outline-offset-2 ${
-                  active ? 'border-foil font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
+                  active ? 'border-brand-500 font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 {f.label}
                 {n !== null && n > 0 && (
-                  <span className={`font-mono text-[12.5px] ${f.id === 'followup' ? 'text-oxblood' : f.id === 'unread' ? 'text-foil' : 'text-slate-500'}`}>{n}</span>
+                  <span className={`font-mono text-[12.5px] ${f.id === 'followup' ? 'text-rose-600' : f.id === 'unread' ? 'text-brand-700' : 'text-slate-500'}`}>{n}</span>
                 )}
               </button>
             );
@@ -357,27 +358,32 @@ const InboxSection: React.FC<Props> = ({ onCountsChange, onConvertToMember, upda
         </p>
       )}
 
-      <div className="grid lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)] lg:gap-10">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
         {/* The list */}
-        <section aria-label="Inquiries" className={selected ? 'hidden lg:block' : ''}>
+        <section aria-label="Inquiries" className={`desk-card self-start overflow-hidden ${selected ? 'hidden lg:block' : ''}`}>
           {load === 'loading' ? (
-            <div role="status" className="space-y-3">
+            <div role="status" className="space-y-3 p-4">
               <span className="sr-only">Loading inquiries</span>
               {[0, 1, 2, 3].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-[76px]" />)}
             </div>
           ) : load === 'error' ? (
-            <div className="py-14 text-center">
-              <p className="text-[15px] text-slate-700">Couldn't load inquiries.</p>
+            <div className="empty">
+              <p className="text-[15px] font-semibold text-slate-900">Couldn't load inquiries.</p>
               <p className="mx-auto mt-1 max-w-xs text-[13px] text-slate-500">Check the connection, then try again.</p>
               <button type="button" onClick={fetchList} className={`mt-3 min-h-11 text-[13.5px] ${LINK}`}>Try again</button>
             </div>
           ) : items.length === 0 ? (
-            <div className="py-14 text-center">
-              <p className="text-[15px] text-slate-700">{emptyText.title}</p>
+            <div className="empty">
+              <p className="text-[15px] font-semibold text-slate-900">{emptyText.title}</p>
               {emptyText.hint && <p className="mx-auto mt-1 max-w-xs text-[13px] text-slate-500">{emptyText.hint}</p>}
+              {!query.trim() && (
+                <button type="button" onClick={openAdd} className="btn-outline press mt-3 inline-flex min-h-11 items-center gap-2 px-4 text-[14px]">
+                  <Plus size={16} aria-hidden="true" /> Add a walk-in or call
+                </button>
+              )}
             </div>
           ) : (
-            <ul className="divide-y divide-slate-200 lg:max-h-[calc(100dvh-17rem)] lg:overflow-y-auto">
+            <ul className="divide-y divide-slate-100 lg:max-h-[calc(100dvh-17rem)] lg:overflow-y-auto">
               {items.map((it) => {
                 const active = selected?._id === it._id;
                 const fu = isOpen(it.status) ? followUpText(it.followUpAt) : null;
@@ -389,10 +395,10 @@ const InboxSection: React.FC<Props> = ({ onCountsChange, onConvertToMember, upda
                       type="button"
                       aria-current={active ? 'true' : undefined}
                       onClick={() => openItem(it)}
-                      className="block w-full border-l-2 border-transparent py-3.5 pl-3 pr-2 text-left transition-colors hover:bg-slate-100/60 aria-[current=true]:border-foil aria-[current=true]:bg-slate-100"
+                      className="block w-full px-4 py-3.5 text-left transition-colors hover:bg-slate-50 aria-[current=true]:bg-brand-500/[.07] aria-[current=true]:shadow-[inset_3px_0_0_rgb(var(--brand-500))]"
                     >
                       <span className="flex items-baseline gap-2">
-                        {unread && <span aria-hidden="true" className="h-2 w-2 shrink-0 self-center rounded-full bg-foil" />}
+                        {unread && <span aria-hidden="true" className="h-2 w-2 shrink-0 self-center rounded-full bg-brand-500" />}
                         <span className={`min-w-0 truncate text-[15px] ${unread ? 'font-semibold text-slate-900' : 'font-medium text-slate-800'}`}>{it.name}</span>
                         <span className="ml-auto shrink-0 font-mono text-[12px] text-slate-500">{receivedAgo(it.createdAt)}</span>
                       </span>
@@ -404,7 +410,7 @@ const InboxSection: React.FC<Props> = ({ onCountsChange, onConvertToMember, upda
                         {fu && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className={fu.due ? 'font-semibold text-oxblood' : ''}>{fu.text}</span>
+                            <span className={fu.due ? 'font-semibold text-rose-600' : ''}>{fu.text}</span>
                           </>
                         )}
                       </span>
@@ -432,7 +438,7 @@ const InboxSection: React.FC<Props> = ({ onCountsChange, onConvertToMember, upda
             />
           ) : (
             load === 'ready' && items.length > 0 && (
-              <p className="border-t border-foil/50 py-16 text-center text-[14px] text-slate-500">Pick an inquiry to read it and reply.</p>
+              <p className="desk-card empty py-16 text-[14px]">Pick an inquiry to read it and reply.</p>
             )
           )}
         </div>
@@ -541,7 +547,7 @@ const InquiryDetail: React.FC<DetailProps> = ({ item, gymName, headingRef, onBac
   };
 
   return (
-    <article aria-labelledby={`${uid}-h`} className="border-t border-foil/50 pt-4 lg:border-t-0 lg:pt-0">
+    <article aria-labelledby={`${uid}-h`} className="border-t border-slate-200 pt-4 lg:border-t-0 lg:pt-0">
       <div className="flex items-start gap-2">
         <button type="button" onClick={onBack} className={`${TOOL} -ml-2 lg:hidden`} aria-label="Back to the list">
           <ArrowLeft size={18} aria-hidden="true" />
@@ -556,7 +562,7 @@ const InquiryDetail: React.FC<DetailProps> = ({ item, gymName, headingRef, onBac
           </p>
         </div>
         {onDelete && (
-          <button type="button" onClick={() => onDelete(item)} className={`${TOOL} -mr-2 hover:text-oxblood`} aria-label={`Delete the inquiry from ${item.name}`}>
+          <button type="button" onClick={() => onDelete(item)} className={`${TOOL} -mr-2 hover:text-rose-600`} aria-label={`Delete the inquiry from ${item.name}`}>
             <Trash2 size={17} aria-hidden="true" />
           </button>
         )}
@@ -593,7 +599,7 @@ const InquiryDetail: React.FC<DetailProps> = ({ item, gymName, headingRef, onBac
       {!item.phone && !item.email && <p className="mt-3 text-[13px] text-slate-500">No phone number or email was left.</p>}
 
       {/* What they wrote */}
-      <blockquote className="mt-6 border-l-2 border-foil pl-4">
+      <blockquote className="mt-6 border-l-2 border-brand-500 pl-4">
         <p className="text-[15px] font-semibold text-slate-900">{item.subject}</p>
         {item.message
           ? <p className="mt-1.5 whitespace-pre-line break-words text-[14.5px] leading-relaxed text-slate-700">{item.message}</p>
@@ -603,7 +609,7 @@ const InquiryDetail: React.FC<DetailProps> = ({ item, gymName, headingRef, onBac
       {/* Where it stands */}
       <fieldset className="mt-7">
         <legend className="mb-2 text-[14px] font-semibold text-slate-900">Where this stands</legend>
-        <div className="inline-flex flex-wrap overflow-hidden rounded-[3px] border border-slate-300">
+        <div className="inline-flex flex-wrap overflow-hidden rounded-[10px] border border-slate-300">
           {STAGES.map((s, i) => (
             <button
               key={s.status}
@@ -652,7 +658,7 @@ const InquiryDetail: React.FC<DetailProps> = ({ item, gymName, headingRef, onBac
                 <button key={label} type="button" onClick={() => setFollowUp(daysFromToday(n))} className={`min-h-11 text-[13px] ${LINK}`}>{label}</button>
               ))}
               {followUp && (
-                <button type="button" onClick={() => setFollowUp('')} className="min-h-11 text-[13px] text-slate-500 underline decoration-1 underline-offset-4 hover:text-slate-900">Clear</button>
+                <button type="button" onClick={() => setFollowUp('')} className="min-h-11 text-[13px] rounded-[8px] px-2 font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">Clear</button>
               )}
             </div>
           </div>
@@ -777,16 +783,16 @@ const AddLeadDialog: React.FC<{ onClose: () => void; onCreated: (lead: ContactIn
     }
   };
 
-  const err = (k: LeadField) => (errors[k] ? <p id={`${uid}-${k}-err`} className="mt-1 text-[12.5px] text-oxblood">{errors[k]}</p> : null);
+  const err = (k: LeadField) => (errors[k] ? <p id={`${uid}-${k}-err`} className="mt-1 text-[12.5px] text-rose-600">{errors[k]}</p> : null);
   const a11y = (k: LeadField, also?: LeadField) => {
     const bad = Boolean(errors[k] || (also && errors[also]));
     const ids = [errors[k] && `${uid}-${k}-err`, also && errors[also] && `${uid}-${also}-err`].filter(Boolean).join(' ');
     return { 'aria-invalid': bad || undefined, 'aria-describedby': ids || undefined };
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 animate-fadeIn sm:items-center sm:p-4"
+      className="desk-backdrop fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       onPointerDown={(e) => { backdropDown.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (e.target === e.currentTarget && backdropDown.current) requestClose(); }}
     >
@@ -795,9 +801,9 @@ const AddLeadDialog: React.FC<{ onClose: () => void; onCreated: (lead: ContactIn
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${uid}-title`}
-        className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[6px] border border-slate-300 bg-white shadow-2xl animate-slideUp sm:max-w-lg sm:rounded-[3px]"
+        className="flex max-h-[94dvh] w-full flex-col overflow-hidden desk-modal sm:max-w-lg"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-foil/50 px-5 pb-3 pt-4 sm:px-6">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 pb-3 pt-4 sm:px-6">
           <div>
             <h2 id={`${uid}-title`} className="text-[20px] font-semibold text-slate-900">Add a lead</h2>
             <p className="mt-0.5 text-[13px] text-slate-500">Someone who walked in, called or messaged.</p>
@@ -817,12 +823,12 @@ const AddLeadDialog: React.FC<{ onClose: () => void; onCreated: (lead: ContactIn
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor={`${uid}-phone`} className={LABEL}>Mobile</label>
-                <input id={`${uid}-phone`} className={`${INPUT} font-mono`} value={form.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" maxLength={20} autoComplete="off" {...a11y('phone', 'contact')} />
+                <input id={`${uid}-phone`} type="tel" className={`${INPUT} font-mono`} value={form.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" maxLength={20} autoComplete="off" {...a11y('phone', 'contact')} />
                 {err('phone')}
               </div>
               <div>
                 <label htmlFor={`${uid}-email`} className={LABEL}>Email</label>
-                <input id={`${uid}-email`} type="email" className={INPUT} value={form.email} onChange={(e) => set('email', e.target.value)} maxLength={120} autoComplete="off" {...a11y('email', 'contact')} />
+                <input id={`${uid}-email`} type="email" inputMode="email" spellCheck={false} className={INPUT} value={form.email} onChange={(e) => set('email', e.target.value)} maxLength={120} autoComplete="off" {...a11y('email', 'contact')} />
                 {err('email')}
               </div>
             </div>
@@ -838,7 +844,7 @@ const AddLeadDialog: React.FC<{ onClose: () => void; onCreated: (lead: ContactIn
               </div>
               <div>
                 <label htmlFor={`${uid}-fu`} className={LABEL}>Follow up on</label>
-                <input id={`${uid}-fu`} type="date" className={INPUT} value={form.followUpAt} onChange={(e) => set('followUpAt', e.target.value)} />
+                <input id={`${uid}-fu`} type="date" min={todayIST()} className={INPUT} value={form.followUpAt} onChange={(e) => set('followUpAt', e.target.value)} />
               </div>
             </div>
             <div>
@@ -860,7 +866,7 @@ const AddLeadDialog: React.FC<{ onClose: () => void; onCreated: (lead: ContactIn
               <textarea id={`${uid}-msg`} className={`${INPUT} h-auto resize-none py-2`} rows={3} value={form.message} onChange={(e) => set('message', e.target.value)} maxLength={2000}
                 placeholder="Budget, timing, goals" />
             </div>
-            {serverError && <p role="alert" className="text-[13.5px] text-oxblood">{serverError}</p>}
+            {serverError && <p role="alert" className="text-[13.5px] text-rose-600">{serverError}</p>}
           </div>
           <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4 sm:px-6">
             <button type="button" onClick={requestClose} disabled={saving} className="btn-outline min-h-11">Cancel</button>
@@ -869,7 +875,7 @@ const AddLeadDialog: React.FC<{ onClose: () => void; onCreated: (lead: ContactIn
         </form>
       </div>
     </div>
-  );
+  , document.body);
 };
 
 export default InboxSection;

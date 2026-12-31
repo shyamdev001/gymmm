@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronUp, ChevronDown, X, Loader2 } from 'lucide-react';
+import { ChevronUp, ChevronDown, X } from 'lucide-react';
 import {
   PlanContent, PlanSection, DEFAULT_SECTIONS, ATTACHMENT_ACCEPT, ATTACHMENT_MAX_BYTES,
   uploadPlanAttachment, formatBytes, attachmentKind,
@@ -16,11 +16,15 @@ interface PlanEditorProps {
   lockType?: boolean;
   /** Heading level for "Meals"/"Workout days" (4 inside the member's assign window) */
   headingLevel?: 2 | 4;
+  /** A message about the plan name (from validatePlan): shown under it, and the name is focused */
+  nameError?: string;
 }
 
+export const PLAN_NAME_ERROR = 'Give the plan a name.';
+
 const input = 'input-field min-h-11 text-[14px]';
-const LABEL = 'mb-1.5 block text-[13.5px] font-semibold text-slate-800';
-const LINK = 'inline-flex min-h-11 items-center font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900';
+const LABEL = 'desk-label';
+const LINK = 'inline-flex min-h-10 items-center rounded-[8px] px-2 -mx-2 font-semibold text-brand-700 hover:bg-brand-500/10';
 const ICON_BTN = 'inline-flex h-11 w-11 items-center justify-center text-slate-500 hover:text-slate-900 aria-disabled:opacity-30';
 
 /** Read a picked file as text (FileReader fallback for older browsers) */
@@ -34,8 +38,9 @@ const readText = (file: File): Promise<string> =>
  * a title, optional time, a list of items and a note. A file can be attached instead of, or
  * as well as, typed meals; text pasted from WhatsApp/Word can be split into meals.
  */
-const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, headingLevel = 2 }) => {
+const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, headingLevel = 2, nameError }) => {
   const id = useId();
+  useEffect(() => { if (nameError) document.getElementById(`${id}-name`)?.focus(); }, [nameError, id]);
   // Async work (uploads, file reads) must apply to the plan as it is THEN, not as it was when
   // it started, and must do nothing once the editor has closed.
   const latest = useRef({ value, onChange });
@@ -92,6 +97,11 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, head
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    // Same list as the server (middleware/docUpload.js)
+    if (!ATTACHMENT_ACCEPT.split(',').some((ext) => file.name.toLowerCase().endsWith(ext))) {
+      toast.error('Upload a PDF, Word, text file or a JPG, PNG or WebP photo.');
+      return;
+    }
     if (file.size > ATTACHMENT_MAX_BYTES) {
       toast.error('That file is larger than 4 MB. Upload a smaller one.');
       return;
@@ -129,6 +139,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, head
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (!/\.txt$/i.test(file.name) && file.type !== 'text/plain') { toast.error('Pick a .txt file, or paste the text instead.'); return; }
     if (file.size > 512 * 1024) { toast.error('That text file is too large.'); return; }
     try { setImportText(await readText(file)); } catch { toast.error('Couldn’t read that file. Paste the text instead.'); }
   };
@@ -160,23 +171,27 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, head
   const preview = importText.trim() ? parsePlanText(importText, value.type) : null;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       {!lockType && (
-        <div className="flex gap-x-6 border-b border-slate-200" role="group" aria-label="Kind of plan">
+        <div className="segmented self-start" role="group" aria-label="Kind of plan">
           {(['diet', 'workout'] as const).map((t) => (
             <button key={t} type="button" aria-pressed={value.type === t} onClick={() => switchType(t)}
-              className={`-mb-px min-h-11 border-b-2 text-[14px] font-semibold ${value.type === t ? 'border-foil text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>
+              >
               {t === 'diet' ? 'Diet' : 'Workout'}
             </button>
           ))}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="desk-card overflow-hidden">
+      <div className="desk-card-head"><h3>Plan details</h3><p>Members see the name and goal at the top of their plan.</p></div>
+      <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
         <div>
           <label htmlFor={`${id}-name`} className={LABEL}>Plan name</label>
           <input id={`${id}-name`} className={input} value={value.name} maxLength={100} onChange={(e) => set({ name: e.target.value })}
+            aria-invalid={nameError ? true : undefined} aria-describedby={nameError ? `${id}-name-err` : undefined}
             placeholder={isDiet ? 'Fat loss · Veg' : 'Beginner 4-day split'} />
+          {nameError && <p id={`${id}-name-err`} className="desk-error">{nameError}</p>}
         </div>
         <div>
           <label htmlFor={`${id}-goal`} className={LABEL}>Goal <span className="font-normal text-slate-500">(optional)</span></label>
@@ -188,44 +203,45 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, head
             placeholder={isDiet ? '1800 kcal · 120 g protein' : '4 days a week · 60 min'} />
         </div>
       </div>
+      </div>
 
       {/* Two quick ways in: a file members can open, or text split into meals/days */}
-      <div className="grid grid-cols-1 gap-6 border-y border-slate-200 py-5 md:grid-cols-2 md:divide-x md:divide-slate-200">
-        <div className="space-y-1 md:pr-6">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="desk-card space-y-1 p-5">
           <p className="text-[14.5px] font-semibold text-slate-900">Attach a file</p>
           <p className="text-[13px] text-slate-500">PDF, Word, text or a photo, up to 4 MB. Members can open it in the app.</p>
           {value.attachment ? (
-            <div className="flex flex-wrap items-center gap-x-3 pt-1 text-[14px]">
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 rounded-[10px] border border-slate-200 bg-slate-50 px-3 py-1.5 text-[14px]">
               <span className="truncate text-slate-900" title={value.attachment.name}>{value.attachment.name}</span>
               <span className="text-[13px] text-slate-500">{attachmentKind(value.attachment)}{value.attachment.size ? ` · ${formatBytes(value.attachment.size)}` : ''}</span>
               <a href={value.attachment.url} target="_blank" rel="noopener noreferrer" className={LINK}>Open</a>
-              <button type="button" onClick={() => set({ attachment: null })} className={`${LINK} !text-slate-500 hover:!text-oxblood`}>Remove file</button>
+              <button type="button" onClick={() => set({ attachment: null })} className={`${LINK} !text-slate-500 hover:!text-rose-600`}>Remove file</button>
             </div>
           ) : (
-            <button type="button" onClick={() => { if (!uploading) fileRef.current?.click(); }} aria-disabled={uploading} className="btn-outline mt-2 min-h-11 px-4 aria-disabled:opacity-60">
-              {uploading && <Loader2 size={15} className="animate-spin" aria-hidden="true" />} {uploading ? 'Uploading…' : 'Choose a file'}
+            <button type="button" onClick={() => { if (!uploading) fileRef.current?.click(); }} aria-disabled={uploading} className="btn-outline press mt-2 inline-flex min-h-11 items-center gap-2 px-4 aria-disabled:opacity-60">
+              {uploading && <span className="btn-spinner" aria-hidden="true" />} {uploading ? 'Uploading…' : 'Choose a file'}
             </button>
           )}
           <input ref={fileRef} type="file" accept={ATTACHMENT_ACCEPT} className="hidden" onChange={handleUpload} tabIndex={-1} aria-hidden="true" />
         </div>
-        <div className="space-y-1 md:pl-6">
+        <div className="desk-card space-y-1 p-5">
           <p className="text-[14.5px] font-semibold text-slate-900">Paste text</p>
           <p className="text-[13px] text-slate-500">Paste a plan from WhatsApp or Word. It’s split into {unit}s for you.</p>
-          <button type="button" onClick={() => setImportOpen(true)} className="btn-outline mt-2 min-h-11 px-4">Paste text</button>
+          <button type="button" onClick={() => setImportOpen(true)} className="btn-outline press mt-2 min-h-11 px-4">Paste text</button>
         </div>
       </div>
 
       <section aria-labelledby={`${id}-secs`} className="space-y-4">
-        <Heading id={`${id}-secs`} className="text-[17px] font-semibold text-slate-900">
+        <Heading id={`${id}-secs`} className="text-[16px] font-semibold text-slate-900">
           {isDiet ? 'Meals' : 'Workout days'}
           {value.attachment && <span className="ml-2 text-[13px] font-normal text-slate-500">optional when a file is attached</span>}
         </Heading>
 
-        <ol className="space-y-6">
+        <ol className="space-y-3">
           {value.sections.map((sec, i) => {
             const name = sec.title.trim() || `this ${unit}`;
             return (
-              <li key={i} className="space-y-2 border-l-2 border-slate-200 pl-4">
+              <li key={i} className="desk-card space-y-2 p-4 sm:p-5">
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="min-w-[10rem] flex-1">
                     <label htmlFor={`${id}-sec-${i}`} className="sr-only">{isDiet ? `Meal ${i + 1} name` : `Day ${i + 1} name`}</label>
@@ -242,7 +258,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, head
                   <div className="flex">
                     <button id={`${id}-up-${i}`} type="button" onClick={() => moveSection(i, -1)} aria-disabled={i === 0} className={ICON_BTN} aria-label={`Move ${name} up`}><ChevronUp size={18} aria-hidden="true" /></button>
                     <button id={`${id}-down-${i}`} type="button" onClick={() => moveSection(i, 1)} aria-disabled={i === value.sections.length - 1} className={ICON_BTN} aria-label={`Move ${name} down`}><ChevronDown size={18} aria-hidden="true" /></button>
-                    <button type="button" onClick={() => removeSection(i)} className={`${ICON_BTN} hover:!text-oxblood`} aria-label={`Remove ${name}`}><X size={18} aria-hidden="true" /></button>
+                    <button type="button" onClick={() => removeSection(i)} className={`${ICON_BTN} hover:!text-rose-600`} aria-label={`Remove ${name}`}><X size={18} aria-hidden="true" /></button>
                   </div>
                 </div>
 
@@ -310,7 +326,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, head
           onRequestClose={() => setImportOpen(false)}
           initialFocusRef={importBox}
           footer={
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" onClick={() => setImportOpen(false)} className="btn-outline min-h-11 px-4">Cancel</button>
               <button type="button" aria-disabled={!preview?.sections.length} className="btn-primary min-h-11 px-5 aria-disabled:opacity-60"
                 onClick={async () => { if (!preview?.sections.length) return; if (await applyText(importText)) { setImportOpen(false); setImportText(''); } }}>
@@ -325,7 +341,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, head
               placeholder={isDiet
                 ? 'Breakfast (8:30 AM):\n- 2 boiled eggs + 1 brown bread\n- Green tea\n\nLunch (1:30 PM):\n- 2 roti, 1 bowl dal, salad'
                 : 'Day 1 - Chest & Triceps:\n- Bench press 4 x 10\n- Incline dumbbell press 3 x 12\n\nDay 2 - Back:\n- Lat pulldown 4 x 10'}
-              className="input-field font-mono text-[13px]" />
+              className="input-field w-full px-3 py-2 text-[14px] leading-relaxed" />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p aria-live="polite" className="text-[13px] text-slate-500">
                 {preview ? (preview.sections.length ? `Found ${preview.sections.length} ${unit}${preview.sections.length === 1 ? '' : 's'}: ${preview.sections.map((x) => x.title).join(', ').slice(0, 160)}` : `No ${unit}s found yet.`) : ''}
@@ -342,7 +358,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ value, onChange, lockType, head
 
 /** Client-side check mirroring the server rules; returns an error message or null */
 export const validatePlan = (p: PlanContent): string | null => {
-  if (!p.name.trim()) return 'Give the plan a name.';
+  if (!p.name.trim()) return PLAN_NAME_ERROR;
   const filled = p.sections.filter((s) => s.items.some((i) => i.trim()) || (s.notes || '').trim());
   if (!p.attachment && filled.length === 0) {
     return p.type === 'diet' ? 'Add at least one meal, paste text, or attach a file.' : 'Add at least one workout day, paste text, or attach a file.';

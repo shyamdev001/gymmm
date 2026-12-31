@@ -36,6 +36,11 @@ const adminSchema = new mongoose.Schema({
     default: 0
   },
   otpLockUntil: Date,
+  // Reset-code limits per India day (otpDay, YYYY-MM-DD): codes sent and wrong guesses. These are
+  // not reset by asking for a new code, so guessing stays bounded across codes.
+  otpDay: String,
+  otpCodesToday: { type: Number, default: 0 },
+  otpFailedToday: { type: Number, default: 0 },
   tokenVersion: {
     type: Number,
     default: 0

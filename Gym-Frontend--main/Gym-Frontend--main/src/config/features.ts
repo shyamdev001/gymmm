@@ -12,7 +12,7 @@ export type Features = Record<FeatureKey, boolean>;
 
 export const FEATURES: Array<{ key: FeatureKey; label: string; hint: string; group: 'Check-in' | 'Members' | 'Extras' }> = [
   { key: 'checkinKiosk', group: 'Check-in', label: 'Front-desk check-in', hint: 'The tablet at the door where members type their number.' },
-  { key: 'checkinQr', group: 'Check-in', label: 'QR check-in', hint: 'Members scan the code on the wall with their phone.' },
+  { key: 'checkinQr', group: 'Check-in', label: 'QR check-in', hint: 'Members scan the live code on the check-in screen with the member app.' },
   { key: 'checkinFingerprint', group: 'Check-in', label: 'Fingerprint check-in', hint: "Members check in with their phone's fingerprint or face unlock." },
   { key: 'onlineJoin', group: 'Members', label: 'Joining online', hint: 'The join form on your website.' },
   { key: 'memberRenewal', group: 'Members', label: 'Renewing from the member app', hint: 'Members renew and pay from their phone. Off means they renew at the desk.' },

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Loader2 } from 'lucide-react';
-import PlanEditor, { validatePlan } from './PlanEditor';
+import PlanEditor, { PLAN_NAME_ERROR, validatePlan } from './PlanEditor';
 import AdminPageHeader from '../AdminPageHeader';
 import { uiConfirm } from '../../../store/useDialogStore';
 import { useUnsavedChanges } from '../../../store/leaveGuard';
@@ -19,7 +18,7 @@ const blank = (type: PlanType): PlanContent => ({
   sections: DEFAULT_SECTIONS[type].map((s) => ({ ...s, items: [...s.items] })),
 });
 const LABEL = { diet: 'Diet plans', workout: 'Workout plans' } as const;
-const ACTION = 'inline-flex min-h-11 items-center px-2 text-[13.5px] font-semibold underline-offset-4 hover:underline';
+const ACTION = 'inline-flex min-h-10 items-center rounded-[8px] px-3 text-[13.5px] font-semibold transition-colors hover:bg-slate-100';
 
 type Draft = PlanContent & { _id?: string };
 /** Compare drafts ignoring attachment undefined vs null */
@@ -114,21 +113,21 @@ const PlansSection: React.FC = () => {
 
   if (editing) {
     return (
-      <div className="animate-tabFade space-y-6">
+      <div className="enter space-y-6">
         <AdminPageHeader
           title={editing._id ? 'Edit plan' : `New ${editing.type} plan`}
           subtitle={editing._id ? 'Members who already have this plan keep their own copy.' : 'Give it a name, then fill in what you can. You can also upload a file or paste text.'}
           actions={
             <>
               <button type="button" onClick={cancel} aria-disabled={saving} className="btn-outline min-h-11 px-4 aria-disabled:opacity-60">Cancel</button>
-              <button type="button" onClick={save} aria-disabled={saving} className="btn-primary min-h-11 px-5 aria-disabled:opacity-60">
-                {saving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />} {saving ? 'Saving…' : 'Save plan'}
+              <button type="button" onClick={save} aria-disabled={saving} className="btn-primary press inline-flex min-h-11 items-center gap-2 px-5 aria-disabled:opacity-60">
+                {saving && <span className="btn-spinner" aria-hidden="true" />} {saving ? 'Saving…' : 'Save plan'}
               </button>
             </>
           }
         />
-        {saveError && <p role="alert" className="border-l-2 border-oxblood pl-3 text-[14px] text-slate-800">{saveError}</p>}
-        <PlanEditor value={editing} onChange={(next) => { setEditing((cur) => (cur ? { ...cur, ...next } : cur)); if (saveError) setSaveError(''); }} lockType={!!editing._id} />
+        {saveError && <p role="alert" className="desk-note is-bad text-[14px] text-slate-800">{saveError}</p>}
+        <PlanEditor value={editing} onChange={(next) => { setEditing((cur) => (cur ? { ...cur, ...next } : cur)); if (saveError) setSaveError(''); }} lockType={!!editing._id} nameError={saveError === PLAN_NAME_ERROR ? saveError : undefined} />
       </div>
     );
   }
@@ -137,18 +136,18 @@ const PlansSection: React.FC = () => {
   const count = (t: PlanType) => templates.filter((x) => x.type === t).length;
 
   return (
-    <div className="animate-tabFade space-y-6">
+    <div className="enter space-y-6">
       <AdminPageHeader
         title="Diet & workout plans"
         subtitle="Make a plan once, then give it to any member from their page."
-        actions={<button type="button" onClick={() => open(blank(tab))} className="btn-primary min-h-11 px-4">New {tab} plan</button>}
+        actions={<button type="button" onClick={() => open(blank(tab))} className="btn-primary press inline-flex min-h-11 items-center px-4">New {tab} plan</button>}
       />
 
-      <div className="flex flex-wrap gap-x-6 border-b border-slate-200" role="group" aria-label="Kind of plan">
+      <div className="desk-tabs" role="group" aria-label="Kind of plan">
         {(['diet', 'workout'] as const).map((t) => (
           <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}
-            className={`-mb-px min-h-11 border-b-2 text-[14px] font-semibold ${tab === t ? 'border-foil text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>
-            {LABEL[t]}{state === 'ready' && <span className="ml-1.5 font-mono font-normal text-slate-500">{count(t)}</span>}
+            >
+            {LABEL[t]}{state === 'ready' && <span className="chip chip-mute ml-1.5">{count(t)}</span>}
           </button>
         ))}
       </div>
@@ -156,26 +155,29 @@ const PlansSection: React.FC = () => {
       <section aria-labelledby="plans-list-h" className="space-y-3">
         <h2 id="plans-list-h" ref={listHeading} tabIndex={-1} className="sr-only">{LABEL[tab]}</h2>
         {state === 'loading' ? (
-          <div role="status" className="space-y-2">
+          <div role="status" className="desk-card space-y-2 p-4">
             <span className="sr-only">Loading plans…</span>
             {[0, 1, 2].map((i) => <div key={i} className="skeleton h-16 w-full" aria-hidden="true" />)}
           </div>
         ) : state === 'error' ? (
-          <div role="alert" className="space-y-3 border-l-2 border-oxblood pl-4">
-            <p className="text-[14px] text-slate-800">Couldn’t load your plans. Check your connection, then try again.</p>
-            <button type="button" onClick={load} className="btn-outline min-h-11 px-4">Try again</button>
+          <div role="alert" className="desk-card empty">
+            <p className="text-[14px] font-semibold text-slate-900">Couldn’t load your plans. Check your connection, then try again.</p>
+            <button type="button" onClick={load} className="btn-outline press mt-3 min-h-11 px-4">Try again</button>
           </div>
         ) : shown.length === 0 ? (
-          <div className="space-y-1 text-[14px]">
-            <p className="text-slate-800">No {tab} plans yet.</p>
-            <p className="text-slate-500">
+          <div className="desk-card empty">
+            <p className="text-[15px] font-semibold text-slate-900">No {tab} plans yet.</p>
+            <p className="mx-auto mt-1 max-w-md text-[13.5px] text-slate-500">
               {tab === 'diet' ? 'Most gyms start with three to five, such as fat loss (veg), muscle gain (non-veg) and a beginner plan.' : 'Most gyms start with a beginner split and an advanced split.'}
             </p>
+            <button type="button" onClick={() => open(blank(tab))} className="btn-outline press mt-3 inline-flex min-h-11 items-center px-4 text-[14px]">Write the first {tab} plan</button>
           </div>
         ) : (
-          <ul className="divide-y divide-slate-200 border-y border-slate-200">
+          <ul className="desk-card divide-y divide-slate-100 overflow-hidden">
             {shown.map((t) => (
-              <li key={t._id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <li key={t._id} className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div className="flex min-w-0 items-center gap-3">
+                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-[10px] text-[13px] font-semibold ${t.type === 'diet' ? 'bg-emerald-50 text-emerald-700' : 'bg-brand-500/10 text-brand-700'}`}>{t.name.trim().charAt(0).toUpperCase() || '?'}</span>
                 <div className="min-w-0">
                   <p className="text-[14.5px] font-semibold text-slate-900">{t.name}</p>
                   <p className="text-[13px] text-slate-500">
@@ -185,11 +187,12 @@ const PlansSection: React.FC = () => {
                     {t.attachment ? `${t.sections.length ? ', ' : ''}file attached` : ''}
                   </p>
                 </div>
+                </div>
                 <div className="flex shrink-0 gap-1 -ml-2 sm:ml-0">
-                  <button type="button" onClick={() => open({ ...t })} aria-label={`Edit ${t.name}`} className={`${ACTION} text-foil`}>Edit</button>
+                  <button type="button" onClick={() => open({ ...t })} aria-label={`Edit ${t.name}`} className={`${ACTION} text-brand-700`}>Edit</button>
                   <button type="button" aria-label={`Make a copy of ${t.name}`} className={`${ACTION} text-slate-700`}
                     onClick={() => { const { _id, ...rest } = t; void _id; open({ ...rest, name: `${t.name} (copy)` }); }}>Copy</button>
-                  <button type="button" onClick={() => remove(t)} aria-label={`Delete ${t.name}`} className={`${ACTION} text-slate-500 hover:text-oxblood`}>Delete</button>
+                  <button type="button" onClick={() => remove(t)} aria-label={`Delete ${t.name}`} className={`${ACTION} text-slate-500 hover:bg-rose-50 hover:text-rose-600`}>Delete</button>
                 </div>
               </li>
             ))}

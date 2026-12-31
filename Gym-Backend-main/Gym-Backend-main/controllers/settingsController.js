@@ -2,7 +2,63 @@ const Settings = require('../models/Settings');
 const { clearSettingsCache, getSettings: getCachedSettingsRaw, isOfferLive } = require('../utils/formatters');
 const { getBranding } = require('../utils/branding');
 
+const v = require('../utils/validate');
+
 const VALID_HEX = /^#[0-9a-fA-F]{6}$/;
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+// Gym info text fields and their longest sensible length. Only these (plus theme, features,
+// geofence, foundedYear handled below) are saved; any other key is dropped.
+const GYM_TEXT = {
+  name: 80, address: 300, phone: 40, businessHours: 200, shortName: 30, tagline: 150, city: 60,
+  ownerName: 80, aboutStory: 3000
+};
+const FOOTER_TEXT = { paymentMethods: 150, contactPhone: 40 };
+const HOURS_TEXT = { days: 80, morningHours: 80, eveningHours: 80 };
+
+/** Check and clean the gym info text, links, emails and WhatsApp number (throws InputError). */
+const cleanGymInfoText = (g) => {
+  const out = {};
+  const put = (obj, key, val) => { if (val !== undefined) obj[key] = val; };
+  // '' clears a field; anything else is checked
+  const textOrEmpty = (val, field, max, label) => (val === '' ? '' : v.text(val, field, { label, max }));
+  for (const [k, max] of Object.entries(GYM_TEXT)) {
+    if (g[k] !== undefined) put(out, k, textOrEmpty(g[k], k, max, k === 'name' ? 'Gym name' : k));
+  }
+  if (g.name !== undefined && !out.name) v.fail('name', 'The gym needs a name.');
+  if (g.email !== undefined) out.email = g.email === '' ? '' : v.email(g.email, 'email');
+  if (g.website !== undefined) out.website = g.website === '' ? '' : v.webUrl(g.website, 'website', { label: 'Website' });
+  if (g.logoUrl !== undefined) out.logoUrl = g.logoUrl === '' ? '' : v.webUrl(g.logoUrl, 'logoUrl', { label: 'Logo link', max: 500 });
+  if (g.socialLinks !== undefined) {
+    if (!isObj(g.socialLinks)) v.fail('socialLinks', 'Social links must be a list of links.');
+    const sl = {};
+    for (const k of ['instagram', 'facebook', 'youtube']) {
+      if (g.socialLinks[k] !== undefined) sl[k] = g.socialLinks[k] === '' ? '' : v.webUrl(g.socialLinks[k], k, { label: k[0].toUpperCase() + k.slice(1) + ' link' });
+    }
+    if (g.socialLinks.whatsapp !== undefined) {
+      sl.whatsapp = g.socialLinks.whatsapp === '' ? '' : v.phone(g.socialLinks.whatsapp, 'whatsapp');
+    }
+    out.socialLinks = sl;
+  }
+  if (g.footer !== undefined) {
+    if (!isObj(g.footer)) v.fail('footer', 'Footer details are not valid.');
+    const f = {};
+    for (const [k, max] of Object.entries(FOOTER_TEXT)) {
+      if (g.footer[k] !== undefined) put(f, k, textOrEmpty(g.footer[k], k, max, k));
+    }
+    if (g.footer.contactEmail !== undefined) f.contactEmail = g.footer.contactEmail === '' ? '' : v.email(g.footer.contactEmail, 'footerEmail');
+    if (g.footer.openingHours !== undefined) {
+      if (!isObj(g.footer.openingHours)) v.fail('openingHours', 'Opening hours are not valid.');
+      const h = {};
+      for (const [k, max] of Object.entries(HOURS_TEXT)) {
+        if (g.footer.openingHours[k] !== undefined) put(h, k, textOrEmpty(g.footer.openingHours[k], k, max, 'Opening hours'));
+      }
+      f.openingHours = h;
+    }
+    out.footer = f;
+  }
+  return out;
+};
 const VALID_SURFACES = new Set(['slate', 'zinc', 'stone']);
 const VALID_SOURCES = new Set(['preset', 'logo', 'custom']);
 const VALID_PWA_MODES = new Set(['dark', 'light', 'tinted']);
@@ -72,9 +128,7 @@ exports.getSettings = async (req, res) => {
     console.error('Error fetching settings:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Failed to fetch settings',
-      error: error.message
-    });
+      message: 'Failed to fetch settings'});
   }
 };
 
@@ -96,7 +150,22 @@ exports.updateSettings = async (req, res) => {
       systemPreferences
     } = req.body;
 
+    if (planPricing !== undefined && planPricing !== null && !isObj(planPricing)) {
+      return res.status(400).json({ status: 'error', field: 'planPricing', message: 'Plan prices must be a list of plan names and prices.' });
+    }
     if (planPricing) {
+      const keys = Object.keys(planPricing);
+      if (keys.length > 30) {
+        return res.status(400).json({ status: 'error', field: 'planPricing', message: 'At most 30 plans are allowed.' });
+      }
+      const badKey = keys.find((k) => !/^[A-Za-z0-9_-]{1,40}$/.test(k));
+      if (badKey !== undefined) {
+        return res.status(400).json({ status: 'error', field: 'planPricing', message: `"${String(badKey).slice(0, 40)}" is not a valid plan name. Use letters, numbers, - or _.` });
+      }
+      const tooDear = keys.find((k) => planPricing[k] !== undefined && Number(planPricing[k]) > 1000000);
+      if (tooDear !== undefined) {
+        return res.status(400).json({ status: 'error', field: 'planPricing', message: `Plan price for "${tooDear}" can be at most 1000000.` });
+      }
       // Build audit record: capture what changed before overwriting
       const previousPrices = {};
       const newPrices = {};
@@ -146,9 +215,17 @@ exports.updateSettings = async (req, res) => {
       settings.markModified('planPricing');
     }
 
+    if (gymInfo !== undefined && gymInfo !== null && !isObj(gymInfo)) {
+      return res.status(400).json({ status: 'error', field: 'gymInfo', message: 'Gym details are not valid.' });
+    }
     if (gymInfo) {
       // Prevent gymFoundedDate from being updated to keep it as the true system inception date
-      const { gymFoundedDate, ...gymInfoUpdate } = gymInfo;
+      const { gymFoundedDate, ...rest } = gymInfo;
+      // Only known fields, each checked (lengths, real links and emails)
+      const gymInfoUpdate = { ...cleanGymInfoText(rest) };
+      for (const k of ['foundedYear', 'theme', 'features', 'geofence']) {
+        if (rest[k] !== undefined) gymInfoUpdate[k] = rest[k];
+      }
       if (gymInfoUpdate.foundedYear !== undefined) {
         const raw = gymInfoUpdate.foundedYear;
         if (raw === null || raw === '') {
@@ -265,6 +342,14 @@ exports.updateSettings = async (req, res) => {
     }
 
     if (req.body.paymentSettings) {
+      if (!isObj(req.body.paymentSettings) ||
+          (req.body.paymentSettings.upiVpa != null && typeof req.body.paymentSettings.upiVpa !== 'string') ||
+          (req.body.paymentSettings.upiPayeeName != null && typeof req.body.paymentSettings.upiPayeeName !== 'string')) {
+        return res.status(400).json({ status: 'error', field: 'upiVpa', message: 'UPI details must be text.' });
+      }
+      if (String(req.body.paymentSettings.upiPayeeName || '').trim().length > 80) {
+        return res.status(400).json({ status: 'error', field: 'upiPayeeName', message: 'Payee name can be at most 80 characters.' });
+      }
       const upiVpa = String(req.body.paymentSettings.upiVpa ?? settings.paymentSettings?.upiVpa ?? '').trim();
       const upiPayeeName = String(req.body.paymentSettings.upiPayeeName ?? settings.paymentSettings?.upiPayeeName ?? '').trim();
       if (upiVpa && !/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,64}$/.test(upiVpa)) {
@@ -274,8 +359,24 @@ exports.updateSettings = async (req, res) => {
       settings.markModified('paymentSettings');
     }
 
+    // Plain objects only, and only their own keys (the schema drops unknown ones)
+    for (const [key, val] of Object.entries({ emailSettings, notificationSettings, systemPreferences })) {
+      if (val !== undefined && val !== null && !isObj(val)) {
+        return res.status(400).json({ status: 'error', field: key, message: 'These settings are not valid.' });
+      }
+    }
+    if (notificationSettings && Object.values(notificationSettings).some((x) => typeof x !== 'boolean')) {
+      return res.status(400).json({ status: 'error', field: 'notificationSettings', message: 'Notification switches must be on or off.' });
+    }
+
     if (emailSettings) {
-      settings.emailSettings = { ...settings.emailSettings, ...emailSettings };
+      const next = { ...emailSettings };
+      if (next.enabled !== undefined && typeof next.enabled !== 'boolean') {
+        return res.status(400).json({ status: 'error', field: 'enabled', message: 'Email on/off must be on or off.' });
+      }
+      if (next.fromEmail !== undefined) next.fromEmail = next.fromEmail === '' ? '' : v.email(next.fromEmail, 'fromEmail');
+      if (next.fromName !== undefined) next.fromName = next.fromName === '' ? '' : v.text(next.fromName, 'fromName', { label: 'Sender name', max: 80, oneLine: true });
+      settings.emailSettings = { ...settings.emailSettings, ...next };
     }
 
     if (notificationSettings) {
@@ -283,12 +384,43 @@ exports.updateSettings = async (req, res) => {
     }
 
     if (systemPreferences) {
-      settings.systemPreferences = { ...settings.systemPreferences, ...systemPreferences };
+      const next = { ...systemPreferences };
+      for (const [k, max] of [['currencySymbol', 5], ['timezone', 60]]) {
+        if (next[k] !== undefined) next[k] = v.text(next[k], k, { label: k, max, required: true });
+      }
+      settings.systemPreferences = { ...settings.systemPreferences, ...next };
+    }
+
+    if (req.body.monthlyTarget !== undefined) {
+      const t = Number(req.body.monthlyTarget);
+      if (req.body.monthlyTarget === null || req.body.monthlyTarget === '' || !Number.isFinite(t) || t < 0 || t > 100000000) {
+        return res.status(400).json({ status: 'error', field: 'monthlyTarget', message: 'Monthly target must be an amount from 0 to 10,00,00,000.' });
+      }
+      settings.monthlyTarget = Math.round(t);
     }
 
     if (req.body.offers) {
+      if (!Array.isArray(req.body.offers)) {
+        return res.status(400).json({ status: 'error', field: 'offers', message: 'Offers must be a list.' });
+      }
+      if (req.body.offers.length > 50) {
+        return res.status(400).json({ status: 'error', field: 'offers', message: 'At most 50 offers are allowed.' });
+      }
       if (Array.isArray(req.body.offers)) {
         for (const offer of req.body.offers) {
+          if (!isObj(offer)) return res.status(400).json({ status: 'error', field: 'offers', message: 'Each offer needs a name and a discount.' });
+          offer.name = v.text(offer.name, 'name', { label: 'Offer name', max: 80, required: true, oneLine: true });
+          if (offer.description !== undefined) offer.description = offer.description === '' ? '' : v.text(offer.description, 'description', { label: 'Offer description', max: 500 });
+          if (offer.applicablePlans !== undefined && (!Array.isArray(offer.applicablePlans) || offer.applicablePlans.length > 30 ||
+              offer.applicablePlans.some((p) => typeof p !== 'string' || p.length > 40))) {
+            return res.status(400).json({ status: 'error', field: 'applicablePlans', message: 'Pick the plans this offer is for from the list.' });
+          }
+          if (offer.isActive !== undefined && typeof offer.isActive !== 'boolean') {
+            return res.status(400).json({ status: 'error', field: 'isActive', message: 'Offer on/off must be on or off.' });
+          }
+          if (offer.validUntil !== undefined && offer.validUntil !== null && offer.validUntil !== '') {
+            offer.validUntil = v.businessDate(offer.validUntil, 'validUntil', { label: 'Offer end date', aheadDays: 5 * 366 });
+          }
           const val = Number(offer?.discountValue);
           if (!Number.isFinite(val) || val < 0) {
             return res.status(400).json({ status: 'error', message: 'Offer discount cannot be negative.' });
@@ -312,12 +444,12 @@ exports.updateSettings = async (req, res) => {
       data: settings
     });
   } catch (error) {
+    if (v.sendInputError(res, error)) return;
+    if (require('../utils/badInput').badInput(res, error)) return;
     console.error('Error updating settings:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Failed to update settings',
-      error: error.message
-    });
+      message: 'Failed to update settings'});
   }
 };
 
@@ -336,9 +468,7 @@ exports.getPlanPricing = async (req, res) => {
     console.error('Error fetching plan pricing:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Failed to fetch plan pricing',
-      error: error.message
-    });
+      message: 'Failed to fetch plan pricing'});
   }
 };
 
@@ -362,9 +492,7 @@ exports.getGymInfo = async (req, res) => {
     console.error('Error fetching gym info:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Failed to fetch gym info',
-      error: error.message
-    });
+      message: 'Failed to fetch gym info'});
   }
 };
 
@@ -387,9 +515,7 @@ exports.getOffers = async (req, res) => {
     console.error('Error fetching offers:', error);
     res.status(500).json({
       status: 'error',
-      message: 'Failed to fetch offers',
-      error: error.message
-    });
+      message: 'Failed to fetch offers'});
   }
 };
 

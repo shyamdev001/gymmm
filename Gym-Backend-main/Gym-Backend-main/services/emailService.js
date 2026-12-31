@@ -56,7 +56,11 @@ if (process.env.SMTP_VERIFY_ON_START === 'true' && !process.env.VERCEL) {
 // Template for registration confirmation
 const createRegistrationEmail = (user) => {
   const safeName = escapeHtml(user.name);
-  const amount = getPlanAmount(user.plan);
+  // The amount actually locked at sign-up (offers / custom price), not the list price
+  const history = user.membershipHistory || [];
+  const pendingEntry = [...history].reverse().find(h => h && h.paymentStatus === 'pending')
+    || history[history.length - 1];
+  const amount = pendingEntry && Number.isFinite(Number(pendingEntry.amount)) ? Number(pendingEntry.amount) : getPlanAmount(user.plan);
   const planName = escapeHtml(getPlanDisplayName(user.plan));
   const formattedAmount = formatIndianPrice(amount);
 
@@ -126,12 +130,11 @@ const createRegistrationEmail = (user) => {
 // Template for payment confirmation
 const createPaymentConfirmationEmail = (user, receiptUrl) => {
   const safeName = escapeHtml(user.name);
-  const latestHistory = (user.membershipHistory || [])
-    .filter(h => h.paymentStatus === 'confirmed' || h.paymentStatus === 'pending')
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+  // The payment just confirmed: the latest PAID entry (never an unpaid renewal)
+  const latestHistory = require('../utils/membershipState').latestPaidEntry(user.membershipHistory);
 
   const amount = latestHistory ? latestHistory.amount : getPlanAmount(user.plan);
-  const planName = escapeHtml(getPlanDisplayName(user.plan));
+  const planName = escapeHtml(getPlanDisplayName((latestHistory && latestHistory.plan) || user.plan));
   const formattedAmount = formatIndianPrice(amount);
 
   return `

@@ -198,6 +198,12 @@ const UserSchema = new mongoose.Schema({
     // (falls back to `date`, which for renewals is the plan START date).
     paidAt: Date,
     notes: String,
+    // Per-payment receipt number (RCP-1xxxxxxx), from an atomic counter (utils/receiptNumber.js).
+    // Given on the first receipt for a confirmed payment; old entries get one lazily.
+    receiptNo: { type: String, default: undefined },
+    // Who recorded the entry and who confirmed the money (staff id + name; old entries have none)
+    recordedBy: { type: require('../utils/actor').actorSchema, default: undefined },
+    confirmedBy: { type: require('../utils/actor').actorSchema, default: undefined },
     // The offer that produced a discounted amount (snapshot at the time of the price lock).
     // Without this path Mongoose silently dropped the offer the controllers saved.
     offer: {
@@ -232,6 +238,8 @@ const UserSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  // Staff member who deleted the member (id + name)
+  deletedBy: { type: require('../utils/actor').actorSchema, default: undefined },
   excludeFromRevenue: {
     type: Boolean,
     default: false
@@ -290,6 +298,8 @@ UserSchema.index({ isDeleted: 1, paymentStatus: 1 });
 UserSchema.index({ isDeleted: 1, name: 1 });
 // Revenue reports (subscriptionService) match confirmed history entries in a date range
 UserSchema.index({ 'membershipHistory.paymentStatus': 1, 'membershipHistory.date': 1 });
+// Receipt verification looks a payment up by its receipt number
+UserSchema.index({ 'membershipHistory.receiptNo': 1 }, { sparse: true });
 
 // Add a method to check if subscription is expired
 UserSchema.methods.isExpired = function () {

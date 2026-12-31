@@ -32,6 +32,9 @@ interface Props {
 /** Open sheets, oldest first: only the one on top answers Escape and Tab */
 const openSheets: symbol[] = [];
 
+/** Single-line fields where Enter means "done" */
+const ENTER_TYPES = new Set(['text', 'email', 'tel', 'number', 'search', 'url', 'password', 'date', 'time', 'datetime-local', 'month']);
+
 const FOCUSABLE = 'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]';
 /** Can the user actually land on it? (hidden file inputs and tabIndex -1 helpers cannot) */
 const reachable = (el: HTMLElement) =>
@@ -73,6 +76,15 @@ const SheetDialog: React.FC<Props> = ({ title, subtitle, onRequestClose, initial
         closeRef.current();
         return;
       }
+      // Enter in a single-line field that isn't in a form presses the sheet's main button
+      // (never a red one: a destructive step always takes a deliberate click or Tab + Enter)
+      if (e.key === 'Enter' && !e.defaultPrevented && !e.isComposing && !e.shiftKey && activeEl instanceof HTMLInputElement
+        && box.contains(activeEl) && !activeEl.form && ENTER_TYPES.has(activeEl.type)) {
+        const main = [...box.querySelectorAll<HTMLButtonElement>('[data-footer] [data-primary], [data-footer] .btn-primary')]
+          .filter((b) => !b.disabled).pop();
+        if (main) { e.preventDefault(); main.click(); }
+        return;
+      }
       if (e.key !== 'Tab') return;
       // A radio group is one stop: only its checked radio takes part
       const stops = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)]
@@ -96,27 +108,28 @@ const SheetDialog: React.FC<Props> = ({ title, subtitle, onRequestClose, initial
 
   return createPortal(
     <div
-      className={`fixed inset-0 ${layer === 'question' ? 'z-[80]' : 'z-50'} flex items-end justify-center bg-ink/70 animate-fadeIn sm:items-center sm:p-4`}
+      className={`desk-backdrop fixed inset-0 ${layer === 'question' ? 'z-[80]' : 'z-50'} flex items-end justify-center sm:items-center sm:p-4`}
       onPointerDown={(e) => { backdropDown.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (closeOnBackdrop && e.target === e.currentTarget && backdropDown.current) closeRef.current(); }}
     >
       <div ref={boxRef} role={layer === 'question' ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby={`${uid}-title`}
         aria-describedby={[subtitle ? `${uid}-sub` : '', describedBy || ''].filter(Boolean).join(' ') || undefined}
         tabIndex={-1}
-        className={`flex max-h-[94dvh] w-full flex-col outline-none overflow-hidden rounded-t-[6px] border border-slate-300 bg-white shadow-2xl animate-slideUp sm:rounded-[3px] ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}>
-        <div className="flex items-start justify-between gap-3 border-b border-foil/50 px-5 pb-3 pt-4 sm:px-6">
-          <div className="min-w-0">
-            <h2 id={`${uid}-title`} className="text-[20px] font-semibold text-slate-900">{title}</h2>
-            {subtitle && <p id={`${uid}-sub`} className="mt-0.5 text-[13px] text-slate-500">{subtitle}</p>}
+        className={`desk-modal desk-sheet flex max-h-[94dvh] w-full flex-col overflow-hidden outline-none ${layer === 'question' ? 'sm:max-w-md' : wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}>
+        <span aria-hidden="true" className="desk-grab sm:hidden" />
+        <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-4 sm:px-6 sm:pt-5">
+          <div className="min-w-0 pt-0.5">
+            <h2 id={`${uid}-title`} className="text-[17px] font-semibold leading-snug text-slate-900">{title}</h2>
+            {subtitle && <p id={`${uid}-sub`} className="mt-1 text-[14px] leading-relaxed text-slate-500">{subtitle}</p>}
           </div>
           <button type="button" onClick={() => closeRef.current()} aria-label="Close"
-            className="-mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[3px] text-slate-600 hover:bg-slate-200 hover:text-slate-900">
+            className="-mr-2 -mt-1 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[10px] text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900">
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div data-body className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">{children}</div>
+        <div data-body className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-1 sm:px-6">{children}</div>
         {footer && (
-          <div className="border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">{footer}</div>
+          <div data-footer className="desk-modal-foot px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">{footer}</div>
         )}
       </div>
     </div>,

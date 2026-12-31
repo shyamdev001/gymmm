@@ -1,6 +1,7 @@
 const { istDaysLeft, istDateString, istTimeString } = require('../utils/formatters');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const pinService = require('../services/memberPinService');
 const { escapeHtml } = require('../services/emailService');
@@ -184,8 +185,31 @@ exports.memberSession = (req, res) => {
   res.status(200).json({ status: 'success', token, mustChangePin: Boolean(req.member.pinMustChange) });
 };
 
-/** POST /api/member/logout: end this device's session (clears the cookie). */
-exports.memberLogout = (req, res) => {
+/**
+ * POST /api/member/logout: clears the cookie and ends the member's sessions on the server
+ * (memberTokenVersion + 1), so a copied token stops working too. This signs the member out of
+ * their other devices as well. Always answers 200: signing out must never fail.
+ */
+exports.memberLogout = async (req, res) => {
+  try {
+    const { isTrustedCookieRequest } = require('../middleware/auth');
+    const auth = req.headers.authorization || '';
+    const token = auth.startsWith('Bearer ')
+      ? auth.slice(7)
+      : (req.cookies && req.cookies.memberToken && isTrustedCookieRequest(req) ? req.cookies.memberToken : null);
+    if (token) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (decoded && decoded.role === 'member' && typeof decoded.v === 'number' && mongoose.Types.ObjectId.isValid(decoded.id)) {
+        // Only a still-valid session can end the sessions (an old token cannot sign anyone out)
+        const user = await User.findById(decoded.id).select('memberTokenVersion').lean();
+        if (user && (user.memberTokenVersion || 0) === decoded.v) {
+          await User.updateOne({ _id: decoded.id }, { $inc: { memberTokenVersion: 1 } });
+        }
+      }
+    }
+  } catch (err) {
+    if (!(err instanceof jwt.JsonWebTokenError)) console.error('Member logout:', err.message);
+  }
   pinService.clearMemberCookie(res);
   res.status(200).json({ status: 'success', message: 'Signed out' });
 };
@@ -422,7 +446,7 @@ exports.getMemberProfile = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching member profile:', error);
-    res.status(500).json({ status: 'error', message: error.message });
+    res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -440,6 +464,9 @@ exports.updateMemberProfile = async (req, res) => {
       const cleanName = typeof body.name === 'string' ? body.name.trim() : '';
       if (!cleanName) {
         return res.status(400).json({ status: 'error', field: 'name', message: 'Name is required.' });
+      }
+      if (cleanName.length > 80) {
+        return res.status(400).json({ status: 'error', field: 'name', message: 'Name can be at most 80 characters.' });
       }
       updates.name = cleanName;
     }
@@ -464,6 +491,9 @@ exports.updateMemberProfile = async (req, res) => {
       const cleanAddress = typeof body.address === 'string' ? body.address.trim() : '';
       if (!cleanAddress) {
         return res.status(400).json({ status: 'error', field: 'address', message: 'Address is required.' });
+      }
+      if (cleanAddress.length > 300) {
+        return res.status(400).json({ status: 'error', field: 'address', message: 'Address can be at most 300 characters.' });
       }
       updates.address = cleanAddress;
     }
@@ -523,9 +553,15 @@ exports.updateMemberProfile = async (req, res) => {
       }
     }
 
+    // The photo is how the front desk knows the person at the door is this member. A new one
+    // waits for staff approval (like a kiosk photo); it used to replace the face at once, so
+    // an account could be handed to a friend with their face on it.
+    let previousPending = null;
     if (req.file) {
       uploadedPhotoUrl = await uploadToCloudinary(req.file.buffer, req.file.mimetype, 'gym-users');
-      updates.photo = uploadedPhotoUrl;
+      updates.pendingPhoto = uploadedPhotoUrl;
+      const before = await User.findById(req.member._id).select('pendingPhoto').lean();
+      previousPending = before?.pendingPhoto || null;
     }
 
     const emailChanged = Boolean(updates.email && updates.email !== currentUser.email);
@@ -543,14 +579,24 @@ exports.updateMemberProfile = async (req, res) => {
       return res.status(401).json({ status: 'error', message: 'Member profile no longer exists.' });
     }
 
-    // Delete replaced Cloudinary photo after DB update succeeds
     if (uploadedPhotoUrl) {
-      const oldPublicId = extractCloudinaryPublicId(currentUser.photo);
-      const newPublicId = extractCloudinaryPublicId(uploadedPhotoUrl);
-      if (oldPublicId && oldPublicId !== newPublicId) {
-        runInBackground('delete replaced member photo', () => deleteFromCloudinary(oldPublicId));
+      if (previousPending && previousPending.includes('cloudinary.com') && previousPending !== uploadedPhotoUrl) {
+        const oldId = extractCloudinaryPublicId(previousPending);
+        if (oldId) runInBackground('remove replaced pending photo', () => deleteFromCloudinary(oldId));
       }
+      try {
+        require('./attendanceController').broadcastToReception({
+          type: 'PENDING_PHOTO',
+          userId: String(updatedUser._id),
+          userName: updatedUser.name,
+          userPhone: updatedUser.phone,
+          pendingPhoto: uploadedPhotoUrl
+        });
+      } catch { /* the desk also lists pending photos on load */ }
     }
+
+    // The approved photo stays in use until staff approve the new one: it is removed then
+    // (approveCheckInPhoto), never here
 
     if (updates.name && updates.name !== currentUser.name) {
       await Attendance.updateOne(
@@ -568,7 +614,8 @@ exports.updateMemberProfile = async (req, res) => {
     const stats = await getMemberStats(updatedUser._id);
     res.status(200).json({
       status: 'success',
-      message: 'Profile updated successfully.',
+      message: uploadedPhotoUrl ? 'Saved. Your new photo shows once the front desk approves it.' : 'Profile updated successfully.',
+      photoPendingApproval: Boolean(uploadedPhotoUrl),
       member: formatMemberPayload(updatedUser, stats)
     });
   } catch (error) {
@@ -584,7 +631,7 @@ exports.updateMemberProfile = async (req, res) => {
       });
     }
     console.error('Error updating member profile:', error);
-    res.status(500).json({ status: 'error', message: error.message || 'Failed to update profile.' });
+    res.status(500).json({ status: 'error', message: 'Failed to update profile.' });
   }
 };
 
@@ -595,38 +642,74 @@ exports.memberScanCheckIn = async (req, res) => {
   try {
     const user = req.member;
     const { qrSecret } = req.body;
+    const guard = require('../services/checkinGuard');
+    const attendanceController = require('./attendanceController');
 
-    // Verify QR secret to prevent remote punch from outside gym
-    // Optional per-gym secret (no built-in default: a default would be the same for every gym).
-    const EXPECTED_GYM_SECRET = process.env.GYM_ATTENDANCE_SECRET || null;
-    // The entrance QR may encode the kiosk link (https://<site>/check-in) instead of the raw secret.
-    // Only this gym's own site counts.
+    // What proves the member is AT the gym:
+    //  1. a live door code from the paired kiosk screen (changes every 30 s), or
+    //  2. the old printed poster / GYM_ATTENDANCE_SECRET, but ONLY with the gym's GPS fence on
+    //     and the phone inside it. The plain /check-in link is public (anyone can type it),
+    //     so on its own it no longer checks anyone in.
+    const { geofence } = await guard.getCheckinState();
+    const fenceOn = guard.geofenceOn(geofence);
+    const liveDoor = await guard.verifyDoorCode(qrSecret);
+
     const trustedOrigins = new Set(siteOrigins());
-    const isCheckInUrl = (() => {
+    const isStaticLink = (() => {
       try {
         const u = new URL(String(qrSecret || '').trim());
         return /^https?:$/.test(u.protocol) &&
           trustedOrigins.has(u.origin) &&
-          u.pathname.replace(/\/+$/, '') === '/check-in';
+          u.pathname.replace(/\/+$/, '') === '/check-in' &&
+          !u.searchParams.get('door');
       } catch { return false; }
     })();
+    const EXPECTED_GYM_SECRET = process.env.GYM_ATTENDANCE_SECRET || null;
     const isGymSecret = Boolean(EXPECTED_GYM_SECRET) && typeof qrSecret === 'string' && qrSecret === EXPECTED_GYM_SECRET;
-    if (!isGymSecret && !isCheckInUrl) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Invalid Gym QR code. Please scan the official QR code at the gym entrance.'
-      });
+
+    if (!liveDoor) {
+      const looksLikeDoor = typeof qrSecret === 'string' && (/[?&]door=/.test(qrSecret) || /^[\w-]+\.[\w-]+\.[\w-]+$/.test(qrSecret.trim()));
+      if (looksLikeDoor) {
+        return res.status(400).json({
+          status: 'error',
+          code: 'DOOR_CODE_EXPIRED',
+          message: 'That code has expired. Scan the live code on the gym’s check-in screen.'
+        });
+      }
+      if (!(isStaticLink || isGymSecret)) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'Invalid Gym QR code. Please scan the official QR code at the gym entrance.'
+        });
+      }
+      if (!fenceOn) {
+        return res.status(400).json({
+          status: 'error',
+          code: 'LIVE_CODE_NEEDED',
+          message: 'Scan the live code on the gym’s check-in screen. The printed poster can’t check you in.'
+        });
+      }
     }
 
-    if (user.isFrozen) {
-      return res.status(403).json({
-        status: 'error',
-        message: 'Your membership is currently frozen. Please contact reception.'
+    // With the gym's location set, every phone check-in must also be inside the circle
+    if (fenceOn) {
+      const fence = guard.checkGeofence(geofence, req.body);
+      if (fence) return res.status(fence.status).json(fence.body);
+    }
+
+    const block = guard.selfServiceBlock(user);
+    if (block) {
+      attendanceController.broadcastToReception({
+        type: 'CHECK_IN_DENIED',
+        reason: block.code,
+        message: block.message,
+        user: { id: user._id, name: user.name, phone: user.phone, photo: user.photo, plan: user.plan, endDate: user.endDate },
+        at: new Date()
       });
+      return res.status(403).json({ status: 'error', code: block.code, message: block.message });
     }
 
     const istDate = istDateString();
-    const attendanceController = require('./attendanceController');
     const daysLeft = istDaysLeft(user.endDate);
     const status = attendanceController.membershipStatus(daysLeft);
 
@@ -672,7 +755,7 @@ exports.memberScanCheckIn = async (req, res) => {
     });
   } catch (error) {
     console.error('Error in member scan check-in:', error);
-    res.status(500).json({ status: 'error', message: error.message });
+    res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -706,7 +789,7 @@ exports.getMemberMonthlyAttendance = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching member monthly attendance:', error);
-    res.status(500).json({ status: 'error', message: error.message });
+    res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -717,9 +800,12 @@ exports.getMemberPersonalQR = async (req, res) => {
   try {
     const user = req.member;
     const memberId = String(user._id);
+    const guard = require('../services/checkinGuard');
+    // A signed pass that lasts 90 s (the app asks for a new one every 45 s). The old QR was the
+    // bare member id: a screenshot let a friend check in as this member forever.
+    const pass = guard.issueMemberPass(memberId);
 
-    // Generate high contrast DataURL QR code encoding the member's MongoDB ID
-    const qrDataUrl = await QRCode.toDataURL(memberId, {
+    const qrDataUrl = await QRCode.toDataURL(pass.code, {
       margin: 2,
       scale: 8,
       color: {
@@ -734,7 +820,9 @@ exports.getMemberPersonalQR = async (req, res) => {
         memberId,
         memberName: user.name,
         phone: user.phone,
-        qrDataUrl
+        qrDataUrl,
+        expiresIn: pass.expiresIn,
+        refreshIn: pass.refreshIn
       }
     });
   } catch (error) {
@@ -772,9 +860,20 @@ exports.addMeasurement = async (req, res) => {
     if ([weightKg, bodyFatPct, waistCm, neckCm, hipCm, chestCm, armsCm].every((v) => v === null) && !req.file) {
       return res.status(400).json({ status: 'error', message: 'Enter at least one measurement or upload a progress photo.' });
     }
-    const recordedAt = req.body.recordedAt ? new Date(req.body.recordedAt) : new Date();
+    if ([weightKg, bodyFatPct, waistCm, neckCm, hipCm, chestCm, armsCm].some((v) => v !== null && !Number.isFinite(v))) {
+      return res.status(400).json({ status: 'error', message: 'Measurements must be numbers.' });
+    }
+    const rawDate = req.body.recordedAt;
+    const recordedAt = rawDate ? new Date(typeof rawDate === 'string' || typeof rawDate === 'number' ? rawDate : NaN) : new Date();
     if (Number.isNaN(recordedAt.getTime())) {
-      return res.status(400).json({ status: 'error', message: 'Invalid date' });
+      return res.status(400).json({ status: 'error', field: 'recordedAt', message: 'Invalid date' });
+    }
+    // A measurement is taken, not planned: not in the future (a day of slack for time zones), not over 5 years back
+    if (recordedAt.getTime() > Date.now() + 86400000 || recordedAt.getTime() < Date.now() - 5 * 366 * 86400000) {
+      return res.status(400).json({ status: 'error', field: 'recordedAt', message: 'The date must be today or in the last 5 years.' });
+    }
+    if (req.body.notes !== undefined && req.body.notes !== null && typeof req.body.notes !== 'string') {
+      return res.status(400).json({ status: 'error', field: 'notes', message: 'Notes must be text.' });
     }
 
     let photoUrl = '';
@@ -887,7 +986,7 @@ exports.getMemberAiCoach = async (req, res) => {
 
 exports.analyzeMemberMeal = async (req, res) => {
   try {
-    const mealText = typeof req.body?.mealText === 'string' ? req.body.mealText.trim() : '';
+    const mealText = typeof req.body?.mealText === 'string' ? req.body.mealText.trim().slice(0, 1000) : '';
     if (!mealText && !req.file) {
       return res.status(400).json({ status: 'error', message: 'Describe your meal or upload a meal photo.' });
     }
@@ -900,8 +999,9 @@ exports.analyzeMemberMeal = async (req, res) => {
     const { getFeatures } = require('../utils/features');
     const storeSupplements = (await getFeatures()).store
       ? await Product.find({
-          isActive: true,
-          stock: { $gt: 0 },
+          status: 'active',
+          isDeleted: { $ne: true },
+          stockQuantity: { $gt: 0 },
           name: /whey|protein|creatine|bcaa|mass/i,
         })
           .select('name price')

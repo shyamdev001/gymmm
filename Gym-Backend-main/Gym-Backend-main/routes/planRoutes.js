@@ -1,6 +1,7 @@
 const express = require('express');
 const { requireFeature } = require('../utils/features');
 const router = express.Router();
+require('../middleware/validId').guardIds(router);
 const plan = require('../controllers/planController');
 const { protect, requireAccess } = require('../middleware/auth');
 const { docUpload } = require('../middleware/docUpload');

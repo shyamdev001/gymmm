@@ -1,4 +1,9 @@
-import { Menu, LogOut } from 'lucide-react';
+import { Menu, Search, UserPlus, IndianRupee, Bell, BellOff } from 'lucide-react';
+import { useStaffNotifications, type StaffNotice } from '../hooks/useStaffNotifications';
+import { MEMBERS_QUERY_KEY } from '../hooks/queries/useMembersQuery';
+import { adminKeys } from '../hooks/useAdminData';
+import { playNotifySound, unlockNotifySound, notifySoundOn, setNotifySoundOn } from '../utils/notifySound';
+import { noticeText } from '../utils/staffNoticeText';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient, useMutationState } from '@tanstack/react-query';
@@ -21,8 +26,8 @@ import { sectionAllowed } from '../config/features';
 const FeaturesSection = React.lazy(() => import('./Admin/FeaturesSection'));
 const WhatsAppSection = React.lazy(() => import('./Admin/WhatsAppSection'));
 import { uiConfirm } from '../store/useDialogStore';
-import { useAuthStore, canOpenSection, homeSection, useHasAction, useIsOwner } from '../store/useAuthStore';
-import { useBrand, splitBrandWords } from '../hooks/useBrand';
+import { useAuthStore, canOpenSection, canDoTask, homeSection, useHasAction, useIsOwner } from '../store/useAuthStore';
+import { useBrand } from '../hooks/useBrand';
 import TrainerMembersSection from './Admin/TrainerMembersSection';
 import StaffSection from './Admin/StaffSection';
 import BillingGate from './Admin/BillingGate';
@@ -44,9 +49,9 @@ import {
 
 // Core Eager Sub-Components (Loaded for immediate paint)
 import AdminSidebar from './Admin/AdminSidebar';
-import { sectionHue } from './Admin/adminNav';
+import { NAV_GROUPS, sectionHue } from './Admin/adminNav';
 import DashboardSection from './Admin/DashboardSection';
-import PageLoader from './PageLoader';
+import { SectionSkeleton } from './Admin/ContentSkeletons';
 import ErrorBoundary from './ErrorBoundary';
 import { LogoutModal, ConfirmActionPopup, type ConfirmActionState } from './Admin/ConfirmModals';
 import SessionExpiredDialog from './SessionExpiredDialog';
@@ -94,10 +99,10 @@ const ORIGINAL_PRICES: Record<string, number> = {
   yearly: 8000,
 };
 
-const SECTION_LABELS: Record<string, string> = {
-  dashboard: 'Dashboard', members: 'Members', attendance: 'Attendance', renewals: 'Renewals',
-  'verify-receipt': 'Receipt Verification', permissions: 'Permissions'
-};
+// "Back to …" on a member's page: the same names the sidebar uses
+const SECTION_LABELS: Record<string, string> = Object.fromEntries(
+  NAV_GROUPS.flatMap((g) => g.items.map((i) => [i.id, i.label]))
+);
 
 // Every section AdminPanel can render (anything else in ?section= falls back to dashboard)
 const ADMIN_SECTIONS = new Set([
@@ -121,7 +126,6 @@ const AdminPanel: React.FC = () => {
   const staff = useAuthStore((st) => st.staff);
   const staffRole = staff?.role;
   const brand = useBrand();
-  const [brandA, brandB] = splitBrandWords(brand.shortName);
   const isTrainer = staffRole === 'trainer';
   // Same list as the server (gym-server utils/permissions.js ALL_MEMBER_SECTIONS): a trainer granted any
   // of these works with every member, so gets the full Members page instead of "My members"
@@ -132,6 +136,10 @@ const AdminPanel: React.FC = () => {
   const canImportMembers = useHasAction('importMembers');
   const canExportPdf = useHasAction('exportMembersPdf');
   const canViewRevenueData = canViewRevenue || canOpenSection(staff, 'revenue') || canOpenSection(staff, 'reports') || canOpenSection(staff, 'expenses');
+  // Adding a member (POST /api/users/admin-create) and renewing: offer them only where the server allows
+  const canAddMember = canDoTask(staff, 'addMember');
+  const canRenewMember = canDoTask(staff, 'renewMember');
+  const canRemindMember = canDoTask(staff, 'remindMember');
   const [showImport, setShowImport] = useState(false);
   // Staff can't open restricted sections, even via a pasted ?section= link.
   const features = useFeatures();
@@ -266,6 +274,9 @@ const AdminPanel: React.FC = () => {
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  // "Record payment" opens the same search, and the member picked goes to the renew form
+  const [paletteMode, setPaletteMode] = useState<'find' | 'pay'>('find');
+  const openPalette = useCallback((mode: 'find' | 'pay' = 'find') => { setPaletteMode(mode); setIsCommandPaletteOpen(true); }, []);
   const [printingThermalUser, setPrintingThermalUser] = useState<User | null>(null);
 
   // Confirmation state
@@ -318,6 +329,7 @@ const AdminPanel: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setPaletteMode('find');
         setIsCommandPaletteOpen((prev) => {
           if (prev) return false;
           // Not over another dialog: a confirm, a member's profile, a form
@@ -331,6 +343,20 @@ const AdminPanel: React.FC = () => {
     const preload = window.setTimeout(() => { void import('./Admin/CommandPalette'); }, 3000);
     return () => { window.removeEventListener('keydown', handleKeyDown); window.clearTimeout(preload); };
   }, []);
+
+  // Phones/tablets: Escape closes the open menu drawer (not when a dialog is on top of it)
+  const menuButtonRef = React.useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || window.innerWidth >= 1024) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      setIsSidebarOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isSidebarOpen]);
 
   // Fetch settings
   const fetchSettings = useCallback(async () => {
@@ -358,14 +384,70 @@ const AdminPanel: React.FC = () => {
   // Renewal requests waiting for staff: shown beside "Renewals" in the sidebar
   const renewalBadge = React.useMemo(() => users.filter(hasPendingRenewal).length, [users]);
   const handleInboxCounts = useCallback((c: InquiryCounts) => setInboxBadge(c.unread + c.followUpDue), []);
+  const refreshInboxRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (isTrainer && !canOpenSection(staff, 'inbox')) return;
     let alive = true;
     const refresh = () => getInquirySummary().then((c) => { if (alive) handleInboxCounts(c); }).catch(() => {});
+    refreshInboxRef.current = refresh;
     refresh();
+    // Backup only: new inquiries arrive instantly over the staff notification stream
     const t = window.setInterval(refresh, 5 * 60 * 1000);
-    return () => { alive = false; window.clearInterval(t); };
+    return () => { alive = false; refreshInboxRef.current = () => {}; window.clearInterval(t); };
   }, [handleInboxCounts, isTrainer, staff]);
+
+  // Instant notifications: renewal requests, online joins, inquiries, shop orders, online payments
+  const [soundOn, setSoundOn] = useState(notifySoundOn);
+  const unseenRef = useRef(0);
+  const baseTitleRef = useRef('');
+  useEffect(() => { unlockNotifySound(); }, []);
+  useEffect(() => {
+    // While the tab is in the background, the tab title counts what came in: "(2) …"
+    const onVisible = () => {
+      if (document.hidden) return;
+      unseenRef.current = 0;
+      if (baseTitleRef.current) { document.title = baseTitleRef.current; baseTitleRef.current = ''; }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+  const handleNotice = useCallback((n: StaffNotice) => {
+    const text = noticeText(n);
+    playNotifySound(n.type === 'payment_paid' || n.type === 'store_payment_paid' ? 'money' : 'new');
+    // Bring every count and list on screen up to date
+    if (n.type === 'renewal_request' || n.type === 'new_join' || n.type === 'payment_paid') {
+      queryClient.invalidateQueries({ queryKey: MEMBERS_QUERY_KEY });
+      refetchUsers();
+    }
+    if (n.type === 'inquiry') refreshInboxRef.current();
+    if (n.type === 'store_order' || n.type === 'store_payment_paid') {
+      // Every shop screen (orders, products' stock, shop sales) reads these
+      queryClient.invalidateQueries({ queryKey: adminKeys.storeSales });
+      queryClient.invalidateQueries({ queryKey: ['storeProducts'] });
+    }
+    if (n.type === 'payment_paid' || n.type === 'store_payment_paid') window.dispatchEvent(new CustomEvent('gym:money-changed'));
+    if (document.hidden) {
+      if (!baseTitleRef.current) baseTitleRef.current = document.title;
+      unseenRef.current += 1;
+      document.title = `(${unseenRef.current}) ${text.title}`;
+    }
+    const target = canOpenSection(staff, text.section) ? text.section : null;
+    toast((t) => (
+      <span className="flex min-w-0 items-start gap-3" role="status">
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-[rgb(var(--ink))]">{text.title}</span>
+          {text.detail && <span className="block text-[13px] text-[rgb(var(--surface-600))]">{text.detail}</span>}
+        </span>
+        {target && (
+          <button type="button" className="st-link shrink-0 text-[13.5px] font-semibold"
+            onClick={() => { toast.dismiss(t.id); goToSection(target); }}>
+            Open
+          </button>
+        )}
+      </span>
+    ), { id: `notice-${n.type}-${'memberId' in n ? n.memberId : n.id}`, duration: 8000, position: 'bottom-right', style: { minWidth: 'min(360px, 92vw)' } });
+  }, [queryClient, refetchUsers, staff, goToSection]);
+  useStaffNotifications(handleNotice);
 
   const handleSaveSettings = async (section: string, data: any) => {
     try {
@@ -380,7 +462,7 @@ const AdminPanel: React.FC = () => {
       invalidateGymInfoCache();
       useGymInfoStore.getState().fetchGymInfo();
       fetchPlanPricing();
-      toast.success('Settings updated successfully!');
+      toast.success('Settings saved.');
     } catch (error: any) {
       console.error('Error updating settings:', error);
       toast.error(error.message || 'Failed to update settings');
@@ -637,7 +719,14 @@ const AdminPanel: React.FC = () => {
     document.body.dataset.hue = pageHue;
     return () => { delete document.body.dataset.hue; };
   }, [pageHue]);
-  const boardDate = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date());
+  // Sections drawn as cards on the page ground; the others still sit inside one white sheet
+  const OWN_FRAME = ['dashboard', 'settings', 'members', 'renewals', 'revenue', 'reports', 'expenses'];
+  const framed = !memberPage && !OWN_FRAME.includes(effectiveSection) && !(effectiveSection === 'members' && isTrainer);
+  // The thin bar across the top while the first member list or the payment history loads
+  const busy = (isUsersPending && !isUsersError && !isUsersPaused) || membershipLoad === 'loading';
+  const recordPayment = canRenewMember && canOpenSection(staff, 'members');
+  // "See all" on the dashboard's "Not seen lately" card
+  const absentSection = ['follow-ups', 'attendance'].find((id) => canOpenSection(staff, id) && sectionAllowed(id, features));
 
   return (
     <div className="flex h-full bg-[rgb(var(--paper))] overflow-hidden">
@@ -656,7 +745,6 @@ const AdminPanel: React.FC = () => {
           window.location.assign('/admin');
         }}
       />
-      {/* Sidebar Navigation */}
       <AdminSidebar
         activeSection={effectiveSection}
         onSelectSection={(id) => {
@@ -665,45 +753,62 @@ const AdminPanel: React.FC = () => {
         }}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
-        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         onLogout={() => setShowLogoutModal(true)}
         counts={{ inbox: inboxBadge, renewals: renewalBadge }}
       />
 
       {/* Main Content Area */}
-      <div id="admin-main-scroll" className="world-page relative flex-1 overflow-y-auto overflow-x-hidden min-w-0">
-        {/* Mobile/tablet top bar — keeps Menu and Sign Out always visible */}
-        <div className="world-board lg:hidden sticky top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 h-14">
-          <button
-            type="button"
-            onClick={() => setIsSidebarOpen(true)}
-            aria-label="Open menu"
-            className="justify-self-start inline-flex h-10 items-center gap-2 rounded-[3px] px-2.5 text-[14px] font-bold text-current hover:bg-[rgb(var(--hue-on)/.12)] transition-colors"
-          >
-            <Menu size={18} aria-hidden="true" />
-            <span>Menu</span>
-          </button>
-          <span className="truncate text-[17px] font-[820] tracking-[-0.02em] [font-stretch:78%]">
-            {brand.name || `${brandA}${brandB ? ` ${brandB}` : ''}`}
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowLogoutModal(true)}
-            aria-label="Sign out"
-            className="justify-self-end inline-flex h-10 w-10 items-center justify-center rounded-[3px] text-current hover:bg-[rgb(var(--hue-on)/.12)] transition-colors"
-          >
-            <LogOut size={18} aria-hidden="true" />
-          </button>
+      <div id="admin-main-scroll" className="world-page relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+        {busy && <div className="top-progress" aria-hidden="true" />}
+        {/* The top line: menu (phones), member search (Ctrl K) and the two everyday actions */}
+        <div className="st-topline sticky top-0 z-20">
+          <div className="mx-auto flex h-[60px] w-full max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setIsSidebarOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={isSidebarOpen}
+              className="st-icon-btn shrink-0 !h-10 !w-10 lg:hidden"
+            >
+              <Menu size={20} aria-hidden="true" />
+            </button>
+            <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-[rgb(var(--ink))] sm:hidden">{brand.name}</span>
+            <button type="button" onClick={() => openPalette('find')} aria-label="Search members and pages (Ctrl K)"
+              aria-keyshortcuts="Control+K" className="st-search hidden sm:flex">
+              <Search size={16} aria-hidden="true" className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">Search members by name or phone</span>
+              <kbd className="st-kbd" aria-hidden="true">Ctrl K</kbd>
+            </button>
+            <button type="button" onClick={() => openPalette('find')} aria-label="Search members and pages" className="st-icon-btn shrink-0 !h-10 !w-10 sm:hidden">
+              <Search size={19} aria-hidden="true" />
+            </button>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <button type="button" onClick={() => { const next = !soundOn; setSoundOn(next); setNotifySoundOn(next); if (next) playNotifySound('new'); }}
+                aria-pressed={soundOn} aria-label={soundOn ? 'Notification sound on. Turn off' : 'Notification sound off. Turn on'}
+                title={soundOn ? 'Sound on for new requests and payments' : 'Sound off'}
+                className="st-icon-btn shrink-0 !h-10 !w-10">
+                {soundOn ? <Bell size={18} aria-hidden="true" /> : <BellOff size={18} aria-hidden="true" />}
+              </button>
+              {recordPayment && (
+                <span className="hidden md:block">
+                  <button type="button" onClick={() => openPalette('pay')} className="btn-outline st-btn-sm">
+                    <IndianRupee size={15} aria-hidden="true" /> Record payment
+                  </button>
+                </span>
+              )}
+              {canAddMember && (
+                <button type="button" onClick={() => setIsAddingMember(true)} className="btn-primary st-btn-sm press" aria-label="Add member">
+                  <UserPlus size={16} aria-hidden="true" /><span className="hidden sm:inline">Add member</span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-        {/* The board: the open section's colour across the top, with its division and the date */}
-        <div className="world-board hidden lg:flex sticky top-0 z-20 h-12 items-center justify-between gap-4 px-8 mb-1">
-          <span className="text-[14px] font-[800] tracking-[-0.01em] [font-stretch:78%]">{brand.name}</span>
-          <span className="text-[13px] tabular-nums opacity-90">{boardDate}</span>
-        </div>
-        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:py-8">
-          <React.Suspense fallback={<PageLoader message="Loading section..." />}>
+        <div className="mx-auto w-full max-w-[1440px] px-3 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+          <React.Suspense fallback={<><div className="top-progress" aria-hidden="true" /><SectionSkeleton /></>}>
             <div key={memberPage ? `member-${memberPage.id}` : effectiveSection}
-              className={`page-transition ${!memberPage && (effectiveSection === 'dashboard' || effectiveSection === 'settings') ? '' : 'leaf px-4 py-5 sm:p-7 lg:p-8'}`}>
+              className={`enter ${framed ? 'st-card px-4 py-5 sm:p-7 lg:p-8' : ''}`}>
             {memberPage && (
               <ErrorBoundary fallbackTitle="Member page failed to load" onReset={() => refetchUsers()}>
                 <MemberDetailPage
@@ -758,15 +863,18 @@ const AdminPanel: React.FC = () => {
                   moneyState={membershipLoad}
                   moneyStale={membershipStale}
                   onRetryMoney={() => { loadAllMembershipEntries(true); }}
-                  onRefreshMoney={() => { loadAllMembershipEntries(true); }}
+                  onRefreshMoney={() => { loadAllMembershipEntries(false); }}
                   onNavigateToMembers={(tabFilter) => {
                     setActiveSidebarSection('members');
                     if (tabFilter) setActiveTab(tabFilter);
                   }}
                   onSelectUser={(u) => setSelectedUser(u)}
-                  onRenewUser={canOpenSection(staff, 'members') ? (u) => { setEditingUser(u); setEditStartsOnRenew(true); setIsEditing(true); } : undefined}
+                  onRenewUser={canRenewMember ? (u) => { setEditingUser(u); setEditStartsOnRenew(true); setIsEditing(true); } : undefined}
+                  onRemindUser={canRemindMember ? (u) => { setSelectedUserForNotification(u); setShowNotificationModal(true); } : undefined}
                   onOpenRenewals={canOpenSection(staff, 'renewals') ? () => setActiveSidebarSection('renewals') : undefined}
-                  onAddMember={canOpenSection(staff, 'members') ? () => setIsAddingMember(true) : undefined}
+                  isOwner={isOwner}
+                  staffName={staff?.name}
+                  onSeeAbsent={absentSection ? () => goToSection(absentSection) : undefined}
                 />
               </ErrorBoundary>
             )}
@@ -784,6 +892,7 @@ const AdminPanel: React.FC = () => {
                   onActiveTabChange={setActiveTab}
                   totalMembersCount={dashboardStats.total}
                   isRefreshing={isFetchingUsers}
+                  loadError={isUsersPending ? isUsersError || isUsersPaused : isUsersError && users.length === 0}
                   isDownloadingPDF={isDownloadingPDF}
                   loadingStates={memberLoadingStates}
                   isDeleting={memberDeletingStates}
@@ -791,7 +900,7 @@ const AdminPanel: React.FC = () => {
                   onFetchUsers={() => refetchUsers()}
                   onDownloadPDF={canExportPdf ? handleDownloadAllMembersPDF : undefined}
                   onImportCSV={canImportMembers ? () => setShowImport(true) : undefined}
-                  onOpenAddMember={() => setIsAddingMember(true)}
+                  onOpenAddMember={canAddMember ? () => setIsAddingMember(true) : undefined}
                   onSelectUser={(u) => setSelectedUser(u)}
                   onEditUser={(u) => {
                     setEditingUser(u);
@@ -987,6 +1096,7 @@ const AdminPanel: React.FC = () => {
             onClose={() => setSelectedUser(null)}
             onRefresh={() => refetchUsers()}
             onOpenFullPage={(u) => openMemberPage(u, effectiveSection)}
+            onRenew={(u) => { setEditingUser(u); setEditStartsOnRenew(true); setIsEditing(true); }}
           />
         )}
 
@@ -1023,7 +1133,9 @@ const AdminPanel: React.FC = () => {
             }}
             onSuccess={() => {
               if (convertingLead) {
-                updateInquiry(convertingLead._id, { status: 'joined', followUpAt: null }).then(setInboxUpdatedLead).catch(() => {});
+                updateInquiry(convertingLead._id, { status: 'joined', followUpAt: null }).then(setInboxUpdatedLead).catch(() => {
+                  toast.error('Member added, but the lead wasn’t marked joined. Mark it in Inquiries.');
+                });
                 setConvertingLead(null);
               }
               refetchUsers();
@@ -1070,7 +1182,9 @@ const AdminPanel: React.FC = () => {
           users={users}
           usersState={isUsersPending ? (isUsersError || isUsersPaused ? 'error' : 'loading') : isUsersError && users.length === 0 ? 'error' : 'ready'}
           onSelectUser={(user) => setSelectedUser(user)}
-          onAddMember={canOpenSection(staff, 'members') ? () => setIsAddingMember(true) : undefined}
+          mode={paletteMode}
+          onPickForPayment={recordPayment ? (u) => { setEditingUser(u); setEditStartsOnRenew(true); setIsEditing(true); } : undefined}
+          onAddMember={canAddMember ? () => setIsAddingMember(true) : undefined}
           onNavigateSection={(sectionId) => {
             goToSection(sectionId);
             setIsSidebarOpen(false);

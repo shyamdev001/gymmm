@@ -145,6 +145,7 @@ const MemberFingerprintCard: React.FC<MemberFingerprintCardProps> = ({ token, ch
     const verJson = await verRes.json().catch(() => ({}));
     if (!verRes.ok || verJson.status !== 'success') {
       if (verJson.code === 'LOCATION_NEEDED') setGeofenceEnabled(true); // turned on while the app was open
+      if (verJson.code === 'GYM_LOCATION_NOT_SET') setGeofenceEnabled(false); // turned off meanwhile
       throw new Error(verJson.message || 'Check-in didn’t work. Please try again.');
     }
     toast.success(verJson.message || 'Checked in');
@@ -153,34 +154,45 @@ const MemberFingerprintCard: React.FC<MemberFingerprintCardProps> = ({ token, ch
 
   if (statusFailed) {
     return (
-      <section aria-labelledby={`${uid}-h`} className="space-y-3">
-        <h2 id={`${uid}-h`} className="border-b border-foil/50 pb-2 text-[16px] font-semibold text-slate-900">Fingerprint check-in</h2>
+      <section aria-labelledby={`${uid}-h`} className="m-card space-y-3">
+        <h2 id={`${uid}-h`} className="m-title flex items-center gap-2"><Fingerprint size={18} className="text-brand-600" aria-hidden="true" />Fingerprint check-in</h2>
         <p className="text-[14px] text-slate-700">Couldn’t check whether it’s set up on this phone.</p>
-        <button type="button" onClick={() => { setLoadingStatus(true); setStatusTry((n) => n + 1); }} className="btn-outline min-h-11 px-4">Try again</button>
+        <button type="button" onClick={() => { setLoadingStatus(true); setStatusTry((n) => n + 1); }} className="btn-outline press min-h-11 px-4">Try again</button>
+      </section>
+    );
+  }
+
+  // A fingerprint proves who you are, not where you are: phone check-in waits for the gym's location
+  if (registered && !geofenceEnabled) {
+    return (
+      <section aria-labelledby={`${uid}-h`} className="m-card space-y-2">
+        <h2 id={`${uid}-h`} className="m-title flex items-center gap-2"><Fingerprint size={18} className="text-brand-600" aria-hidden="true" />Fingerprint check-in</h2>
+        <p className="text-[14px] text-slate-700">Set up on this phone. It starts working once the gym adds its location, so it only checks you in when you’re really there.</p>
+        <p className="text-[13.5px] text-slate-500">Until then, scan the code on the gym’s check-in screen.</p>
       </section>
     );
   }
 
   const label = registered ? 'Check in with your fingerprint' : 'Set up on this phone';
   return (
-    <section aria-labelledby={`${uid}-h`} className="space-y-3">
-      <h2 id={`${uid}-h`} className="border-b border-foil/50 pb-2 text-[16px] font-semibold text-slate-900">Fingerprint check-in</h2>
+    <section aria-labelledby={`${uid}-h`} className="m-card space-y-3">
+      <h2 id={`${uid}-h`} className="m-title flex items-center gap-2"><Fingerprint size={18} className="text-brand-600" aria-hidden="true" />Fingerprint check-in</h2>
       <p className="text-[14px] text-slate-700">
         {registered
-          ? `Your fingerprint or face unlock checks you in from this phone.${geofenceEnabled ? ' It only works at the gym.' : ''} New phone? Ask the front desk to reset it.`
+          ? 'Your fingerprint or face unlock checks you in from this phone. It only works at the gym. New phone? Ask the front desk to reset it.'
           : 'Set it up once on this phone. After that, one touch of your fingerprint or a look at the screen checks you in.'}
       </p>
       <button
         type="button"
         onClick={registered ? handleCheckIn : handleRegister}
         aria-disabled={busy}
-        className={`${registered ? 'btn-primary' : 'btn-outline'} flex min-h-12 w-full items-center justify-center gap-2.5 rounded-[4px] text-[15px] aria-disabled:opacity-70`}
+        className={`${registered ? 'btn-primary' : 'btn-outline'} press flex min-h-12 w-full items-center justify-center gap-2.5 rounded-[12px] text-[15px] aria-disabled:opacity-70`}
       >
         {busy ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Fingerprint size={18} strokeWidth={1.6} aria-hidden="true" />}
         {label}
       </button>
-      <p role="status" className="min-h-[1.25rem] text-[13.5px] text-slate-500">{busy ? STEP_TEXT[step as Exclude<Step, 'idle'>] : note}</p>
-      {error && <p role="alert" className="border-l-2 border-oxblood pl-3 text-[14px] text-slate-800">{error}</p>}
+      <p role="status" className="text-[13px] text-slate-500 empty:!mt-0">{busy ? STEP_TEXT[step as Exclude<Step, 'idle'>] : note}</p>
+      {error && <p role="alert" className="rounded-[10px] bg-[rgb(var(--c-rose-50))] px-3 py-2.5 text-[14px] text-[rgb(var(--c-rose-700))]">{error}</p>}
     </section>
   );
 };

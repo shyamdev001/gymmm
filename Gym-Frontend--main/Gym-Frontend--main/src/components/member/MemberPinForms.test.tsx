@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockFetch, json } from '../../test/fetchMock';
 import { ChoosePinForm, ForgotPinFlow } from './MemberPinForms';
@@ -30,14 +30,49 @@ describe('ChoosePinForm', () => {
     expect(calls).toHaveLength(0);
   });
 
-  test('the server\'s reason (e.g. easy to guess) is shown', async () => {
+  test('the server\'s reason is shown on the field it names', async () => {
     const user = userEvent.setup();
-    mockFetch(json({ status: 'error', message: 'Do not use a straight run of digits like 123456.' }, 400));
+    mockFetch(json({ status: 'error', field: 'newPin', message: 'Choose a PIN different from the current one.' }, 400));
     render(<ChoosePinForm token="t" currentPin="482913" onSaved={() => {}} />);
-    await user.type(screen.getByLabelText(/^new pin/i), '123456');
+    await user.type(screen.getByLabelText(/^new pin/i), '583920');
+    await user.type(screen.getByLabelText(/confirm/i), '583920');
+    await user.click(screen.getByRole('button', { name: /save pin/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/different from the current/i);
+    expect(screen.getByLabelText(/^new pin/i)).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test('an easy-to-guess PIN is turned down here, under the field, before anything is sent', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch(json({}));
+    render(<ChoosePinForm token="t" currentPin="482913" phone="9845671230" onSaved={() => {}} />);
+    const pin = screen.getByLabelText(/^new pin/i);
+    await user.type(pin, '123456');
     await user.type(screen.getByLabelText(/confirm/i), '123456');
     await user.click(screen.getByRole('button', { name: /save pin/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/straight run/i);
+    expect(pin).toHaveAttribute('aria-invalid', 'true');
+    expect(pin).toHaveAccessibleDescription(/straight run/i);
+    await waitFor(() => expect(pin).toHaveFocus());
+    await user.clear(pin);
+    await user.type(pin, '456712'); // digits from the member's own number
+    await user.click(screen.getByRole('button', { name: /save pin/i }));
+    expect(pin).toHaveAccessibleDescription(/mobile number/i);
+    expect(calls).toHaveLength(0);
+  });
+
+  test('a wrong current PIN is shown under Current PIN; PIN fields use numeric keyboards', async () => {
+    const user = userEvent.setup();
+    mockFetch(json({ status: 'error', field: 'currentPin', message: 'Your current PIN is not right.' }, 401));
+    render(<ChoosePinForm token="t" onSaved={() => {}} />);
+    const current = screen.getByLabelText(/current pin/i);
+    expect(current).toHaveAttribute('inputMode', 'numeric');
+    expect(current).toHaveAttribute('autoComplete', 'current-password');
+    expect(screen.getByLabelText(/^new pin/i)).toHaveAttribute('autoComplete', 'one-time-code');
+    await user.type(current, '482913');
+    await user.type(screen.getByLabelText(/^new pin/i), '583920');
+    await user.type(screen.getByLabelText(/confirm/i), '583920');
+    await user.click(screen.getByRole('button', { name: /save pin/i }));
+    await waitFor(() => expect(current).toHaveAttribute('aria-invalid', 'true'));
+    expect(current).toHaveAccessibleDescription(/not right/i);
   });
 });
 

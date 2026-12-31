@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { Phone } from 'lucide-react';
 import { useFeatures } from '../hooks/useFeatures';
 import { useBrand } from '../hooks/useBrand';
 import type { FeatureKey } from '../config/features';
@@ -22,15 +23,22 @@ const FeatureGate: React.FC<{ feature: PublicFeature; children: React.ReactNode 
   return (
     <div className="pt-20">
       <div className="container mx-auto flex-grow px-4 py-16">
-        <section aria-labelledby="feature-off-h" className="mx-auto max-w-xl rounded-[2px] border border-slate-200 bg-white p-8 text-center text-slate-900 sm:p-10">
-          <h1 id="feature-off-h" className="headline mb-3 text-[34px] font-medium tracking-[-0.03em] sm:text-[40px]">{title}</h1>
-          <p className="mb-8 text-[15px] leading-relaxed text-slate-600 sm:text-base">
+        <section aria-labelledby="feature-off-h" className="enter mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-900 shadow-sm sm:p-10">
+          <h1 id="feature-off-h" className="mb-3 text-[28px] font-bold leading-tight tracking-[-0.02em] sm:text-[32px]">{title}</h1>
+          <p className="mb-7 text-[15px] leading-relaxed text-slate-600 sm:text-base">
             {body}
-            {phone && <> Or call <a href={`tel:${phone}`} className="font-semibold text-slate-900 underline underline-offset-4">{phone}</a>.</>}
+            {phone && <> Or call <a href={`tel:${phone}`} className="font-semibold text-brand-700 underline underline-offset-4">{phone}</a>.</>}
           </p>
-          <Link to="/contact" className="btn-primary min-h-11 px-7">
-            How to find us
-          </Link>
+          <div className="flex flex-col justify-center gap-2 sm:flex-row">
+            <Link to="/contact" className="btn-primary inline-flex min-h-11 items-center justify-center px-6">
+              How to find us
+            </Link>
+            {phone && (
+              <a href={`tel:${phone}`} className="btn-outline inline-flex min-h-11 items-center justify-center gap-2 px-5">
+                <Phone size={16} aria-hidden="true" /> Call the gym
+              </a>
+            )}
+          </div>
         </section>
       </div>
     </div>

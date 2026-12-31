@@ -4,7 +4,9 @@
  * scaled exactly: small = 4 x A6 per A4, medium = 2 x A5 per A4 landscape, large = full A4.
  * Text edits, uploaded QR image and chosen size are saved in this browser per card. */
 (function () {
-  var cfg = window.CARD;
+  // The page's text comes from its <script type="application/json" id="qr-config">
+  var cfgEl = document.getElementById('qr-config');
+  var cfg = window.CARD || (cfgEl ? JSON.parse(cfgEl.textContent) : {});
   var B = window.GYM_BRAND;
   cfg.url = cfg.path != null ? B.url(cfg.path) : cfg.url;
   var STORE = 'stargym-' + cfg.id + '-card-v1';
@@ -33,7 +35,7 @@
 
   document.body.innerHTML =
     '<div class="toolbar">' +
-      '<button class="primary" onclick="window.print()">🖨️ Print / Save PDF</button>' +
+      '<button class="primary" id="btnPrint">🖨️ Print / Save PDF</button>' +
       '<button id="btnFour">Small · 4 per A4</button>' +
       '<button id="btnTwo">Medium · 2 per A4</button>' +
       '<button id="btnOne">Large · full A4</button>' +
@@ -94,6 +96,7 @@
   }
 
   // ---- Upload own QR image ----
+  document.getElementById('btnPrint').onclick = function () { window.print(); };
   document.getElementById('btnUpload').onclick = openPicker;
   fileInput.onchange = function () {
     var f = fileInput.files && fileInput.files[0];

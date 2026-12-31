@@ -1,9 +1,11 @@
 import { useUnsavedChanges } from '../../store/leaveGuard';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
+import { SaveBar } from './SettingsPage';
 import toast from 'react-hot-toast';
 import { Settings as SettingsType, uploadMedia } from '../../utils/apiClient';
-import { formatDateDMY } from '../../utils/helpers';
+import { formatDateDMY, todayIST } from '../../utils/helpers';
+import { normalizePhone } from '../../utils/validate';
 import {
   AppTheme,
   DEFAULT_THEME,
@@ -37,12 +39,12 @@ const UPI_RE = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,64}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ABOUT_MAX = 1500;
 
-const INPUT = 'input-field h-10 w-full min-w-0 px-3 text-base sm:text-[14px] aria-[invalid=true]:border-oxblood';
-const LABEL = 'mb-1 block text-[13px] text-slate-600';
-const HINT = 'mt-1 text-[12.5px] text-slate-500';
-const LINK = 'font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900 disabled:opacity-40';
-const CHOICE = 'relative flex min-h-11 items-center gap-3 rounded-[3px] border px-3 py-2 text-left text-[13.5px] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foil';
-const choiceTone = (on: boolean) => (on ? 'border-foil bg-slate-200 text-slate-900' : 'border-slate-300 text-slate-600 hover:bg-slate-200');
+const INPUT = 'input-field !min-h-10 h-10 w-full min-w-0 px-3 text-base sm:text-[14px]';
+const LABEL = 'desk-label';
+const HINT = 'desk-help';
+const LINK = 'btn-outline !min-h-10 px-3.5 text-[13.5px] font-semibold disabled:opacity-50';
+const CHOICE = 'relative flex min-h-11 items-center gap-3 rounded-[10px] border px-3 py-2 text-left text-[13.5px] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600';
+const choiceTone = (on: boolean) => (on ? 'border-brand-500 bg-brand-500/5 text-slate-900 ring-1 ring-brand-500' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50');
 
 const SURFACE_OPTIONS: Array<{ id: SurfacePreset; label: string; darkHex: string }> = [
   { id: 'slate', label: 'Cool slate', darkHex: '#020617' },
@@ -57,7 +59,7 @@ const POSTERS = [
   { href: '/qr-poster.html', label: 'Two-code poster: app and check-in', size: '' },
 ];
 
-type FieldKey = 'name' | 'email' | 'footerEmail' | 'website' | 'instagram' | 'facebook' | 'youtube' | 'whatsapp' | 'upiVpa';
+type FieldKey = 'name' | 'foundedYear' | 'phone' | 'email' | 'footerEmail' | 'website' | 'instagram' | 'facebook' | 'youtube' | 'whatsapp' | 'upiVpa';
 
 /** Comparable snapshot: what Save would send, with the theme cleaned the same way. */
 // The feature switches and the gym's check-in spot live on Settings › Features and save on their
@@ -92,9 +94,9 @@ const trimDeep = <T,>(v: T): T => {
 
 /** A settings group: title and what it's for on the left, fields on the right. */
 const Group = ({ title, note, children, id }: { title: string; note?: React.ReactNode; children: React.ReactNode; id: string }) => (
-  <section aria-labelledby={id} className="grid grid-cols-1 gap-x-10 gap-y-4 border-t border-slate-300 py-8 first:border-t-0 first:pt-2 lg:grid-cols-[15rem_minmax(0,1fr)]">
+  <section aria-labelledby={id} className="grid grid-cols-1 gap-x-10 gap-y-4 border-t border-slate-200 py-7 first:border-t-0 first:pt-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
     <div>
-      <h3 id={id} className="text-[16px] font-semibold text-slate-900">{title}</h3>
+      <h3 id={id} className="text-[15px] font-semibold text-slate-900">{title}</h3>
       {note && <p className="mt-1 max-w-[34ch] text-[13px] leading-relaxed text-slate-500">{note}</p>}
     </div>
     <div className="min-w-0 space-y-4">{children}</div>
@@ -234,6 +236,10 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
     });
     const errs: Partial<Record<FieldKey, string>> = {};
     if (!next.name?.trim()) errs.name = 'The gym needs a name.';
+    // Same range as the server (settingsController: 1900 to this year)
+    const thisYear = Number(todayIST().slice(0, 4));
+    if (next.foundedYear && (next.foundedYear < 1900 || next.foundedYear > thisYear)) errs.foundedYear = `Use a year from 1900 to ${thisYear}.`;
+    if (next.phone?.trim() && !normalizePhone(next.phone)) errs.phone = 'Use the 10-digit phone number.';
     if (next.email?.trim() && !EMAIL_RE.test(next.email.trim())) errs.email = 'This doesn’t look like an email address.';
     if (next.footer?.contactEmail?.trim() && !EMAIL_RE.test(next.footer.contactEmail.trim())) errs.footerEmail = 'This doesn’t look like an email address.';
     if (next.website && !isUrl(next.website)) errs.website = 'This doesn’t look like a web address.';
@@ -245,7 +251,7 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
     if (next.socialLinks?.whatsapp && wa.length !== 10 && !(wa.length === 12 && wa.startsWith('91'))) errs.whatsapp = 'Use the 10-digit WhatsApp number.';
     setErrors(errs);
     setInfo(next);
-    const firstBad = (['name', 'email', 'website', 'footerEmail', 'instagram', 'facebook', 'youtube', 'whatsapp'] as FieldKey[]).find((k) => errs[k]);
+    const firstBad = (['name', 'foundedYear', 'phone', 'email', 'website', 'footerEmail', 'instagram', 'facebook', 'youtube', 'whatsapp'] as FieldKey[]).find((k) => errs[k]);
     if (firstBad) {
       document.getElementById(id(firstBad))?.focus();
       return;
@@ -279,7 +285,7 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
     'aria-describedby': errors[k] ? id(`${k}-err`) : undefined,
   });
   const fieldError = (k: FieldKey) =>
-    errors[k] ? <p id={id(`${k}-err`)} className="mt-1 text-[12.5px] text-oxblood">{errors[k]}</p> : null;
+    errors[k] ? <p id={id(`${k}-err`)} className="desk-error">{errors[k]}</p> : null;
 
   // Colour checks for the preview
   // Dark colours are lifted on the dark website automatically; what's left to point out is a clash
@@ -302,11 +308,11 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
   const footerEmailPlaceholder = info.email ? `Uses ${info.email}` : undefined;
 
   return (
-    <div className="panel-card">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-foil/50 px-5 pb-3 pt-5 sm:px-8">
+    <div className="desk-card">
+      <div className="desk-card-head flex flex-wrap items-end justify-between gap-3 sm:px-6">
         <div>
-          <h2 className="text-[19px] font-semibold text-slate-900">Gym details</h2>
-          <p className="mt-0.5 text-[13.5px] text-slate-500">What people see on your website and in the member app.</p>
+          <h2>Gym details</h2>
+          <p>What people see on your website and in the member app.</p>
         </div>
         {info.gymFoundedDate && (
           <p className="text-[13px] text-slate-500">Using this system since <span className="font-mono text-slate-700">{formatDateDMY(info.gymFoundedDate)}</span></p>
@@ -314,26 +320,26 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
       </div>
 
       <fieldset disabled={isSaving} className="contents">
-      <div className="px-5 sm:px-8">
+      <div className="px-5 sm:px-6">
         <Group id={id('h-name')} title="Name and logo" note="The short name fits small places: the app header, receipts and slips.">
           <div className="flex items-center gap-4">
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[3px] border border-slate-300 bg-slate-100">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-slate-200 bg-slate-50">
               {info.logoUrl
                 ? <img src={info.logoUrl} alt={`${displayName} logo`} className="h-full w-full object-contain" />
                 : <span className="font-numeral text-[28px] text-slate-500" aria-hidden="true">{displayName.slice(0, 1).toUpperCase()}</span>}
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13.5px]">
-              <label className={`${LINK} relative inline-flex min-h-10 cursor-pointer items-center gap-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foil`}>
+              <label className={`${LINK} relative inline-flex min-h-10 cursor-pointer items-center gap-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600`}>
                 {uploadingLogo && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 {uploadingLogo ? 'Uploading…' : info.logoUrl ? 'Replace logo' : 'Upload logo'}
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={handleLogoUpload} disabled={uploadingLogo} />
               </label>
               {info.logoUrl && (
-                <button type="button" onClick={() => { setField('logoUrl', ''); setLogoSwatches([]); }} className="min-h-10 text-slate-500 underline decoration-1 underline-offset-4 hover:text-slate-900">
+                <button type="button" onClick={() => { setField('logoUrl', ''); setLogoSwatches([]); }} className="min-h-10 rounded-[10px] px-3 font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">
                   Remove
                 </button>
               )}
-              <p className="basis-full text-[12.5px] text-slate-500">PNG with a clear background works best. Under 2 MB.</p>
+              <p className="basis-full text-[12.5px] text-slate-500 mt-1">PNG with a clear background works best. Under 2 MB.</p>
             </div>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -356,10 +362,11 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
             </div>
             <div className="min-w-0">
               <label htmlFor={id('foundedYear')} className={LABEL}>Year the gym opened</label>
-              <input id={id('foundedYear')} type="text" inputMode="numeric" maxLength={4} placeholder="Leave empty to not show it"
+              <input type="text" inputMode="numeric" maxLength={4} placeholder="Leave empty to not show it"
                 value={info.foundedYear ? String(info.foundedYear) : ''}
-                onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); setField('foundedYear', v ? Number(v) : null); }}
-                className={`${INPUT} font-mono`} />
+                onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); setField('foundedYear', v ? Number(v) : null, 'foundedYear'); }}
+                className={`${INPUT} font-mono`} {...fieldProps('foundedYear')} />
+              {fieldError('foundedYear')}
             </div>
           </div>
         </Group>
@@ -377,7 +384,8 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
             </div>
             <div className="min-w-0">
               <label htmlFor={id('phone')} className={LABEL}>Phone</label>
-              <input id={id('phone')} type="tel" value={info.phone || ''} onChange={(e) => setField('phone', e.target.value)} className={`${INPUT} font-mono`} />
+              <input type="tel" inputMode="tel" autoComplete="off" maxLength={16} value={info.phone || ''} onChange={(e) => setField('phone', e.target.value, 'phone')} className={`${INPUT} font-mono`} {...fieldProps('phone')} />
+              {fieldError('phone')}
             </div>
             <div className="min-w-0">
               <label htmlFor={id('email')} className={LABEL}>Email</label>
@@ -418,7 +426,7 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="min-w-0">
               <label htmlFor={id('footerPhone')} className={LABEL}>Phone shown</label>
-              <input id={id('footerPhone')} type="tel" placeholder={footerPhonePlaceholder} value={info.footer?.contactPhone || ''} onChange={(e) => setFooter({ contactPhone: e.target.value })} className={`${INPUT} font-mono`} />
+              <input id={id('footerPhone')} type="tel" inputMode="tel" maxLength={40} placeholder={footerPhonePlaceholder} value={info.footer?.contactPhone || ''} onChange={(e) => setFooter({ contactPhone: e.target.value })} className={`${INPUT} font-mono`} />
             </div>
             <div className="min-w-0">
               <label htmlFor={id('footerEmail')} className={LABEL}>Email shown</label>
@@ -464,7 +472,7 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
         </Group>
 
         <Group id={id('h-colour')} title="Brand colour"
-          note={<>Used on your website, the member app, the check-in kiosk and the app icon. The staff screens keep their dark look; your colour shows on their main buttons.</>}>
+          note={<>Used on your website, the member app, the check-in kiosk and the app icon. The staff screens stay light; your colour shows on their main buttons and the current page.</>}>
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_16rem]">
             <div className="min-w-0 space-y-5">
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -485,7 +493,7 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
                           <input type="radio" name={id('swatch')} className="sr-only" checked={on} onChange={() => updateTheme({ primaryHex: hex, source: 'logo' })} />
                           <span className="h-5 w-5 shrink-0 rounded-full border border-black/20" style={{ backgroundColor: hex }} aria-hidden="true" />
                           {hex.toUpperCase()}
-                          {on && <Check className="ml-auto h-4 w-4 text-foil" aria-hidden="true" />}
+                          {on && <Check className="ml-auto h-4 w-4 text-brand-700" aria-hidden="true" />}
                         </label>
                       );
                     })}
@@ -503,14 +511,14 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
                           onChange={() => updateTheme({ primaryHex: preset.hex, surface: preset.surface || activeTheme.surface, source: 'preset' })} />
                         <span className="h-4 w-4 shrink-0 rounded-full border border-black/20" style={{ backgroundColor: preset.hex }} aria-hidden="true" />
                         <span className="min-w-0 flex-1 truncate">{preset.name}</span>
-                        {on && <Check className="h-4 w-4 shrink-0 text-foil" aria-hidden="true" />}
+                        {on && <Check className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />}
                       </label>
                     );
                   })}
                 </div>
               </fieldset>
               <div className="flex flex-wrap items-end gap-3">
-                <label className="relative inline-flex h-10 w-10 shrink-0 cursor-pointer rounded-[3px] border border-slate-300 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foil"
+                <label className="relative inline-flex h-10 w-10 shrink-0 cursor-pointer rounded-[10px] border border-slate-300 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600"
                   style={{ backgroundColor: activeTheme.primaryHex }}>
                   <span className="sr-only">Pick any colour</span>
                   <input type="color" value={activeTheme.primaryHex} onChange={(e) => updateTheme({ primaryHex: e.target.value, source: 'custom' })} className="sr-only" />
@@ -534,7 +542,7 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
                     className="input-field h-10 w-32 px-3 font-mono text-base uppercase sm:text-[14px]" />
                 </div>
               </div>
-              {colourNotes.map((note) => <p key={note} className="border-l-2 border-foil pl-3 text-[13px] text-slate-700">{note}</p>)}
+              {colourNotes.map((note) => <p key={note} className="desk-note is-warn text-[13px]">{note}</p>)}
 
               <fieldset>
                 <legend className={LABEL}>Website, dark tone</legend>
@@ -544,13 +552,13 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
                       <input type="radio" name={id('surface')} className="sr-only" checked={activeTheme.surface === opt.id} onChange={() => updateTheme({ surface: opt.id })} />
                       <span className="h-4 w-4 shrink-0 rounded-full border border-white/25" style={{ backgroundColor: opt.darkHex }} aria-hidden="true" />
                       <span className="min-w-0 flex-1">{opt.label}</span>
-                      {activeTheme.surface === opt.id && <Check className="h-4 w-4 shrink-0 text-foil" aria-hidden="true" />}
+                      {activeTheme.surface === opt.id && <Check className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />}
                     </label>
                   ))}
                 </div>
               </fieldset>
               {(activeTheme.primaryHex !== DEFAULT_THEME.primaryHex || activeTheme.surface !== DEFAULT_THEME.surface) && (
-                <button type="button" onClick={() => updateTheme({ ...DEFAULT_THEME })} className="min-h-10 text-[13px] text-slate-500 underline decoration-1 underline-offset-4 hover:text-slate-900">
+                <button type="button" onClick={() => updateTheme({ ...DEFAULT_THEME })} className="min-h-10 rounded-[10px] px-3 text-[13px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">
                   Back to the standard colours
                 </button>
               )}
@@ -612,7 +620,7 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
             </div>
             {!pay.upiVpa.trim() && <p className={HINT}>Empty means the UPI ID set on the server is used.</p>}
             {confirmUpi ? (
-              <div className="space-y-3 border-l-2 border-amber-500 pl-3" role="alert">
+              <div className="desk-note is-warn flex-col !items-stretch space-y-3" role="alert">
                 <p className="text-[13.5px] text-slate-700">
                   {pay.upiVpa.trim()
                     ? <>Online payments will go to <span className="font-mono text-slate-900">{pay.upiVpa.trim()}</span>{pay.upiPayeeName.trim() && <> ({pay.upiPayeeName.trim()})</>}. Is that right?</>
@@ -633,10 +641,10 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
         )}
 
         <Group id={id('h-posters')} title="Printable posters" note="They fill in your name, hours and contact details. Open one, then print or save as PDF.">
-          <ul className="divide-y divide-slate-200 border-y border-slate-200">
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-[12px] border border-slate-200">
             {POSTERS.map((p) => (
               <li key={p.href}>
-                <a href={p.href} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-between gap-3 py-2 text-[14px] text-slate-800 hover:text-foil">
+                <a href={p.href} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-[14px] font-medium text-slate-800 hover:bg-slate-50 hover:text-brand-700">
                   <span>{p.label}</span>
                   <span className="shrink-0 text-[12.5px] text-slate-500">{p.size}{p.size && ' · '}opens in a new tab</span>
                 </a>
@@ -649,30 +657,21 @@ const GymInfoSection: React.FC<GymInfoSectionProps> = ({ gymInfo, onSave, paymen
       </fieldset>
 
       {/* Save bar: stays in view while there's something to save */}
-      <div className={`sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8 ${isDirty ? 'border-foil/50 bg-white' : 'border-slate-200 bg-white'}`}>
-        <p className="mr-auto text-[13px] text-slate-500" aria-live="polite">
-          {isDirty
-            ? (themeDirty ? 'Unsaved changes. The new colours are only a preview until you save.' : 'Unsaved changes')
-            : payDirty ? 'Gym details saved.' : 'All saved'}
-          {payDirty && ' '}
-          {payDirty && (
+      <div className="px-5 pb-5 sm:px-6">
+        {payDirty && !isDirty && (
+          <p className="desk-note is-warn text-[13px]" aria-live="polite">
             <button type="button" onClick={() => { const el = document.getElementById(id('upiVpa')); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }}
-              className="font-semibold text-amber-500 underline decoration-1 underline-offset-4 hover:text-slate-900">
-              {isDirty ? 'UPI details aren’t saved either.' : 'UPI details aren’t saved yet.'}
+              className="font-semibold underline decoration-1 underline-offset-4">
+              UPI details aren’t saved yet.
             </button>
-          )}
-        </p>
-        {isDirty && (
-          <button type="button" disabled={isSaving}
-            onClick={() => { setInfo(gymInfo); setHexDraft(null); setErrors({}); setLogoSwatches([]); }}
-            className="min-h-11 text-[13.5px] text-slate-600 underline decoration-1 underline-offset-4 hover:text-slate-900 disabled:opacity-40">
-            Undo changes
-          </button>
+          </p>
         )}
-        <button type="button" onClick={handleSave} disabled={isSaving || uploadingLogo || !isDirty} className="btn-primary !min-h-11 px-5 disabled:opacity-50">
-          {savingWhat === 'info' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          {savingWhat === 'info' ? 'Saving…' : uploadingLogo ? 'Logo uploading…' : 'Save gym details'}
-        </button>
+        <SaveBar dirty={isDirty} savedLabel={payDirty ? 'Gym details saved.' : 'All saved'}
+          summary={themeDirty ? 'The new colours are only a preview until you save.' : undefined}
+          note={payDirty ? 'UPI details aren’t saved either.' : undefined}
+          onDiscard={() => { setInfo(gymInfo); setHexDraft(null); setErrors({}); setLogoSwatches([]); }}
+          onSave={handleSave} saving={savingWhat === 'info'} disabled={isSaving || uploadingLogo}
+          saveLabel={uploadingLogo ? 'Logo uploading…' : 'Save gym details'} />
       </div>
     </div>
   );

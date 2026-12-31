@@ -38,7 +38,7 @@ const PHOTO = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www
   const emailService = require(path.join(BACK, 'services/emailService'));
   emailService.sendEmail = async (o = {}) => {
     const box = JSON.parse(fs.readFileSync(OUTBOX, 'utf8'));
-    box.push({ to: o.email, subject: o.subject || '', text: o.text || '', at: Date.now() });
+    box.push({ to: o.email, subject: o.subject || '', text: o.text || '', html: o.html || o.message || '', at: Date.now() });
     fs.writeFileSync(OUTBOX, JSON.stringify(box, null, 2));
     return { messageId: `e2e-${box.length}` };
   };

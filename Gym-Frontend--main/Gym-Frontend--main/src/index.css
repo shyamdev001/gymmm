@@ -59,7 +59,7 @@ body {
   min-height: 100vh;
   min-height: 100dvh; /* Modern dynamic viewport height for mobile browsers */
   background: var(--surface-dark-hex, #020617);
-  font-family: 'Instrument Sans Variable', ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji';
+  font-family: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji';
   overflow-x: hidden;
   max-width: 100vw;
   /* Support iPhone notch / navigation bar safe areas */
@@ -141,12 +141,13 @@ body {
     @apply bg-slate-900 rounded-2xl border border-slate-800;
   }
 
+  /* 16px on phones: smaller text makes iOS Safari zoom in on focus */
   .input-field {
-    @apply w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition-all;
+    @apply w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-base sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition-all;
   }
 
   .input-dark {
-    @apply w-full rounded-lg border border-white/[0.12] bg-[#04060a] px-4 py-3 text-sm font-medium text-white placeholder:text-slate-500 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/30 focus:outline-none transition-colors;
+    @apply w-full rounded-lg border border-white/[0.12] bg-[#04060a] px-4 py-3 text-base sm:text-sm font-medium text-white placeholder:text-slate-500 focus:border-brand-500 focus:ring-1 focus:ring-brand-500/30 focus:outline-none transition-colors;
   }
 
   .table-shell {

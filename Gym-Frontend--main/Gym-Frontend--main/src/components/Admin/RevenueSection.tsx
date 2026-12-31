@@ -32,15 +32,13 @@ const modeOf = (m?: string): Mode => {
   return 'other';
 };
 
-/** Solid bar on a pale track: the section's ink for the month in view, a quieter ink for the rest. */
+/** A bar on a pale track: full brand for the month in view or the best month, a quieter brand for the rest. */
 const Hatch: React.FC<{ pct: number; strong?: boolean }> = ({ pct, strong }) => (
-  <span className="relative block h-2.5 rounded-[2px] bg-[rgb(var(--surface-100))]" aria-hidden="true">
-    <span
-      className={`absolute inset-y-0 left-0 rounded-[2px] ${strong ? 'bg-[rgb(var(--hue-ink))]' : 'bg-[rgb(var(--hue))]'}`}
-      style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
-    />
+  <span className="st-bar-track" aria-hidden="true">
+    <span className={`st-bar-fill ${strong ? '' : 'is-quiet'}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
   </span>
 );
+
 
 const RevenueSection: React.FC<RevenueSectionProps> = ({
   membershipEntries,
@@ -105,15 +103,16 @@ const RevenueSection: React.FC<RevenueSectionProps> = ({
     ...(year.other > 0 ? [{ label: 'Other', m: month.other, y: year.other }] : []),
   ];
 
-  const selectCls =
-    'h-10 rounded-[3px] border border-slate-300 bg-transparent px-3 text-[14px] text-slate-900 focus:border-foil focus:outline-none';
+  const selectCls = 'st-select !h-10 !text-[14px]';
+  const ink = 'text-[rgb(var(--ink))]';
+  const quiet = 'text-[rgb(var(--surface-500))]';
 
   return (
-    <div className="space-y-10 animate-tabFade pb-12">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-5 pb-12">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[22px] font-semibold text-slate-900">Revenue</h1>
-          <p className="mt-1 text-[13.5px] text-slate-500">Confirmed membership payments, by the date they were paid (India time)</p>
+          <h1 className="st-page-title">Revenue</h1>
+          <p className="st-page-sub">Confirmed membership payments, by the date they were paid (India time)</p>
         </div>
         <div className="flex items-center gap-2">
           <label>
@@ -126,7 +125,7 @@ const RevenueSection: React.FC<RevenueSectionProps> = ({
           </label>
           <label>
             <span className="sr-only">Year</span>
-            <select value={selectedYear} onChange={(e) => onYearChange(parseInt(e.target.value, 10))} className={`${selectCls} font-mono`}>
+            <select value={selectedYear} onChange={(e) => onYearChange(parseInt(e.target.value, 10))} className={`${selectCls} st-num`}>
               {Array.from({ length: 6 }, (_, i) => currentYear - 5 + i).map((y) => (
                 <option key={y} value={y}>{y}</option>
               ))}
@@ -141,74 +140,80 @@ const RevenueSection: React.FC<RevenueSectionProps> = ({
 
       {/* The figure, and how it was paid */}
       {loadState === 'error' && membershipEntries.length === 0 ? (
-        <div className="border-t border-foil/50 py-16 text-center">
-          <p className="text-[15px] text-slate-700">Payment history didn’t load, so these totals can’t be shown.</p>
+        <div className="st-card empty">
+          <b>Payment history didn’t load, so these totals can’t be shown.</b>
           {onRetry && (
-            <button type="button" onClick={onRetry} className="mt-4 text-[13px] font-semibold text-foil underline decoration-1 underline-offset-4 hover:text-slate-900">
+            <button type="button" onClick={onRetry} className="st-act mt-2">
               Try again
             </button>
           )}
         </div>
       ) : loadState !== 'loaded' && membershipEntries.length === 0 ? (
-        <div role="status" className="space-y-4 border-t border-foil/50 pt-6">
+        <div role="status" className="st-card space-y-4 p-5">
           <span className="sr-only">Loading payment history</span>
-          <span aria-hidden="true" className="skeleton block h-14 w-64" />
+          <span aria-hidden="true" className="skeleton block h-12 w-64 max-w-full" />
           {[0, 1, 2, 3].map((i) => <span key={i} aria-hidden="true" className="skeleton block h-9" />)}
         </div>
       ) : (<>
-      <section aria-labelledby="monthH" className="grid gap-8 border-t border-foil/50 pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <div>
-          <h2 id="monthH" className="text-[14px] text-slate-500">
+      <section aria-labelledby="monthH" className="st-card grid overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+        <div className="p-5 lg:border-r lg:border-[rgb(var(--surface-200))]">
+          <h2 id="monthH" className="text-[14px] font-medium text-[rgb(var(--surface-500))]">
             {monthName} {selectedYear}{isCurrentMonth(selectedMonth) ? ', so far' : ''}
           </h2>
-          <p className="mt-2 break-words font-numeral text-[clamp(40px,5vw,56px)] font-medium leading-none text-slate-900">
-            {monthIsFuture ? <span className="text-slate-500">–</span> : rupees(month.total)}
+          <p className={`st-num mt-1.5 break-words text-[clamp(34px,4vw,44px)] font-bold leading-tight tracking-tight ${ink}`}>
+            {monthIsFuture ? <span className={quiet}>–</span> : rupees(month.total)}
           </p>
-          <p className="mt-3 text-[13.5px] text-slate-600">
-            {monthIsFuture ? 'This month hasn’t started yet.' : <><span className="font-mono">{month.count}</span> {month.count === 1 ? 'payment' : 'payments'}</>}
+          <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13.5px] text-[rgb(var(--surface-600))]">
+            {monthIsFuture ? 'This month hasn’t started yet.' : <span><span className="st-num">{month.count}</span> {month.count === 1 ? 'payment' : 'payments'}</span>}
             {change !== null && (
               <>
-                {' · '}
-                <span className={change < 0 ? 'text-oxblood' : 'text-slate-900'}>
+                <span aria-hidden="true">·</span>
+                <span className={`chip ${change < 0 ? 'chip-bad' : change > 0 ? 'chip-ok' : 'chip-mute'}`}>
                   {change > 0 ? '+' : ''}{change}%
-                </span>{' '}
-                on {comparingPartMonth ? `1–${td} ` : ''}{monthName} {selectedYear - 1} (<span className="font-mono">{rupees(lastYearSameMonth)}</span>)
+                </span>
+                <span>
+                  on {comparingPartMonth ? `1–${td} ` : ''}{monthName} {selectedYear - 1} (<span className="st-num">{rupees(lastYearSameMonth)}</span>)
+                </span>
               </>
             )}
           </p>
-          <p className="mt-6 text-[13.5px] text-slate-500">
-            {selectedYear} to date <span className="ml-1 font-mono text-[15px] text-slate-900">{rupees(year.total)}</span>
-            <span> · <span className="font-mono">{year.count}</span> {year.count === 1 ? 'payment' : 'payments'}</span>
+          <p className="mt-5 border-t border-[rgb(var(--surface-200))] pt-4 text-[13.5px] text-[rgb(var(--surface-500))]">
+            {selectedYear} to date <span className={`st-num ml-1 text-[15px] font-semibold ${ink}`}>{rupees(year.total)}</span>
+            <span> · <span className="st-num">{year.count}</span> {year.count === 1 ? 'payment' : 'payments'}</span>
           </p>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[22rem] text-[14px]">
+        <div className="st-scroll-x border-t border-[rgb(var(--surface-200))] lg:border-t-0">
+          <table className="st-table sm:min-w-[22rem]">
             <caption className="sr-only">How payments were made, in {monthName} and across {selectedYear}</caption>
             <thead>
-              <tr className="border-b border-slate-300 text-left text-[12.5px] text-slate-500">
-                <th scope="col" className="py-2 pr-3 font-normal">Paid by</th>
-                <th scope="col" className="py-2 pr-3 text-right font-normal">{monthName}</th>
-                <th scope="col" className="w-[30%] py-2 font-normal"><span className="sr-only">Share of {monthName}</span></th>
-                <th scope="col" className="py-2 pl-3 text-right font-normal">{selectedYear}</th>
+              <tr>
+                <th scope="col">Paid by</th>
+                <th scope="col" className="r">{monthName}</th>
+                <th scope="col" className="hidden w-[30%] sm:table-cell"><span className="sr-only">Share of {monthName}</span></th>
+                <th scope="col" className="r">{selectedYear}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody>
               {splitRows.map((r) => {
                 const pct = share(r.m, month.total);
                 return (
                   <tr key={r.label}>
-                    <th scope="row" className="py-3 pr-3 text-left font-normal text-slate-700">{r.label}</th>
-                    <td className="py-3 pr-3 text-right font-mono tabular-nums text-slate-900">{rupees(r.m)}</td>
-                    <td className="py-3">
+                    <th scope="row" className="text-left">{r.label}</th>
+                    <td className="money">
+                      {rupees(r.m)}
+                      {/* phones: the share bar column is hidden, so the share sits under the amount */}
+                      <span className="block text-[12px] font-normal text-[rgb(var(--surface-500))] sm:hidden">{month.total > 0 ? `${pct}%` : '–'}</span>
+                    </td>
+                    <td className="hidden sm:table-cell">
                       <div className="flex items-center gap-2">
-                        <span className="flex-1"><Hatch pct={pct} /></span>
-                        <span className="w-12 text-right font-mono text-[12.5px] tabular-nums text-slate-500">{month.total > 0 ? `${pct}%` : '–'}</span>
+                        <span className="flex-1"><Hatch pct={pct} strong /></span>
+                        <span className="st-num w-12 text-right text-[12.5px] text-[rgb(var(--surface-500))]">{month.total > 0 ? `${pct}%` : '–'}</span>
                       </div>
                     </td>
-                    <td className="py-3 pl-3 text-right font-mono tabular-nums text-slate-900">
+                    <td className="money">
                       {rupees(r.y)}
-                      <span className="block text-[12px] text-slate-500">{year.total > 0 ? `${share(r.y, year.total)}%` : '–'}</span>
+                      <span className="block text-[12px] font-normal text-[rgb(var(--surface-500))]">{year.total > 0 ? `${share(r.y, year.total)}%` : '–'}</span>
                     </td>
                   </tr>
                 );
@@ -219,68 +224,67 @@ const RevenueSection: React.FC<RevenueSectionProps> = ({
       </section>
 
       {/* The year, month by month */}
-      <section aria-labelledby="yearH">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-foil/50 pb-2.5">
-          <h2 id="yearH" className="text-[17px] font-semibold text-slate-900">{selectedYear}, month by month</h2>
+      <section aria-labelledby="yearH" className="st-card overflow-hidden">
+        <div className="st-card-head">
+          <h2 id="yearH" className="st-card-title">{selectedYear}, month by month</h2>
           {peak > 0 && (
-            <p className="text-[13px] text-slate-500">
-              Best month <span className="text-slate-900">{MONTHS[best]}</span> · <span className="font-mono">{rupees(peak)}</span>
+            <p className="st-card-note ml-auto">
+              Best month <span className={`font-medium ${ink}`}>{MONTHS[best]}</span> · <span className="st-num">{rupees(peak)}</span>
             </p>
           )}
         </div>
 
         {year.count === 0 ? (
-          <p className="py-12 text-center text-[15px] text-slate-700">No confirmed payments in {selectedYear}.</p>
+          <div className="empty"><b>No confirmed payments in {selectedYear}.</b></div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[14px] sm:min-w-[34rem]">
+          <div className="st-scroll-x">
+            <table className="st-table sm:min-w-[34rem]">
               <caption className="sr-only">Takings for each month of {selectedYear}. Choose a month to see it above.</caption>
               <thead>
-                <tr className="text-left text-[12.5px] text-slate-500">
-                  <th scope="col" className="py-2 pr-3 font-normal">Month</th>
-                  <th scope="col" className="hidden w-[34%] py-2 pr-3 font-normal sm:table-cell"><span className="sr-only">Compared with the best month</span></th>
-                  <th scope="col" className="hidden py-2 pr-3 text-right font-normal sm:table-cell">Cash</th>
-                  <th scope="col" className="hidden py-2 pr-3 text-right font-normal sm:table-cell">{year.other > 0 ? 'Online/other' : 'Online'}</th>
-                  <th scope="col" className="py-2 text-right font-normal">Total</th>
+                <tr>
+                  <th scope="col">Month</th>
+                  <th scope="col" className="hidden w-[34%] sm:table-cell"><span className="sr-only">Compared with the best month</span></th>
+                  <th scope="col" className="r hidden sm:table-cell">Cash</th>
+                  <th scope="col" className="r hidden sm:table-cell">{year.other > 0 ? 'Online/other' : 'Online'}</th>
+                  <th scope="col" className="r">Total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody>
                 {months.map((m, i) => {
                   const future = isFuture(i) && m.count === 0;
                   const selected = i === selectedMonth;
                   // Zero months stay legible but step back, so the months with takings carry the eye
-                  const amt = (n: number, base: string) => (n === 0 ? 'text-slate-500' : base);
+                  const amt = (n: number) => (n === 0 ? `${quiet} !font-normal` : '');
                   return (
-                    <tr key={MONTHS[i]} className={selected ? 'bg-slate-200/60' : 'hover:bg-slate-200/40'}>
-                      <th scope="row" className="py-0 pr-3 text-left font-normal">
+                    <tr key={MONTHS[i]} className={selected ? 'is-selected' : ''}>
+                      <th scope="row" className="!py-0 text-left">
                         <button
                           type="button"
                           onClick={() => onMonthChange(i)}
                           aria-current={selected ? 'true' : undefined}
                           className={`flex min-h-11 w-full items-center gap-2 text-left ${
-                            selected ? 'font-semibold text-slate-900' : 'text-slate-700 hover:text-slate-900'
+                            selected ? `font-semibold ${ink}` : 'font-medium text-[rgb(var(--surface-700))] hover:text-brand-700'
                           }`}
                         >
-                          {selected && <span className="h-4 w-px bg-foil" aria-hidden="true" />}
                           {MONTHS[i]}
-                          {isCurrentMonth(i) && <span className="text-[12px] font-normal text-slate-500">so far</span>}
+                          {isCurrentMonth(i) && <span className="chip chip-info">so far</span>}
                         </button>
                       </th>
-                      <td className="hidden py-2 pr-3 sm:table-cell">{!future && <Hatch pct={peak > 0 ? (m.total / peak) * 100 : 0} strong={i === best && peak > 0} />}</td>
-                      <td className={`hidden py-2 pr-3 text-right font-mono tabular-nums sm:table-cell ${amt(m.cash, 'text-slate-600')}`}>{future ? '' : rupees(m.cash)}</td>
-                      <td className={`hidden py-2 pr-3 text-right font-mono tabular-nums sm:table-cell ${amt(m.online + m.other, 'text-slate-600')}`}>{future ? '' : rupees(m.online + m.other)}</td>
-                      <td className={`py-2 text-right font-mono tabular-nums ${amt(m.total, 'text-slate-900')}`}>{future ? <><span aria-hidden="true" className="text-slate-500">–</span><span className="sr-only">not yet</span></> : rupees(m.total)}</td>
+                      <td className="hidden sm:table-cell">{!future && <Hatch pct={peak > 0 ? (m.total / peak) * 100 : 0} strong={(i === best && peak > 0) || selected} />}</td>
+                      <td className={`money hidden !font-medium sm:table-cell ${amt(m.cash)}`}>{future ? '' : rupees(m.cash)}</td>
+                      <td className={`money hidden !font-medium sm:table-cell ${amt(m.online + m.other)}`}>{future ? '' : rupees(m.online + m.other)}</td>
+                      <td className={`money ${amt(m.total)}`}>{future ? <><span aria-hidden="true" className={quiet}>–</span><span className="sr-only">not yet</span></> : rupees(m.total)}</td>
                     </tr>
                   );
                 })}
               </tbody>
               <tfoot>
-                <tr className="border-t border-foil/50 font-semibold">
-                  <th scope="row" className="py-3 pr-3 text-left text-slate-900">Year</th>
+                <tr>
+                  <th scope="row" className="text-left">Year</th>
                   <td className="hidden sm:table-cell" />
-                  <td className="hidden py-3 pr-3 text-right font-mono tabular-nums text-slate-900 sm:table-cell">{rupees(year.cash)}</td>
-                  <td className="hidden py-3 pr-3 text-right font-mono tabular-nums text-slate-900 sm:table-cell">{rupees(year.online + year.other)}</td>
-                  <td className="py-3 text-right font-mono tabular-nums text-slate-900">{rupees(year.total)}</td>
+                  <td className="money hidden sm:table-cell">{rupees(year.cash)}</td>
+                  <td className="money hidden sm:table-cell">{rupees(year.online + year.other)}</td>
+                  <td className="money">{rupees(year.total)}</td>
                 </tr>
               </tfoot>
             </table>

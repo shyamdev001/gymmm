@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient, Expense, getExpenses } from '../utils/apiClient';
-import { getCategories, getProducts, getSales, Product, ProductCategory, StoreSale } from '../utils/storeApi';
+import { getAllSalesPaged, getCategories, getProducts, getSales, Product, ProductCategory, StoreSale } from '../utils/storeApi';
 
 /**
  * Shared React Query hooks for admin sections.
@@ -55,11 +55,15 @@ export const useStoreSalesYear = (
 ) =>
   useQuery<StoreSale[]>({
     queryKey: adminKeys.storeSalesYear(year, view),
-    queryFn: () => getSales({
-      year,
-      lightweight: view === 'light',
-      view: view === 'revenue' ? 'revenue' : undefined,
-    }),
+    // The full list (member + product names) comes in bounded pages; the lean totals views
+    // (light / revenue, used by Reports and Store Revenue) stay one unpaged answer for the year.
+    queryFn: () => (view === 'full'
+      ? getAllSalesPaged(year)
+      : getSales({
+        year,
+        lightweight: view === 'light',
+        view: view === 'revenue' ? 'revenue' : undefined,
+      })),
     staleTime: STALE,
     gcTime: GC,
     enabled,

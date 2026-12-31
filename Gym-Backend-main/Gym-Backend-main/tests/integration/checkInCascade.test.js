@@ -79,12 +79,12 @@ describe('kiosk photo request', () => {
     await makeUser({ phone: '9876543210', photo: '', endDate: new Date(Date.now() - 5 * 864e5), subscriptionStatus: 'expired' });
     const res = await checkIn('3210');
     assert.notEqual(res.body.status, 'photo_required');
-    assert.equal(res.body.user.status, 'expired');
-    // The visit is still logged (as for lapsed members who have a photo), marked expired
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.status, 'denied');
+    assert.equal(res.body.code, 'ENDED');
+    // Self check-in can't let an ended member in: nothing is recorded, the desk is told
     const Attendance = require('../../models/Attendance');
-    const punches = await Attendance.find({}).lean();
-    assert.equal(punches.length, 1);
-    assert.equal(punches[0].status, 'expired');
+    assert.equal(await Attendance.countDocuments({}), 0);
     assert.equal(res.body.photoToken, undefined, 'no photo upload is opened for them');
   });
 });

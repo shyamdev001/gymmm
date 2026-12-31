@@ -24,12 +24,18 @@ const cacheAdmin = (id, tokenVersion, staffRole, name, permissions) => {
 
 // Call after bumping an admin's tokenVersion (logout, password reset) so this instance
 // stops accepting old tokens immediately.
+// Both also drop the affected staff's open live streams (attendance and notifications): the client reconnects with
+// a fresh ticket, which is checked against the new access (or refused).
 exports.invalidateAdminCache = (id) => {
   if (id) adminCache.delete(String(id));
+  if (id) require('../services/liveStream').closeStaffStreams(id);
+  if (id) require('../services/staffNotify').closeStaffStreams(id);
 };
 
 exports.invalidateAllAdminCache = () => {
   adminCache.clear();
+  require('../services/liveStream').closeAllStreams();
+  require('../services/staffNotify').closeAllStreams();
 };
 
 // CSRF guard for cookie-authenticated requests. The admin cookie is SameSite=None in
@@ -199,10 +205,14 @@ const TRAINER_ALLOW = [
   ['GET', /^\/api\/attendance\/today$/],
   ['GET', /^\/api\/attendance\/absent$/],
   ['GET', /^\/api\/attendance\/milestones$/],
+  ['GET', /^\/api\/attendance\/(trend|usual-day)$/],
   ['GET', /^\/api\/attendance\/pending-photos$/],
   ['GET', /^\/api\/attendance\/member\/[a-f0-9]{24}$/],
   ['POST', /^\/api\/attendance\/stream-ticket$/],
   ['GET', /^\/api\/attendance\/live-stream$/],
+  // Staff notifications: the stream filters events by the trainer's own pages (none by default)
+  ['POST', /^\/api\/notify\/stream-ticket$/],
+  ['GET', /^\/api\/notify\/stream$/],
   ['*', /^\/api\/plans\/(upload|templates)(\/[a-f0-9]{24})?$/],
   ['GET', /^\/api\/plans\/member\/[a-f0-9]{24}$/],
   ['POST', /^\/api\/plans\/member\/[a-f0-9]{24}$/],
@@ -217,6 +227,7 @@ const TRAINER_SECTION_ALLOW = {
   dashboard: [
     ['GET', /^\/api\/users\/(dashboard-summary|stats)$/],
     ['GET', /^\/api\/attendance\/milestones$/],
+    ['GET', /^\/api\/attendance\/(trend|usual-day)$/],
   ],
   inbox: [
     ['GET', /^\/api\/contact(\/summary)?$/],
@@ -430,6 +441,7 @@ exports.ownerOnly = (req, res, next) => {
 };
 
 const canHandleMoney = (user) => user?.staffRole === 'owner' || Boolean(user?.permissions?.actions?.viewRevenue);
+exports.canHandleMoney = canHandleMoney;
 
 /**
  * Member edit (PATCH /api/users/:id): staff without money rights may fix contact details,
@@ -501,6 +513,7 @@ exports.filterSettingsForStaff = (req, res, next) => {
       const plain = typeof data.toObject === 'function' ? data.toObject() : { ...data };
       delete plain.systemSubscription;
       delete plain.rolePermissions;
+      if (!canHandleMoney(req.user)) delete plain.monthlyTarget;
       return json({ ...body, data: plain });
     }
     return json(body);
@@ -559,3 +572,5 @@ exports.restrictTo = (...roles) => {
     next();
   };
 }; 
+// Used by member sign-out: a cookie only counts when the request comes from our own site
+exports.isTrustedCookieRequest = isTrustedCookieRequest;

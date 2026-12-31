@@ -109,38 +109,95 @@ const notifyExpiring = async (user, daysLeft) => {
   return delivered;
 };
 
-/**
- * Nightly job: mark lapsed memberships expired and send 7/3/1-day reminders.
- * - Each member is CLAIMED with one conditional update, so a renewal saved while the job
- *   runs is never overwritten, and a second run (another server, a cron retry) finds
- *   nothing left to do.
- * - Each reminder is claimed by a key (days-left + end date), so it goes out once.
- * - Days left are whole India calendar days (an evening end time no longer shifts it).
- * Returns { expired, reminded, failed }; a failure of the whole run is thrown to the caller.
- */
-const checkExpiredSubscriptions = async () => {
-  const today = istStartOfToday();
-  const result = { expired: 0, reminded: 0, failed: 0 };
+// A member who has asked to renew (pendingRenewal.requestedPlan) is being dealt with by the
+// desk: no "expiring" / "expired" nudges for them
+const NO_OPEN_RENEWAL = { 'pendingRenewal.requestedPlan': { $in: [null, ''] } };
+// An expired notice still owed is remembered on the member (expiryReminderKey), so a missed
+// or failed run sends it later; only for memberships that ended in the last 30 days
+const EXPIRED_NOTICE_DAYS = 30;
+const expiredDueKey = (endDate) => `expired-due:${istDateString(endDate)}`;
+const expiredSentKey = (endDate) => `expired:${istDateString(endDate)}`;
 
+/**
+ * The reminder a member is due for, as "<= N days" windows: 7 covers 7..4 days left, 3 covers
+ * 3..2, 1 covers 1. A missed day still sends (with the real days left), and the key
+ * (window + end date) makes each window send once.
+ */
+const reminderWindowFor = (daysLeft) => {
+  if (!Number.isInteger(daysLeft) || daysLeft < Math.min(...REMINDER_DAYS)) return null;
+  const fits = REMINDER_DAYS.filter((d) => daysLeft <= d);
+  return fits.length ? Math.min(...fits) : null;
+};
+
+/**
+ * Midnight step: mark lapsed memberships expired. Each member is CLAIMED with one conditional
+ * update, so a renewal saved meanwhile is never overwritten and a second run finds nothing.
+ * The expired notice is queued on the member (sent by sendExpiryNotices).
+ */
+const markExpiredSubscriptions = async () => {
+  const today = istStartOfToday();
+  const result = { expired: 0, failed: 0 };
   const lapsed = await User.find({ endDate: { $lt: today }, ...STILL_EXPIRING }).select('_id').lean();
   for (const { _id } of lapsed) {
     try {
-      const nonce = crypto.randomUUID();
       const user = await User.findOneAndUpdate(
         { _id, endDate: { $lt: today }, ...STILL_EXPIRING },
-        { $set: { subscriptionStatus: 'expired', renewalTokenNonce: nonce } },
+        { $set: { subscriptionStatus: 'expired', renewalTokenNonce: crypto.randomUUID() } },
         { new: true }
-      ).select('name email phone endDate').lean();
+      ).select('endDate').lean();
       if (!user) continue; // renewed, frozen or already handled since the list was read
       result.expired += 1;
-      // Status is right either way; a notice no channel delivered is reported as a failure
-      if (!(await notifyExpired(user, nonce))) {
-        result.failed += 1;
-        console.error(`Expiry notice for member ${_id} was not delivered by any channel`);
-      }
+      await User.updateOne({ _id, endDate: user.endDate }, { $set: { expiryReminderKey: expiredDueKey(user.endDate) } });
     } catch (err) {
       result.failed += 1;
       console.error(`Error processing expired member ${_id}:`, err.message);
+    }
+  }
+  return result;
+};
+
+/**
+ * Daytime step (09:00 IST, and once on startup): send owed expired notices and the 7/3/1-day
+ * reminders. Every message is claimed by a key first, so a rerun never sends it twice; a
+ * message no channel delivered gives its key back and is retried next run.
+ */
+const sendExpiryNotices = async () => {
+  const today = istStartOfToday();
+  const result = { reminded: 0, noticed: 0, failed: 0 };
+
+  // Expired notices owed (queued at midnight)
+  const owed = await User.find({
+    subscriptionStatus: 'expired',
+    endDate: { $lt: today, $gte: new Date(today.getTime() - EXPIRED_NOTICE_DAYS * DAY_MS) },
+    expiryReminderKey: /^expired-due:/,
+    isFrozen: { $ne: true },
+    isDeleted: { $ne: true },
+    ...NO_OPEN_RENEWAL
+  }).select('_id endDate').lean();
+  for (const candidate of owed) {
+    const dueKey = expiredDueKey(candidate.endDate);
+    try {
+      const user = await User.findOneAndUpdate(
+        { _id: candidate._id, endDate: candidate.endDate, subscriptionStatus: 'expired', expiryReminderKey: dueKey, isDeleted: { $ne: true }, ...NO_OPEN_RENEWAL },
+        { $set: { expiryReminderKey: expiredSentKey(candidate.endDate) } },
+        { new: true }
+      ).select('name email phone endDate renewalTokenNonce').lean();
+      if (!user) continue; // renewed or already sent meanwhile
+      let nonce = user.renewalTokenNonce;
+      if (!nonce) {
+        nonce = crypto.randomUUID();
+        await User.updateOne({ _id: user._id }, { $set: { renewalTokenNonce: nonce } });
+      }
+      if (await notifyExpired(user, nonce)) {
+        result.noticed += 1;
+      } else {
+        await User.updateOne({ _id: user._id, expiryReminderKey: expiredSentKey(candidate.endDate) }, { $set: { expiryReminderKey: dueKey } });
+        result.failed += 1;
+        console.error(`Expiry notice for member ${candidate._id} was not delivered by any channel`);
+      }
+    } catch (err) {
+      result.failed += 1;
+      console.error(`Error sending expiry notice to member ${candidate._id}:`, err.message);
     }
   }
 
@@ -149,15 +206,17 @@ const checkExpiredSubscriptions = async () => {
     endDate: { $gte: today, $lt: windowEnd },
     subscriptionStatus: 'active',
     isFrozen: { $ne: true },
-    isDeleted: { $ne: true }
+    isDeleted: { $ne: true },
+    ...NO_OPEN_RENEWAL
   }).select('_id endDate').lean();
   for (const candidate of nearing) {
     try {
       const daysLeft = istDaysLeft(candidate.endDate);
-      if (!REMINDER_DAYS.includes(daysLeft)) continue;
-      const key = `${daysLeft}d:${istDateString(candidate.endDate)}`;
+      const window = reminderWindowFor(daysLeft);
+      if (!window) continue;
+      const key = `${window}d:${istDateString(candidate.endDate)}`;
       const user = await User.findOneAndUpdate(
-        { _id: candidate._id, endDate: candidate.endDate, subscriptionStatus: 'active', expiryReminderKey: { $ne: key } },
+        { _id: candidate._id, endDate: candidate.endDate, subscriptionStatus: 'active', expiryReminderKey: { $ne: key }, ...NO_OPEN_RENEWAL },
         { $set: { expiryReminderKey: key } },
         { new: true }
       ).select('name email phone endDate').lean();
@@ -175,8 +234,18 @@ const checkExpiredSubscriptions = async () => {
       console.error(`Error sending reminder to member ${candidate._id}:`, err.message);
     }
   }
-
   return result;
+};
+
+/**
+ * Whole job in one call (the /cron endpoint and tests): mark expired, then send notices.
+ * Days left are whole India calendar days (an evening end time no longer shifts it).
+ * Returns { expired, reminded, failed }; a failure of the whole run is thrown to the caller.
+ */
+const checkExpiredSubscriptions = async () => {
+  const marked = await markExpiredSubscriptions();
+  const sent = await sendExpiryNotices();
+  return { expired: marked.expired, reminded: sent.reminded, failed: marked.failed + sent.failed };
 };
 
 const calculateMonthlyRevenue = async (year, month) => {
@@ -421,6 +490,9 @@ const getRevenueForDateRange = async (startDate, endDate) => {
 
 module.exports = {
   checkExpiredSubscriptions,
+  markExpiredSubscriptions,
+  sendExpiryNotices,
+  reminderWindowFor,
   calculateMonthlyRevenue,
   getRevenueForDateRange
 }; 

@@ -214,18 +214,32 @@ describe('wall QR check-in', () => {
     });
   }
 
-  test('accepts the gym\'s own secret when one is configured (and only that one)', async () => {
+  test('LOOPHOLE: the plain /check-in link (public, anyone can type it) no longer checks anyone in', async () => {
+    const res = await scan('https://testgym.example.com/check-in');
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.code, 'LIVE_CODE_NEEDED');
+  });
+
+  test('the printed poster or gym secret works only with the gym location on and the phone inside it', async () => {
+    const Settings = require('../../models/Settings');
+    await Settings.create({ gymInfo: { geofence: { enabled: true, latitude: 18.5204, longitude: 73.8567, radiusMeters: 100 } } });
     process.env.GYM_ATTENDANCE_SECRET = 'gym-secret-123456';
     try {
-      assert.equal((await scan('gym-secret-123456')).statusCode, 201);
-      assert.equal((await scan('gym-secret-12345')).statusCode, 400);
+      const member = await makeUser();
+      const call = (body) => callController(memberAuth.memberScanCheckIn, { member, body });
+      assert.equal((await call({ qrSecret: 'gym-secret-12345', latitude: 18.5204, longitude: 73.8567 })).statusCode, 400);
+      assert.equal((await call({ qrSecret: 'https://testgym.example.com/check-in' })).body.code, 'LOCATION_NEEDED');
+      assert.equal((await call({ qrSecret: 'https://testgym.example.com/check-in', latitude: 18.5404, longitude: 73.8567 })).statusCode, 403);
+      assert.equal((await call({ qrSecret: 'gym-secret-123456', latitude: 18.5204, longitude: 73.8567, accuracy: 10 })).statusCode, 201);
     } finally {
       delete process.env.GYM_ATTENDANCE_SECRET;
     }
   });
 
-  test("accepts this gym's own /check-in link", async () => {
-    const res = await scan('https://testgym.example.com/check-in');
+  test('a live door code from the paired kiosk checks the member in', async () => {
+    const guard = require('../../services/checkinGuard');
+    const { code } = guard.issueDoorCode({ v: 1, kid: 'k1' });
+    const res = await scan(code);
     assert.equal(res.statusCode, 201, JSON.stringify(res.body));
   });
 });

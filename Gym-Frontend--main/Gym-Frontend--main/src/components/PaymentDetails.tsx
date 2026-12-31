@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Loader2, CheckCircle2, XCircle, Clock, QrCode, Smartphone } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { CheckCircle2, XCircle, Clock, QrCode, Smartphone } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../config/urls';
-import PageLoader from './PageLoader';
 import { apiFetch } from '../utils/apiFetch';
+import { useSEO } from '../hooks/useSEO';
+import { useBrand } from '../hooks/useBrand';
 
 interface PaymentData {
   orderId: string;
@@ -53,6 +54,8 @@ const SUCCESS_ROUTE: Record<PaymentKind, string> = {
 const PaymentDetails: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
+  // The store checkout says whether the customer gave an email for the receipt
+  const emailReceipt = Boolean((useLocation().state as { emailReceipt?: boolean } | null)?.emailReceipt);
   const [paymentData, setPaymentData] = useState<PaymentData | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<string>('created');
   const [isLoading, setIsLoading] = useState(true);
@@ -60,6 +63,14 @@ const PaymentDetails: React.FC = () => {
   const [timeRemaining, setTimeRemaining] = useState<number>(0);
   const [expiresAtMs, setExpiresAtMs] = useState<number>(0);
   const [kind, setKind] = useState<PaymentKind>('membership');
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const brand = useBrand();
+  useSEO({ canonicalPath: '/payment', title: `Payment | ${brand.name}`, description: 'Complete your payment.', noindex: true });
+
+  // Don't navigate after the page has gone
+  useEffect(() => () => {
+    if (successTimerRef.current) clearTimeout(successTimerRef.current);
+  }, []);
   // Opened from the member app's in-app renewal: always return there
   const fromMember = new URLSearchParams(window.location.search).get('from') === 'member';
   const home = fromMember ? '/member' : '/';
@@ -71,7 +82,7 @@ const PaymentDetails: React.FC = () => {
       navigate('/member', { replace: true });
       return;
     }
-    navigate(SUCCESS_ROUTE[k] || '/thank-you');
+    navigate(SUCCESS_ROUTE[k] || '/thank-you', { state: { submitted: true } });
   };
 
   // Fetch payment details
@@ -165,7 +176,8 @@ const PaymentDetails: React.FC = () => {
           if (newStatus === 'paid') {
             clearInterval(pollInterval);
             if (kind !== 'store') toast.success('Payment confirmed!');
-            setTimeout(() => goToSuccess(kind), 2000);
+            if (successTimerRef.current) clearTimeout(successTimerRef.current);
+            successTimerRef.current = setTimeout(() => goToSuccess(kind), 2000);
           } else if (newStatus === 'failed' || newStatus === 'expired' || newStatus === 'cancelled') {
             clearInterval(pollInterval);
             toast.error('Payment failed or expired');
@@ -256,163 +268,144 @@ const PaymentDetails: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="max-w-2xl mx-auto">
-        <div className="rounded-xl bg-white border border-slate-200 p-8 text-center pt-16">
-          <PageLoader message="Loading payment details..." />
-        </div>
+      <div className="mx-auto grid max-w-3xl gap-5 md:grid-cols-2" role="status" aria-label="Loading payment details">
+        <div className="site-card space-y-3 p-6"><div className="skeleton h-6 w-40" /><div className="skeleton h-12 w-32" /><div className="skeleton h-4 w-48" /><div className="skeleton mt-6 h-12 w-full" /></div>
+        <div className="site-card grid place-items-center p-6"><div className="skeleton h-60 w-60" /></div>
       </div>
     );
   }
 
   if (!paymentData) {
     return (
-      <div className="max-w-2xl mx-auto">
-        <div className="rounded-xl bg-white border border-slate-200 p-8 text-center text-slate-900">
-          <XCircle className="w-12 h-12 mx-auto mb-4 text-rose-500" />
-          <p className="text-slate-700">Payment details not found</p>
-          <button
-            onClick={() => navigate(home)}
-            className="mt-4 px-6 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-hover text-brand-contrast font-bold text-sm transition-colors"
-          >
-            Go Back
-          </button>
-        </div>
+      <div className="site-card mx-auto max-w-xl p-8 text-center text-slate-900">
+        <span className="site-mark is-mute mx-auto"><XCircle size={24} aria-hidden="true" /></span>
+        <h1 className="mt-4 text-[22px] font-semibold">Payment details not found</h1>
+        <p className="mt-1.5 text-[15px] text-slate-600">This payment link may be old, or it was opened on another device.</p>
+        <button type="button" onClick={() => navigate(home)} className="site-btn site-btn-primary mt-6">
+          Go back
+        </button>
       </div>
     );
   }
 
+  const live = paymentStatus === 'created' && !qrExpired;
+
   return (
-    <div className="max-w-2xl mx-auto text-slate-900">
-      <div className="rounded-xl bg-white border border-slate-200 p-6 sm:p-8">
-        <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.03em] text-center mb-6 text-slate-900 ">
-          Complete Your <span className="text-brand-500">Payment</span>
-        </h2>
+    <div className="mx-auto max-w-3xl text-slate-900">
+      <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">Complete your payment</h1>
+      <p className="mt-1 text-[15px] text-slate-500">Pay by UPI. This page updates by itself once the payment arrives.</p>
 
-        {/* Payment Status */}
-        <div className="mb-6">
-          {paymentStatus === 'paid' && (
-            <div className="bg-emerald-500/10 border border-emerald-500/25 rounded-lg p-4 flex items-center gap-3">
-              <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
-              <div>
-                <p className="font-semibold text-emerald-300">Payment Confirmed!</p>
-                <p className="text-xs text-slate-700">Redirecting to confirmation page...</p>
-              </div>
-            </div>
-          )}
-          {paymentStatus === 'failed' && (
-            <div className="bg-rose-500/10 border border-rose-500/25 rounded-lg p-4 flex items-center gap-3">
-              <XCircle className="w-6 h-6 text-rose-400 shrink-0" />
-              <div>
-                <p className="font-semibold text-rose-300">Payment Failed</p>
-                <p className="text-xs text-slate-700">Please try again or contact desk support</p>
-              </div>
-            </div>
-          )}
-          {(paymentStatus === 'expired' || paymentStatus === 'cancelled' || qrExpired) && (
-            <div className="bg-amber-500/10 border border-amber-500/25 rounded-lg p-4 flex items-center gap-3">
-              <Clock className="w-6 h-6 text-amber-400 shrink-0" />
-              <div>
-                <p className="font-semibold text-amber-300">Payment Expired</p>
-                <p className="text-xs text-slate-700">
-                  {qrExpired
-                    ? 'This QR has expired. If you already paid, keep this page open — we are still checking.'
-                    : isStore
-                      ? 'Please place the order again or pay at the gym desk.'
-                      : 'Please contact the gym desk to complete your payment.'}
-                </p>
-              </div>
-            </div>
-          )}
-          {paymentStatus === 'created' && !qrExpired && (
-            <div className="bg-sky-500/10 border border-sky-500/25 rounded-lg p-4 flex items-center gap-3">
-              <Clock className="w-5 h-5 text-sky-400 shrink-0" />
-              <div className="flex-1">
-                <p className="font-semibold text-sky-300 text-sm">Waiting for Payment</p>
-                <p className="text-xs text-slate-700">
-                  Time remaining: <span className="font-bold tabular-nums">{formatTime(timeRemaining)}</span>
-                </p>
-              </div>
-              {isPolling && <Loader2 className="w-4 h-4 animate-spin text-sky-400" />}
-            </div>
-          )}
-        </div>
+      <div className="mt-6 grid items-start gap-5 md:grid-cols-2">
+        <div className="space-y-5">
+          <div className="site-card p-6">
+            <p className="text-[13px] font-semibold text-slate-500">Amount to pay</p>
+            <p className="font-numeral mt-1 text-[44px] leading-none">{formatPrice(paymentData.amount)}</p>
+            <p className="mt-3 break-all text-[13px] tabular-nums text-slate-500">Order ID: {paymentData.orderId}</p>
 
-        {/* Payment Amount */}
-        <div className="bg-brand-500 rounded-xl p-6 mb-6 text-center text-brand-contrast">
-          <p className="text-brand-contrast/80 text-xs font-bold mb-1">Amount to Pay</p>
-          <p className="font-display text-5xl font-medium text-brand-contrast tabular-nums ">{formatPrice(paymentData.amount)}</p>
-          <p className="text-brand-contrast/80 text-xs font-mono mt-2">Order ID: {paymentData.orderId}</p>
+            {/* Payment Status */}
+            <div className="mt-5" aria-live="polite">
+              {paymentStatus === 'paid' && (
+                <div className="site-note site-note-ok">
+                  <CheckCircle2 size={20} aria-hidden="true" />
+                  <div><b>Payment confirmed</b><span>Taking you to the confirmation page…</span></div>
+                </div>
+              )}
+              {paymentStatus === 'failed' && (
+                <div className="site-note site-note-bad">
+                  <XCircle size={20} aria-hidden="true" />
+                  <div><b>Payment failed</b><span>Please try again or ask the front desk.</span></div>
+                </div>
+              )}
+              {(paymentStatus === 'expired' || paymentStatus === 'cancelled' || qrExpired) && (
+                <div className="site-note site-note-warn">
+                  <Clock size={20} aria-hidden="true" />
+                  <div>
+                    <b>Payment expired</b>
+                    <span>
+                      {qrExpired
+                        ? 'This QR has expired. If you already paid, keep this page open — we are still checking.'
+                        : isStore
+                          ? 'Please place the order again or pay at the gym desk.'
+                          : 'Please contact the gym desk to complete your payment.'}
+                    </span>
+                  </div>
+                </div>
+              )}
+              {live && (
+                <div className="site-note site-note-info">
+                  <Clock size={20} aria-hidden="true" />
+                  <div className="flex-1">
+                    <b>Waiting for payment</b>
+                    <span>Time remaining: <span className="font-semibold tabular-nums">{formatTime(timeRemaining)}</span></span>
+                  </div>
+                  {isPolling && <span className="btn-spinner mt-1 !h-3.5 !w-3.5" aria-label="Checking" />}
+                </div>
+              )}
+            </div>
+
+            {/* UPI Intent Button */}
+            <button
+              type="button"
+              onClick={handleOpenUPI}
+              disabled={!live}
+              className="site-btn site-btn-primary mt-5 w-full"
+            >
+              <Smartphone size={18} aria-hidden="true" />
+              Open in UPI App (GPay / PhonePe / Paytm)
+            </button>
+          </div>
+
+          {/* Instructions */}
+          <div className="site-card p-6">
+            <h2 className="text-[16px] font-semibold">How to pay</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-[14.5px] leading-relaxed text-slate-600 marker:text-slate-400">
+              <li><strong className="font-semibold text-slate-800">Scan the QR code</strong> with any UPI app to fill in the amount and order details.</li>
+              <li><strong className="font-semibold text-slate-800">Or open your UPI app</strong> with the button above, on this phone.</li>
+              <li>Check the amount and payee name before entering your UPI PIN.</li>
+              {isStore ? (
+                <>
+                  <li>Your order is confirmed once the gym receives the payment. This page updates when it does.</li>
+                  {emailReceipt && <li>We will email a receipt to the address you gave.</li>}
+                </>
+              ) : (
+                <>
+                  <li>Your membership {kind === 'renewal' ? 'renewal ' : ''}activates upon confirmation.</li>
+                  <li>Official receipt is emailed once approved by the gym team.</li>
+                </>
+              )}
+            </ol>
+          </div>
         </div>
 
         {/* QR Code */}
-        {paymentStatus === 'created' && !qrExpired && paymentData.qrImage && (
-          <div className="mb-6">
-            <div className="bg-white rounded-xl p-6 sm:p-8 flex flex-col items-center border border-slate-200">
-              <div className="flex items-center gap-2 mb-4">
-                <QrCode className="w-5 h-5 text-brand-400" />
-                <p className="text-sm font-bold text-slate-900">Scan QR Code to Pay</p>
+        <div className="site-card flex flex-col items-center p-6 text-center">
+          {live && paymentData.qrImage ? (
+            <>
+              <h2 className="flex items-center gap-2 text-[16px] font-semibold"><QrCode size={18} aria-hidden="true" className="text-slate-500" />Scan QR Code to Pay</h2>
+              <div className="mt-4 rounded-[14px] border border-slate-200 bg-white p-3">
+                <img src={paymentData.qrImage} alt="Payment QR Code" width={288} height={288} className="mx-auto h-64 w-64 sm:h-72 sm:w-72" />
               </div>
-              <div className="bg-white p-5 rounded-xl border-4 border-brand-500">
-                <img
-                  src={paymentData.qrImage}
-                  alt="Payment QR Code"
-                  className="w-64 h-64 sm:w-72 sm:h-72 mx-auto"
-                />
-              </div>
-              {payeeVpa && (
-                <p className="text-xs text-brand-400 mt-3 text-center font-mono font-semibold">UPI ID: {payeeVpa}</p>
-              )}
-              <p className="text-xs text-slate-600 mt-2 text-center">
-                Scan with any UPI app (GPay, PhonePe, Paytm) to pay automatically
-              </p>
+              {payeeVpa && <p className="mt-3 text-[13.5px] font-semibold tabular-nums text-slate-700">UPI ID: {payeeVpa}</p>}
+              <p className="mt-1.5 text-[13px] text-slate-500">Scan with any UPI app (GPay, PhonePe, Paytm) to pay automatically</p>
+            </>
+          ) : (
+            <div className="empty !py-10">
+              <span className="empty-icon"><QrCode size={20} aria-hidden="true" /></span>
+              <b>{paymentStatus === 'paid' ? 'Paid' : 'QR code not available'}</b>
+              <p className="text-[14px]">{paymentStatus === 'paid' ? 'Nothing more to do here.' : 'The code is shown only while the payment is open.'}</p>
             </div>
-          </div>
-        )}
-
-        {/* UPI Intent Button */}
-        <div className="mb-6">
-          <button
-            onClick={handleOpenUPI}
-            disabled={paymentStatus !== 'created' || qrExpired}
-            className={`w-full flex items-center justify-center gap-2.5 px-6 py-4 rounded-lg font-bold text-sm transition-colors ${paymentStatus === 'created' && !qrExpired
-              ? 'bg-brand-500 text-brand-contrast hover:bg-brand-hover'
-              : 'bg-slate-100 text-slate-500 cursor-not-allowed'
-              }`}
-          >
-            <Smartphone className="w-5 h-5" />
-            Open in UPI App (GPay / PhonePe / Paytm)
-          </button>
+          )}
         </div>
+      </div>
 
-        {/* Instructions */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 mb-6">
-          <h3 className="font-bold text-slate-900 text-sm mb-3">Payment Instructions</h3>
-          <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
-            <li><strong className="text-slate-800">Scan QR Code:</strong> Scan with any UPI app to autofill amount and order details.</li>
-            <li><strong className="text-slate-800">Or Open App:</strong> Tap Open in UPI App above directly from mobile.</li>
-            <li>Verify amount and payee name before confirming UPI PIN.</li>
-            {isStore ? (
-              <>
-                <li>Your store order confirms automatically once payment is received.</li>
-                <li>Confirmation receipt will be sent via email.</li>
-              </>
-            ) : (
-              <>
-                <li>Your membership {kind === 'renewal' ? 'renewal' : ''} activates upon confirmation.</li>
-                <li>Official receipt is emailed once approved by the gym team.</li>
-              </>
-            )}
-          </ol>
-        </div>
-
-        <div className="text-center">
-          <button
-            onClick={() => navigate(isStore ? '/store' : home)}
-            className="px-6 py-2 text-xs font-bold text-slate-600 hover:text-brand-400 transition-colors"
-          >
-            {isStore ? 'Back to Store' : fromMember ? 'Back to Member App' : 'Back to Home'}
-          </button>
-        </div>
+      <div className="mt-6 text-center">
+        <button
+          type="button"
+          onClick={() => navigate(isStore ? '/store' : home)}
+          className="site-btn site-btn-line site-btn-sm"
+        >
+          {isStore ? 'Back to Store' : fromMember ? 'Back to Member App' : 'Back to Home'}
+        </button>
       </div>
     </div>
   );

@@ -13,6 +13,9 @@ const PTPackageSchema = new mongoose.Schema({
   startedAt: { type: Date, default: Date.now },
   expiresAt: { type: Date, default: null },
   lastPunchAt: { type: Date, default: null }, // double-tap guard for punchSession
+  // "Delete" is a soft cancel: the record stays for audit, and its money drops out of revenue
+  cancelledAt: { type: Date, default: null },
+  cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
   sessionsLog: [{
     punchedAt: { type: Date, default: Date.now },
     punchedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
