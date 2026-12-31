@@ -12,6 +12,7 @@ import { formatINR } from '../utils/money';
 import { validateCheckoutContact } from '../utils/storeCheckout';
 import { CHECKOUT_MAX_UNITS, LIMITS, normalizeEmail } from '../utils/memberValidate';
 import ProductImage from './ProductImage';
+import { typePhone } from '../utils/helpers';
 
 /** Shown when the cart would go over the online order limit (the server turns those down). */
 const UNIT_LIMIT_MESSAGE = `You can order up to ${CHECKOUT_MAX_UNITS} items online. For more, please order at the front desk.`;
@@ -615,7 +616,7 @@ const StorePage: React.FC = () => {
                                                         placeholder="10 digits"
                                                         value={customerPhone}
                                                         disabled={Boolean(pendingSaleId)}
-                                                        onChange={e => { setCustomerPhone(e.target.value); if (contactError) setContactError(null); }}
+                                                        onChange={e => { setCustomerPhone(typePhone(e.target.value)); if (contactError) setContactError(null); }}
                                                         aria-invalid={contactError?.field === 'phone' || undefined}
                                                         aria-describedby={contactError?.field === 'phone' ? 'checkout-phone-error checkout-contact-hint' : 'checkout-contact-hint'}
                                                         className="site-input disabled:opacity-60"

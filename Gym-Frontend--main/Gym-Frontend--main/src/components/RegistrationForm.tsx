@@ -18,6 +18,7 @@ import {
   LIMITS, PHOTO_ACCEPT, addressError, emailError, focusFirstError, nameError, normalizeEmail, normalizePhone,
   phoneError, photoError, serverFieldError, startDateBounds, startDateError,
 } from '../utils/memberValidate';
+import { typePhone } from '../utils/helpers';
 
 const FIELD_ORDER = ['plan', 'name', 'email', 'phone', 'gender', 'address', 'photo', 'startDate'] as const;
 type FieldKey = typeof FIELD_ORDER[number];
@@ -530,7 +531,7 @@ const RegistrationForm: React.FC = () => {
               <div>
                 <label htmlFor={`${ids.base}-phone`} className={labelClass}>Mobile number{required}</label>
                 {/* Room for a pasted "+91 98765 43210": it is cleaned to 10 digits when you leave the field */}
-                <input id={`${ids.base}-phone`} type="tel" autoComplete="tel" inputMode="tel" maxLength={LIMITS.phoneInput} required className="site-input tabular-nums" placeholder="10 digits"
+                <input id={`${ids.base}-phone`} type="tel" autoComplete="tel" inputMode="numeric" maxLength={LIMITS.phoneInput} required className="site-input tabular-nums" placeholder="10 digits"
                   aria-invalid={Boolean(errors.phone)} aria-describedby={fieldError('phone')} value={formData.phone}
                   onBlur={(e) => {
                     const clean = normalizePhone(e.target.value);
@@ -538,7 +539,7 @@ const RegistrationForm: React.FC = () => {
                     setFormData(next);
                     if (next.phone.trim() || errors.phone) setErrors(prev => ({ ...prev, phone: checkField('phone', next) || undefined }));
                   }}
-                  onChange={(e) => setField('phone', e.target.value.replace(/[^\d+\s-]/g, ''))} />
+                  onChange={(e) => setField('phone', typePhone(e.target.value))} />
                 {errorText('phone')}
               </div>
               <div className="md:col-span-2">

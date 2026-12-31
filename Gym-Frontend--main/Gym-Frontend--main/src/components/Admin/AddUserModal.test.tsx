@@ -48,7 +48,7 @@ describe('New member form', () => {
     render(<AddUserModal onClose={vi.fn()} onSuccess={onSuccess} />);
     await waitFor(() => expect(screen.getByRole('button', { name: /add member/i })).toBeEnabled());
     await fillBasics();
-    expect(screen.getByLabelText(/^mobile/i)).toHaveValue('9876543210');
+    expect(screen.getByLabelText(/^mobile/i)).toHaveValue('+91 9876543210');
     await userEvent.click(screen.getByRole('button', { name: /add member/i }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
     expect(sent[0].get('phone')).toBe('9876543210');

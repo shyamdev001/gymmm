@@ -383,6 +383,8 @@ const AdminPanel: React.FC = () => {
   const [inboxBadge, setInboxBadge] = useState(0);
   // Renewal requests waiting for staff: shown beside "Renewals" in the sidebar
   const renewalBadge = React.useMemo(() => users.filter(hasPendingRenewal).length, [users]);
+  // Joined online (or added) but the payment isn't confirmed yet: shown beside "Members"
+  const unpaidJoinBadge = React.useMemo(() => users.filter((u) => u.paymentStatus === 'pending' && !hasPendingRenewal(u)).length, [users]);
   const handleInboxCounts = useCallback((c: InquiryCounts) => setInboxBadge(c.unread + c.followUpDue), []);
   const refreshInboxRef = useRef<() => void>(() => {});
   useEffect(() => {
@@ -447,7 +449,7 @@ const AdminPanel: React.FC = () => {
       </span>
     ), { id: `notice-${n.type}-${'memberId' in n ? n.memberId : n.id}`, duration: 8000, position: 'bottom-right', style: { minWidth: 'min(360px, 92vw)' } });
   }, [queryClient, refetchUsers, staff, goToSection]);
-  useStaffNotifications(handleNotice);
+  const liveStatus = useStaffNotifications(handleNotice);
 
   const handleSaveSettings = async (section: string, data: any) => {
     try {
@@ -754,7 +756,7 @@ const AdminPanel: React.FC = () => {
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         onLogout={() => setShowLogoutModal(true)}
-        counts={{ inbox: inboxBadge, renewals: renewalBadge }}
+        counts={{ inbox: inboxBadge, renewals: renewalBadge, members: unpaidJoinBadge }}
       />
 
       {/* Main Content Area */}
@@ -786,9 +788,11 @@ const AdminPanel: React.FC = () => {
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <button type="button" onClick={() => { const next = !soundOn; setSoundOn(next); setNotifySoundOn(next); if (next) playNotifySound('new'); }}
                 aria-pressed={soundOn} aria-label={soundOn ? 'Notification sound on. Turn off' : 'Notification sound off. Turn on'}
-                title={soundOn ? 'Sound on for new requests and payments' : 'Sound off'}
-                className="st-icon-btn shrink-0 !h-10 !w-10">
+                title={`${soundOn ? 'Sound on' : 'Sound off'} · ${liveStatus === 'live' ? 'Live updates connected' : liveStatus === 'backup' ? 'Live link down: checking every 15 seconds' : 'Connecting…'}`}
+                className="st-icon-btn relative shrink-0 !h-10 !w-10">
                 {soundOn ? <Bell size={18} aria-hidden="true" /> : <BellOff size={18} aria-hidden="true" />}
+                <span aria-hidden="true" className={`absolute right-2 top-2 h-2 w-2 rounded-full ring-2 ring-white ${liveStatus === 'live' ? 'bg-emerald-500' : liveStatus === 'backup' ? 'bg-amber-500' : 'bg-slate-300'}`} />
+                <span className="sr-only">{liveStatus === 'live' ? 'Live updates connected.' : liveStatus === 'backup' ? 'Live link down, checking every 15 seconds.' : 'Connecting live updates.'}</span>
               </button>
               {recordPayment && (
                 <span className="hidden md:block">

@@ -6,6 +6,7 @@ import { submitContactForm } from '../utils/apiClient';
 import { useSEO } from '../hooks/useSEO';
 import { useBrand } from '../hooks/useBrand';
 import { LIMITS, emailError, focusFirstError, normalizeEmail, normalizePhone, phoneError, textError, type FieldErrors } from '../utils/memberValidate';
+import { typePhone } from '../utils/helpers';
 
 const CONTACT_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'subject', 'message'] as const;
 type ContactField = typeof CONTACT_FIELDS[number];
@@ -50,8 +51,9 @@ export default function Contact() {
     const telHref = phoneDigits ? `tel:+${phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits}` : '';
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        const { name, value } = e.target;
+        const { name } = e.target;
         const key = name as ContactField;
+        const value = key === 'phone' ? typePhone(e.target.value) : e.target.value;
         const next = { ...formData, [key]: value };
         setFormData(next);
         // an error already shown clears as soon as the value is right
@@ -230,7 +232,7 @@ export default function Contact() {
                                     </div>
                                     <div>
                                         <label htmlFor="contact-phone" className="site-label">Phone{req}</label>
-                                        <input {...common('phone')} autoComplete="tel" inputMode="tel" type="tel" required maxLength={LIMITS.phoneInput} placeholder="10-digit mobile" />
+                                        <input {...common('phone')} autoComplete="tel" inputMode="numeric" type="tel" required maxLength={LIMITS.phoneInput} placeholder="10-digit mobile" />
                                         {errText('phone')}
                                     </div>
                                 </div>

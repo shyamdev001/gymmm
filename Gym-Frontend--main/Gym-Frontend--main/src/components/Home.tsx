@@ -23,6 +23,7 @@ import {
     describePlans, lowestMonthly, mapsHref, nameFromPhotoUrl, phoneLabel, rupees, staffSignedIn, telHref, whatsappHref,
     type PlanView, type PricedPlan,
 } from './website/siteData';
+import { typePhone } from '../utils/helpers';
 
 type HomePlanCard = PricedPlan;
 
@@ -479,7 +480,7 @@ function VisitRequestCard({ gymName, phone }: { gymName: string; phone: string }
     const field = (k: VisitField) => ({
         id: `visit-${k}`,
         value: form[k],
-        onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(k, e.target.value),
+        onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(k, k === 'phone' ? typePhone(e.target.value) : e.target.value),
         onBlur: blur(k),
         'aria-invalid': errors[k] ? (true as const) : undefined,
         'aria-describedby': errors[k] ? `visit-${k}-error` : undefined,
@@ -514,7 +515,7 @@ function VisitRequestCard({ gymName, phone }: { gymName: string; phone: string }
             </div>
             <div className="mt-3.5">
                 <label htmlFor="visit-phone" className="site-label">Mobile number</label>
-                <input {...field('phone')} type="tel" inputMode="tel" autoComplete="tel" maxLength={LIMITS.phoneInput} placeholder="10-digit number" className="site-input tabular-nums" />
+                <input {...field('phone')} type="tel" inputMode="numeric" autoComplete="tel" maxLength={LIMITS.phoneInput} placeholder="10-digit number" className="site-input tabular-nums" />
                 {err('phone')}
             </div>
             <div className="mt-3.5">

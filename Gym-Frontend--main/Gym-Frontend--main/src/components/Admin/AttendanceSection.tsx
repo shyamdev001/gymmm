@@ -481,6 +481,9 @@ const AttendanceSection: React.FC<AttendanceSectionProps> = ({ users = [], onSel
     let eventSource: EventSource | null = null;
     let reconnectTimeout: any = null;
     let cancelled = false;
+    // Connect straight to the backend when it tells us its address (a forwarding host can hold
+    // the stream back); if that is refused, use the usual API address
+    let preferDirect = true;
 
     const connectSSE = async () => {
       try {
@@ -493,9 +496,10 @@ const AttendanceSection: React.FC<AttendanceSectionProps> = ({ users = [], onSel
           if (ticketRes.status !== 401) reconnectTimeout = setTimeout(connectSSE, 8000);
           return;
         }
-        const { ticket } = await ticketRes.json();
+        const { ticket, streamBase } = await ticketRes.json();
         if (cancelled || !ticket) return;
-        const streamUrl = `${API_BASE_URL}/api/attendance/live-stream?ticket=${encodeURIComponent(ticket)}`;
+        const direct = typeof streamBase === 'string' && /^https:\/\//.test(streamBase) ? streamBase : '';
+        const streamUrl = `${preferDirect && direct ? direct : API_BASE_URL}/api/attendance/live-stream?ticket=${encodeURIComponent(ticket)}`;
         eventSource = new EventSource(streamUrl);
         let opened = false;
         eventSource.onopen = () => { opened = true; liveConnectedRef.current = true; };
@@ -576,6 +580,7 @@ const AttendanceSection: React.FC<AttendanceSectionProps> = ({ users = [], onSel
           // The server ends every stream after a few minutes (and when the session changes):
           // a stream that was working reconnects at once with a fresh ticket. A stream that never
           // opened waits 8 seconds before trying again.
+          if (!opened) preferDirect = !preferDirect; // try the other address next time
           reconnectTimeout = setTimeout(connectSSE, opened ? 1000 : 8000);
         };
       } catch (err) {

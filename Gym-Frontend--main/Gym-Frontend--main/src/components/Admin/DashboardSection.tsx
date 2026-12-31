@@ -255,7 +255,7 @@ const DashboardSection: React.FC<DashboardSectionProps> = ({
       <KpiCard key="check" label="Payments to check"
         loading={usersState === 'loading'} loadingLabel="Loading payments to check"
         value={usersState === 'ready' ? work.toCheck.length.toLocaleString('en-IN') : '–'}
-        note={usersState === 'ready' ? `${unpaidJoins} unpaid joins · ${renewalRequests} renewal requests` : undefined} />,
+        note={usersState === 'ready' ? `${unpaidJoins} unpaid ${unpaidJoins === 1 ? 'join' : 'joins'} · ${renewalRequests} renewal ${renewalRequests === 1 ? 'request' : 'requests'}` : undefined} />,
     );
   }
 

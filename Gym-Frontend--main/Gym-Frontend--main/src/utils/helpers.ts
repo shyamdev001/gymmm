@@ -168,6 +168,24 @@ export const getPlanDisplayName = (plan: string): string => {
  * a 12-digit 91… or 11-digit 0… number loses its prefix. Never trims to 10, so a wrong
  * length stays visible for validation instead of saving a different number.
  */
+/**
+ * What a mobile number field keeps while someone types or pastes: digits only (a typed "+91" or
+ * leading "0" may stay in front), and never more than 10 digits of the number itself.
+ * The form turns it into the plain 10 digits when it is sent.
+ */
+export const typePhone = (raw: string | undefined | null): string => {
+  const text = String(raw ?? '');
+  const digits = text.replace(/\D/g, '');
+  if (/^\s*\+/.test(text)) {
+    if (digits.length <= 2) return `+${digits}`;
+    if (digits.startsWith('91')) return `+91 ${digits.slice(2, 12)}`;
+    return digits.slice(0, 10);
+  }
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2); // pasted 91XXXXXXXXXX
+  if (digits.startsWith('0')) return `0${digits.slice(1, 11)}`;
+  return digits.slice(0, 10);
+};
+
 export const cleanIndianPhone = (raw: string | undefined | null): string => {
   let digits = String(raw ?? '').replace(/\D/g, '').slice(0, 13);
   if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);

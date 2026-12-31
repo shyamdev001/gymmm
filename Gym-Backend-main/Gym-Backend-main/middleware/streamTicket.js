@@ -5,6 +5,17 @@ const jwt = require('jsonwebtoken');
 // for a 60-second ticket that is only valid for opening a live stream.
 const SSE_TICKET_TTL = '60s';
 
+/**
+ * This backend's own public address, so the browser can open live streams straight to it.
+ * A site that forwards /api through its host (Netlify) may hold a stream back or cut it, so the
+ * live updates would only show after a refresh. PUBLIC_API_URL wins; Render sets
+ * RENDER_EXTERNAL_URL itself. Empty: the browser uses its usual API address.
+ */
+const streamBase = () => {
+  const raw = String(process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  return /^https:\/\/[^\s/]+$/i.test(raw) ? raw : '';
+};
+
 const issueStreamTicket = (req, res) => {
   const ticket = jwt.sign(
     { id: req.user.id, role: req.user.role, tokenVersion: req.user.tokenVersion, purpose: 'sse' },
@@ -12,7 +23,7 @@ const issueStreamTicket = (req, res) => {
     { expiresIn: SSE_TICKET_TTL }
   );
   res.set('Cache-Control', 'no-store');
-  res.json({ status: 'success', ticket });
+  res.json({ status: 'success', ticket, streamBase: streamBase() });
 };
 
 const ticketFromQuery = (req, res, next) => {
@@ -32,4 +43,4 @@ const ticketFromQuery = (req, res, next) => {
   next();
 };
 
-module.exports = { issueStreamTicket, ticketFromQuery };
+module.exports = { issueStreamTicket, ticketFromQuery, streamBase };

@@ -12,6 +12,7 @@ import { uiConfirm, useDialogStore } from '../../store/useDialogStore';
 import { setLeaveGuard } from '../../store/leaveGuard';
 import { cleanIndianPhone, todayIST } from '../../utils/helpers';
 import { firstName, waLink } from '../../utils/dashboardWork';
+import { typePhone } from '../../utils/helpers';
 
 type FilterId = 'open' | 'unread' | 'followup' | 'replied' | 'joined' | 'closed';
 const FILTERS: { id: FilterId; label: string }[] = [
@@ -823,7 +824,7 @@ const AddLeadDialog: React.FC<{ onClose: () => void; onCreated: (lead: ContactIn
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor={`${uid}-phone`} className={LABEL}>Mobile</label>
-                <input id={`${uid}-phone`} type="tel" className={`${INPUT} font-mono`} value={form.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" maxLength={20} autoComplete="off" {...a11y('phone', 'contact')} />
+                <input id={`${uid}-phone`} type="tel" className={`${INPUT} font-mono`} value={form.phone} onChange={(e) => set('phone', typePhone(e.target.value))} inputMode="numeric" maxLength={20} autoComplete="off" {...a11y('phone', 'contact')} />
                 {err('phone')}
               </div>
               <div>

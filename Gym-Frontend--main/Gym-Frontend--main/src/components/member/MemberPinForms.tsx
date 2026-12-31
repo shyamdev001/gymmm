@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { changePin, requestPinCode, resetPin } from './memberSession';
 import { LIMITS, focusFirstError, newPinError, normalizePhone, phoneError, pinFormatError } from '../../utils/memberValidate';
 import { PinBoxes, Spinner } from './parts';
+import { typePhone } from '../../utils/helpers';
 
 const PIN_LENGTH = LIMITS.pin;
 const digits = (v: string, max: number) => v.replace(/\D/g, '').slice(0, max);
@@ -241,7 +242,7 @@ export const ForgotPinFlow = ({ initialPhone, onDone, onCancel }: ForgotProps) =
             maxLength={LIMITS.phoneInput}
             required
             value={phone}
-            onChange={(e) => { setPhone(e.target.value.replace(/[^\d+\s-]/g, '')); clearField('phone'); }}
+            onChange={(e) => { setPhone(typePhone(e.target.value)); clearField('phone'); }}
             onBlur={() => {
               const clean = normalizePhone(phone);
               if (/^\d{10}$/.test(clean)) setPhone(clean);

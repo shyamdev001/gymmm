@@ -213,6 +213,7 @@ const TRAINER_ALLOW = [
   // Staff notifications: the stream filters events by the trainer's own pages (none by default)
   ['POST', /^\/api\/notify\/stream-ticket$/],
   ['GET', /^\/api\/notify\/stream$/],
+  ['GET', /^\/api\/notify\/recent$/],
   ['*', /^\/api\/plans\/(upload|templates)(\/[a-f0-9]{24})?$/],
   ['GET', /^\/api\/plans\/member\/[a-f0-9]{24}$/],
   ['POST', /^\/api\/plans\/member\/[a-f0-9]{24}$/],

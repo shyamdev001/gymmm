@@ -17,6 +17,7 @@ import { compressImage } from '../../utils/imageCompressor';
 import { apiClient, getActiveOffers, getPlanPricing } from '../../utils/apiClient';
 import { useHasAction } from '../../store/useAuthStore';
 import { LIMITS, dateError, deskStartWindow, emailError, fileError } from '../../utils/validate';
+import { typePhone } from '../../utils/helpers';
 
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'] as const;
 // The server takes up to 20 MB; the photo is shrunk before upload, but a huge file can't be read
@@ -232,7 +233,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy || pricingState !== 'ready' || !plan) return;
-    const data = { ...form, name: form.name.trim(), email: form.email.trim(), address: form.address.trim(), plan, phone: form.noPhone ? '' : form.phone };
+    const data = { ...form, name: form.name.trim(), email: form.email.trim(), address: form.address.trim(), plan, phone: form.noPhone ? '' : cleanIndianPhone(form.phone) };
     const parsed = memberRegistrationSchema.safeParse(data);
     // Checks the shared schema doesn't make: lengths, the start date window
     const extra: Partial<Record<FieldKey, string>> = {};
@@ -314,7 +315,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
   const today = toISTDateString(new Date());
   const alreadyEnded = Boolean(endDate && endDate < today);
   const firstName = form.name.trim().split(/\s+/)[0] || 'The member';
-  const phoneForMessages = !form.noPhone && form.phone.length === 10;
+  const phoneForMessages = !form.noPhone && cleanIndianPhone(form.phone).length === 10;
 
   const fieldProps = (k: FieldKey) => ({
     id: id(k),
@@ -379,7 +380,7 @@ const AddUserModal: React.FC<AddUserModalProps> = ({ onClose, onSuccess, initial
                 <label htmlFor={id('phone')} className={LABEL}>Mobile <span className="text-slate-500">(10 digits)</span></label>
                 <input type="tel" inputMode="numeric" autoComplete="off" value={form.noPhone ? '' : form.phone}
                   disabled={form.noPhone} placeholder={form.noPhone ? 'No phone' : undefined}
-                  onChange={(e) => set('phone', cleanIndianPhone(e.target.value))}
+                  onChange={(e) => set('phone', typePhone(e.target.value))}
                   className={`${INPUT} font-mono disabled:opacity-50`} {...fieldProps('phone')} />
                 <label className="mt-1.5 inline-flex min-h-8 cursor-pointer items-center gap-2 text-[13px] text-slate-600">
                   <input type="checkbox" checked={form.noPhone} className="h-4 w-4 accent-[rgb(var(--brand-600))]"

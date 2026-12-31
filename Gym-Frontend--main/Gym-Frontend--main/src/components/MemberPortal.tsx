@@ -37,6 +37,7 @@ import {
   LIMITS, PHOTO_ACCEPT, addressError, emailError, focusFirstError, nameError, normalizePhone, phoneError, photoError,
   pinFormatError, serverFieldError, type FieldErrors,
 } from '../utils/memberValidate';
+import { typePhone } from '../utils/helpers';
 
 const EDIT_FIELDS = ['photo', 'name', 'email', 'currentPin', 'gender', 'address'] as const;
 type EditField = typeof EDIT_FIELDS[number];
@@ -1436,7 +1437,7 @@ const MemberPortal: React.FC = () => {
                   value={loginPhone}
                   // "+91 98765 43210" / "098765 43210" are fine: cleaned to 10 digits when you leave the field
                   onChange={(e) => {
-                    setLoginPhone(e.target.value.replace(/[^\d+\s-]/g, ''));
+                    setLoginPhone(typePhone(e.target.value));
                     setLoginError('');
                     if (loginFieldErrors.phone) setLoginFieldErrors((prev) => ({ ...prev, phone: undefined }));
                   }}

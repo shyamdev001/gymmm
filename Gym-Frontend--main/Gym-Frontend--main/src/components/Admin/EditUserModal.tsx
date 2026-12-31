@@ -17,6 +17,7 @@ import { memberEditSchema } from '../../schemas/memberSchemas';
 import { apiClient } from '../../utils/apiClient';
 import { useCanDo, useHasAction } from '../../store/useAuthStore';
 import { LIMITS, addDaysYmd, dateError } from '../../utils/validate';
+import { typePhone } from '../../utils/helpers';
 
 interface EditUserModalProps {
   user: User | null;
@@ -48,7 +49,7 @@ const TOOL =
 const payloadOf = (u: User) => ({
   name: u.name,
   email: u.email,
-  phone: u.phone || '',
+  phone: cleanIndianPhone(u.phone || ''), // a typed +91 / 0 prefix is sent as the 10 digits
   gender: u.gender || '',
   address: u.address || '',
   dob: toInputDate(u.dob),
@@ -435,7 +436,7 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ user, onClose, onSave, st
               <div className="min-w-0">
                 <label htmlFor={id('phone')} className={LABEL}>Mobile <span className="text-slate-500">(optional, 10 digits)</span></label>
                 <input type="tel" inputMode="numeric" autoComplete="off" value={editedUser.phone || ''}
-                  onChange={(e) => set('phone', cleanIndianPhone(e.target.value))} className={`${INPUT} font-mono`} {...fieldProps('phone')} />
+                  onChange={(e) => set('phone', typePhone(e.target.value))} className={`${INPUT} font-mono`} {...fieldProps('phone')} />
                 {fieldError('phone')}
               </div>
               <div className="min-w-0">

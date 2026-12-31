@@ -127,15 +127,14 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
                         }}
                         title={collapsed ? item.label : undefined}
                         aria-current={isActive ? 'page' : undefined}
+                        // The name stays the page's name; the number is read after it as a description
+                        aria-describedby={count > 0 ? `nav-count-${item.id}` : undefined}
                         className={`st-nav-item ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}
                       >
                         <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
                         <span className={`min-w-0 flex-1 truncate ${hide}`}>{item.label}</span>
                         {count > 0 && (
-                          <span className={`st-count ${hide}`}>
-                            {count > 99 ? '99+' : count}
-                            <span className="sr-only"> {item.id === 'renewals' ? 'waiting' : 'new'}</span>
-                          </span>
+                          <span aria-hidden="true" className={`st-count ${hide}`}>{count > 99 ? '99+' : count}</span>
                         )}
                         {count > 0 && collapsed && (
                           <span aria-hidden="true" className="absolute right-2 top-1.5 hidden h-2 w-2 rounded-full bg-brand-500 lg:block" />
@@ -146,6 +145,11 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
                           </span>
                         )}
                       </button>
+                      {count > 0 && (
+                        <span id={`nav-count-${item.id}`} className="sr-only">
+                          {count} {item.id === 'renewals' ? 'waiting' : item.id === 'members' ? 'unpaid' : 'new'}
+                        </span>
+                      )}
                     </li>
                   );
                 })}

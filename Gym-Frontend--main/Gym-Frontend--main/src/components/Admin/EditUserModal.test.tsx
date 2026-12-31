@@ -68,7 +68,7 @@ describe('Edit member', () => {
     const phone = screen.getByLabelText(/mobile/i);
     await userEvent.clear(phone);
     await userEvent.type(phone, '+91 98765 00000');
-    expect(phone).toHaveValue('9876500000');
+    expect(phone).toHaveValue('+91 9876500000');
     await userEvent.click(screen.getByRole('button', { name: /^save/i }));
     await waitFor(() => expect(phone).toHaveAttribute('aria-invalid', 'true'));
     expect(phone).toHaveAccessibleDescription(/already registered/i);

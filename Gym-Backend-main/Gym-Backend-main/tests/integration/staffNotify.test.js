@@ -37,6 +37,7 @@ const listen = async (who) => {
         while ((i = buf.indexOf('\n\n')) >= 0) {
           const block = buf.slice(0, i); buf = buf.slice(i + 2);
           const data = block.split('\n').find((l) => l.startsWith('data: '));
+          if (block.split('\n').includes('event: ready')) continue; // the server's "live now" signal
           if (data) events.push(JSON.parse(data.slice(6)));
         }
       });
@@ -128,6 +129,41 @@ test('a shop order from the website reaches store staff at once', async () => {
   assert.equal('amount' in ev, false);
   assert.equal(cashier.events.some((e) => e.type === 'store_order'), false, 'no store page, no event');
   desk.close(); cashier.close();
+});
+
+test('a screen whose stream was down catches up: same filters, no amounts without money access', async () => {
+  staffNotify._resetRecent();
+  const start = await api('GET', '/api/notify/recent?since=0', null, tok.desk);
+  assert.equal(start.status, 200);
+  const since = start.body.data.lastId;
+  staffNotify.notifyStaff('new_join', { memberId: 'm9', name: 'Kiran', plan: '1 Month', method: 'online', amount: 1500 });
+  staffNotify.notifyStaff('inquiry', { id: 'c9', name: 'Ravi', subject: 'Hours?' });
+
+  const desk = await api('GET', `/api/notify/recent?since=${since}`, null, tok.desk);
+  assert.deepEqual(desk.body.data.events.map((e) => e.type), ['new_join', 'inquiry']);
+  assert.equal('amount' in desk.body.data.events[0], false);
+  assert.ok(desk.body.data.events.every((e) => typeof e.id === 'number' && e.id > since));
+
+  const cashier = await api('GET', `/api/notify/recent?since=${since}`, null, tok.cashier);
+  assert.deepEqual(cashier.body.data.events.map((e) => e.type), ['new_join'], 'no inbox page, no inquiry');
+  assert.equal(cashier.body.data.events[0].amount, 1500);
+
+  const trainer = await api('GET', `/api/notify/recent?since=${since}`, null, tok.trainer);
+  assert.equal(trainer.status, 200);
+  assert.deepEqual(trainer.body.data.events, []);
+
+  const later = await api('GET', `/api/notify/recent?since=${desk.body.data.lastId}`, null, tok.desk);
+  assert.deepEqual(later.body.data.events, [], 'nothing twice');
+  assert.equal((await api('GET', '/api/notify/recent')).status, 401);
+});
+
+test('the stream ticket names the backend address so browsers can skip a forwarding proxy', async () => {
+  process.env.RENDER_EXTERNAL_URL = 'https://gym-api.onrender.com';
+  const t = await api('POST', '/api/notify/stream-ticket', null, tok.owner);
+  assert.equal(t.body.streamBase, 'https://gym-api.onrender.com');
+  process.env.RENDER_EXTERNAL_URL = 'javascript:alert(1)';
+  assert.equal((await api('POST', '/api/notify/stream-ticket', null, tok.owner)).body.streamBase, '');
+  delete process.env.RENDER_EXTERNAL_URL;
 });
 
 test('a changed permission closes the stream at once', async () => {

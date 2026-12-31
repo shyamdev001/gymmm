@@ -1014,6 +1014,22 @@ exports.updateUser = async (req, res) => {
       }
     }
 
+    // "Paid by" was corrected (cash <-> online): the payment record it describes must say the
+    // same, or the member page, receipts and the revenue split by method keep the old method.
+    // The unpaid entry if there is one, otherwise the latest payment.
+    if (updates.paymentMethod && updates.paymentMethod !== user.paymentMethod && !entrySet[`${PEND}.paymentMode`]) {
+      if (newestPending) {
+        entrySet[`${PEND}.paymentMode`] = updates.paymentMethod;
+        usePending();
+      } else {
+        const latest = history[history.length - 1];
+        if (latest && latest.paymentMode !== updates.paymentMethod) {
+          entrySet['membershipHistory.$[method].paymentMode'] = updates.paymentMethod;
+          arrayFilters.push({ 'method._id': latest._id, 'method.paymentStatus': latest.paymentStatus });
+        }
+      }
+    }
+
     // Payment status edits change revenue, so they act on the right entry and record when
     let confirmedByHand = false;
     if (updates.paymentStatus === 'confirmed' && newestPending) {
